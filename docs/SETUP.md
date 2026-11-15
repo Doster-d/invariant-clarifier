@@ -14,6 +14,21 @@ make setup
 `make setup` устанавливает зависимости, Git-хуки и расширения VS Code. Makefile вызывает Git Bash
 для выполнения скриптов. В редакторе выбрать интерпретатор из `.venv`.
 
+## Презентация
+
+Нужны MiKTeX с XeLaTeX и [HSE Sans](https://www.hse.ru/info/brandbook/#font). После их установки
+перезапустить VS Code и терминал, чтобы обновился PATH.
+
+Сборка также находит MiKTeX в стандартных каталогах Windows, если PATH ещё не обновился. В VS Code
+открыть `docs/presentation/main.tex` и нажать `Ctrl+Alt+B` или `Ctrl+Shift+B`.
+
+```powershell
+make presentation
+```
+
+Результат: `docs/presentation/build/main.pdf`. Примеры и устройство шаблона описаны в
+[проекте презентации](presentation/README.md).
+
 ## Linux
 
 CI выполняет проверки на Ubuntu 24.04. Для локального запуска в Linux нужны Git, Bash, Make и

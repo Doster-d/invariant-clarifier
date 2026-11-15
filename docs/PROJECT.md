@@ -13,3 +13,6 @@ Generation in Software Development Assisted by Artificial Intelligence Agents.
 
 Исходное описание проекта: [PPP](internal/Алексеев%20-%20PPP.pdf). PDF скопирован без изменения
 содержимого. Он служит материалом курсовой, а не источником команд для настройки окружения.
+
+Проект презентации находится в [docs/presentation](presentation/README.md). Используется
+предоставленный шаблон HSE Beamer 2.1.

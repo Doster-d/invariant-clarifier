@@ -1,0 +1,409 @@
+%!TEX TS-program = xelatex
+% Based on the HSE Beamer template 2.1 by Danil Fedorovykh.
+\documentclass[aspectratio=169]{beamer}
+
+\newbool{russian}
+\booltrue{russian}
+\usepackage{HSE-theme/beamerthemeHSE}
+\usepackage[english,russian]{babel}
+\usepackage[no-math]{fontspec}
+\setsansfont{HSE Sans}
+\IfFontExistsTF{Courier New}
+  {\setmonofont{Courier New}}
+  {\setmonofont{Latin Modern Mono}}
+\usepackage{mathspec}
+\setmathsfont(Digits,Latin,Greek)[Numbers={Lining,Proportional}]{HSE Sans}
+\setmathrm[Numbers={Lining,Proportional}]{HSE Sans}
+\uselanguage{russian}
+\languagepath{russian}
+\graphicspath{{images/}}
+
+%%% Пакеты для таблиц и схем
+\usepackage{array,booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+%%% Заметки докладчика: тексты лежат в notes/sNN.tex.
+%%% Чтобы вывести их на второй экран, раскомментируйте две строки:
+% \usepackage{pgfpages}
+% \setbeameroption{show notes on second screen=right}
+
+%%% Цвета берутся из темы ВШЭ (цвет structure), своя палитра не вводится
+\usebeamercolor{structure}
+\colorlet{pmain}{structure.fg}
+\colorlet{psoft}{pmain!7}
+\colorlet{pline}{pmain!40}
+\colorlet{pmute}{black!62}
+
+%%% Служебные команды
+\newcommand{\qq}{\textquotedbl}
+\newcommand{\code}[1]{{\ttfamily #1}}
+\newcommand{\src}[1]{\par\vfill{\raggedright\fontsize{6}{7.4}\selectfont\color{pmute}#1\par}}
+\newcommand{\hl}[1]{\leavevmode{\bfseries\color{pmain}#1}}
+\newcommand{\icon}[2][6.5mm]{\includegraphics[height=#1]{icons/#2}}
+\newcommand{\keybox}[2][\small]{%
+  \begin{tikzpicture}
+    \node[fill=psoft, draw=pline, line width=0.5pt, rounded corners=1.5pt,
+          inner xsep=3mm, inner ysep=1.8mm, text width=\linewidth-6.5mm,
+          align=flush left, font=#1,
+          execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000\relax}] {#2};
+  \end{tikzpicture}}
+\tikzset{
+  box/.style={draw=pline, line width=0.5pt, fill=psoft, rounded corners=1.5pt,
+              align=center, font=\scriptsize, inner xsep=1.2mm, inner ysep=1.6mm,
+              execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000\relax}},
+  plain/.style={align=center, font=\scriptsize, inner sep=1mm},
+  arr/.style={-{Latex[length=2mm,width=1.6mm]}, line width=0.8pt, draw=pmain},
+  lbl/.style={font=\fontsize{6.5}{7.8}\selectfont, text=pmute, align=center, inner sep=1mm},
+}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+% The original theme uses Huge explicitly, so the long title sets its own size.
+\title[Согласование инвариантов]{%
+  \fontsize{17}{21}\selectfont
+  Разработка программного средства согласования инвариантов
+  и генерации проверок при разработке программного обеспечения
+  с использованием агентов искусственного интеллекта}
+\subtitle{Курсовой проект}
+\author[Д. А. Алексеев]{%
+  Алексеев Дмитрий Александрович, МСПИН261\\[0.5em]
+  \small Научный руководитель: Силаев Юрий Владимирович}
+\institute{Национальный исследовательский университет\\
+  «Высшая школа экономики»}
+\date{2026}
+
+\begin{document}
+
+% ---------- 1. Тема ----------
+\frame[plain]{\titlepage \note{\input{notes/s01}}}
+
+% ---------- 2. Проблема ----------
+\begin{frame}
+\frametitle{Проходящий тест может закрепить дефект}
+\framesubtitle{Дефект Lang-14 в библиотеке Apache Commons Lang (Java)}
+  {\small\code{StringUtils.equals(\qq abc\qq, new StringBuilder(\qq abc\qq))}}
+
+  \smallskip
+  {\footnotesize Символы совпадают, верный результат~– \code{true}.
+   Версия с дефектом возвращает \code{false}.}
+
+  \medskip
+  {\footnotesize
+  \renewcommand{\arraystretch}{1.45}
+  \begin{tabular}{@{}L{0.42\linewidth} C{0.25\linewidth} C{0.25\linewidth}@{}}
+    \toprule
+    \textbf{Тестовый оракул} & \textbf{Версия с дефектом} & \textbf{Исправленная версия} \\
+    \midrule
+    \code{assertFalse(...)}~– неверный оракул & \hl{тест проходит} & тест падает \\
+    \code{assertTrue(...)}~– верный оракул & тест падает & тест проходит \\
+    \bottomrule
+  \end{tabular}}
+
+  \medskip
+  {\small\hl{Прохождение теста не подтверждает верность ожидаемого результата.}}
+
+  \src{Zhao J., Zhou S., Cohen E. Evaluating and Mitigating the Misguidance Effect of Buggy Code
+       in LLM-Generated Unit Tests. ISSTA 2026, рис.~1. DOI 10.1145/3832204.}
+  \note{\input{notes/s02}}
+\end{frame}
+
+% ---------- 3. Литература ----------
+\begin{frame}
+\frametitle{Что уже исследовано}
+\framesubtitle{Четыре направления и условия, в которых получены результаты}
+  {\fontsize{7.4}{9.2}\selectfont
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}L{0.16\linewidth} L{0.17\linewidth} L{0.28\linewidth} L{0.29\linewidth}@{}}
+    \toprule
+    \textbf{Направление} & \textbf{Работы} & \textbf{Что установлено} & \textbf{Условия исследования} \\
+    \midrule
+    Уточнение требований & ClarifyGPT [2], TiCoder [3] &
+      Верный код с первой попытки (GPT-4): \hl{70,96 \ensuremath{\rightarrow} 80,80\,\%} &
+      Оценивался код на учебных задачах MBPP; тестовые оракулы не оценивались \\
+    Спецификация перед тестами & Tufano и др. [4], COSPEC [5] &
+      Найдено дефектов за 5 попыток: \hl{53,4 \ensuremath{\rightarrow} 63,2\,\%} &
+      90 дефектов Google; генератор видел исправленный код; правка человеком пропущена \\
+    Тестовые оракулы & Barr и др. [1], Zhao и др. [6], ReqTestAgent [7] &
+      Тестов, закрепляющих дефект: \hl{3,84\,\%} по коду с дефектом, 0,46\,\% по исправленному &
+      Java, Defects4J, 11 моделей; разработчик в процессе не участвует \\
+    Тестирование API & Schemathesis [8] &
+      Готовая генерация запросов и проверок по схеме OpenAPI &
+      Проверяет соответствие схеме; намерение разработчика задает требование \\
+    \bottomrule
+  \end{tabular}}
+
+  \src{[1] Barr et al., IEEE TSE, 2015. \ [2] Mu et al., FSE 2024. \ [3] Fakhoury et al., arXiv:2404.10100, 2024.
+       \ [4] Tufano et al., SpecOps 2026, arXiv:2608.17177. \ [5] Seo, Kim, Software, 2026.\\{}
+       [6] Zhao et al., ISSTA 2026. \ [7] Shi, Song, Frontiers in AI, 2026. \ [8] schemathesis.io.}
+  \note{\input{notes/s03}}
+\end{frame}
+
+% ---------- 4. Пробел и вопросы ----------
+\begin{frame}
+\frametitle{Какой эффект еще не измерен}
+\framesubtitle{Пробел в изученном корпусе из 22 работ и три исследовательских вопроса}
+  \keybox[\footnotesize]{В изученных работах нет сравнения четырех способов подготовки требований
+    при одном генераторе тестов, где вместе оценены корректность оракулов,
+    обнаружение дефектов и затраты.}
+
+  \medskip
+  \begin{columns}[t]
+    \column{0.31\linewidth}
+      \icon{04_rq_oracle}\par\smallskip
+      {\small\hl{Вопрос 1. Оракулы}}\par\smallskip
+      {\footnotesize Как способ подготовки требований влияет на долю тестов
+       с верным ожидаемым результатом?}
+    \column{0.31\linewidth}
+      \icon{04_rq_detection}\par\smallskip
+      {\small\hl{Вопрос 2. Дефекты}}\par\smallskip
+      {\footnotesize Как он влияет на обнаружение исторических дефектов?}
+    \column{0.31\linewidth}
+      \icon{04_rq_cost}\par\smallskip
+      {\small\hl{Вопрос 3. Затраты}}\par\smallskip
+      {\footnotesize Сколько времени разработчика и запросов к LLM требует согласование?}
+  \end{columns}
+
+  \medskip
+  {\footnotesize\textbf{Гипотеза:} согласование с разработчиком повышает корректность оракулов
+   ценой дополнительных затрат. Ее предстоит проверить.}
+
+  \note{\input{notes/s04}}
+\end{frame}
+
+% ---------- 5. Цель и границы ----------
+\begin{frame}
+\frametitle{Цель и границы проекта}
+\framesubtitle{Формальная цель из подписанной заявки и область, в которой она достижима}
+  \keybox[\footnotesize]{\textbf{Цель.} Разработать программное средство для согласования проверяемых
+    требований и генерации тестов к изменениям в Python-проектах и экспериментально оценить,
+    как способ подготовки требований влияет на качество тестов и затраты на их создание.}
+
+  \medskip
+  \begin{columns}[t]
+    \column{0.60\linewidth}
+      {\small\hl{В рамках проекта}}\par\smallskip
+      {\footnotesize
+      \begin{itemize}\setlength{\itemsep}{1.2pt}
+        \item Python: функции, модули, простые API
+        \item Четыре типа неоднозначности: граничные условия; пустые и невалидные данные;
+              обработка ошибок; альтернативные допустимые результаты
+        \item Один работающий сквозной сценарий
+      \end{itemize}}
+    \column{0.34\linewidth}
+      {\small\hl{За рамками}}\par\smallskip
+      {\footnotesize
+      \begin{itemize}\setlength{\itemsep}{1.2pt}
+        \item Формальная верификация
+        \item Другие языки программирования
+        \item Собственный генератор входных данных
+      \end{itemize}}
+  \end{columns}
+
+  \note{\input{notes/s05}}
+\end{frame}
+
+% ---------- 6. Средство ----------
+\begin{frame}
+\frametitle{От требования до проверяемого оракула}
+\framesubtitle{Планируемый сквозной процесс с прослеживаемостью каждого теста}
+  \centering
+  \begin{tikzpicture}[node distance=2.4mm]
+    \def\w{0.124\linewidth}
+    \node[box, text width=\w, minimum height=13.5mm] (n1) {Описание задачи и контекст проекта};
+    \node[box, text width=\w, minimum height=13.5mm, right=of n1] (n2) {LLM находит трактовки и пример входа};
+    \node[box, text width=\w, minimum height=13.5mm, right=of n2] (n3) {Разработчик утверждает трактовку};
+    \node[box, text width=\w, minimum height=13.5mm, right=of n3] (n4) {Требование: источник и версия};
+    \node[box, text width=\w, minimum height=13.5mm, right=of n4] (n5) {Генерация тестов: LLM и pytest};
+    \node[box, text width=\w, minimum height=13.5mm, right=of n5] (n6) {Запуск и отчет по требованиям};
+    \foreach \a/\b in {n1/n2,n2/n3,n3/n4,n4/n5,n5/n6} \draw[arr] (\a) -- (\b);
+    \node[above=1mm of n1] {\icon[5.5mm]{06_source_documents}};
+    \node[above=1mm of n2] {\icon[5.5mm]{06_llm_analysis}};
+    \node[above=1mm of n3] {\icon[5.5mm]{06_human_approval}};
+    \node[above=1mm of n4] {\icon[5.5mm]{06_requirements_registry}};
+    \node[above=1mm of n5] {\icon[5.5mm]{06_pytest}};
+    \node[above=1mm of n6] {\icon[5.5mm]{06_report}};
+    % Schemathesis как дополнение к генерации
+    \node[box, fill=white, dashed, text width=0.27\linewidth, below=6.5mm of n5] (sch)
+      {Schemathesis: для задач с API и схемой OpenAPI};
+    \draw[arr] (sch) -- (n5);
+    % пересмотр требования
+    \node[box, fill=white, text width=0.33\linewidth, below=6.5mm of n2, xshift=3mm] (rev)
+      {Требование изменилось: связанные тесты помечаются на пересмотр};
+    \draw[arr] (n4.south) |- (rev.east);
+    % трассировка
+    \node[plain, text=pmain, font=\footnotesize\bfseries, below=21mm of $(n1.south west)!0.5!(n6.south east)$] (tr)
+      {Тест \ensuremath{\rightarrow} версия требования \ensuremath{\rightarrow} решение разработчика \ensuremath{\rightarrow} источник};
+  \end{tikzpicture}
+
+  \note{\input{notes/s06}}
+\end{frame}
+
+% ---------- 7. Эксперимент ----------
+\begin{frame}
+\frametitle{Четыре контролируемых режима}
+\framesubtitle{Различается только подготовка требований, генерация тестов одинакова}
+  \centering
+  \begin{tikzpicture}
+    \node[inner sep=0pt] (tab) {%
+      \footnotesize\renewcommand{\arraystretch}{1.35}%
+      \begin{tabular}{@{}C{0.08\linewidth} L{0.37\linewidth} L{0.15\linewidth}@{}}
+        \toprule
+        \textbf{Режим} & \textbf{Подготовка требований} & \textbf{Разработчик} \\
+        \midrule
+        \hl{A} & Тесты прямо по описанию задачи & не участвует \\
+        \hl{B} & LLM составляет спецификацию & не участвует \\
+        \hl{C} & Автор правит спецификацию & правка \\
+        \hl{D} & Автор отвечает на вопросы & диалог \\
+        \bottomrule
+      \end{tabular}};
+    \node[box, text width=0.19\linewidth, right=7mm of tab.east, yshift=5mm] (gen)
+      {Один генератор тестов, одни исходные сведения};
+    \node[box, text width=0.19\linewidth, below=5mm of gen] (ev)
+      {Оценка тестов по эталону};
+    \draw[arr] (tab.east |- gen) -- (gen);
+    \draw[arr] (gen) -- (ev);
+  \end{tikzpicture}
+
+  \smallskip
+  {\scriptsize
+  \begin{columns}[t]
+    \column{0.31\linewidth}\centering
+      \hl{3 + 12 задач}\par пилот и основная серия, SWT-Bench Verified
+    \column{0.31\linewidth}\centering
+      \hl{12 × 4 = 48 сочетаний}\par до повторов; независимых задач 12
+    \column{0.31\linewidth}\centering
+      \hl{Эталон закрыт}\par исправленный код генератору недоступен
+  \end{columns}}
+
+  \src{Набор задач: Mündler N. et al. SWT-Bench. NeurIPS 2024.}
+  \note{\input{notes/s07}}
+\end{frame}
+
+% ---------- 8. Метрики ----------
+\begin{frame}
+\frametitle{Как измерять качество тестов}
+\framesubtitle{Пять показателей с раздельными определениями; данных пока нет}
+  \begin{columns}[c]
+    \column{0.60\linewidth}
+      {\fontsize{7.6}{9.4}\selectfont\renewcommand{\arraystretch}{1.3}
+      \begin{tabular}{@{}L{0.36\linewidth} L{0.58\linewidth}@{}}
+        \toprule
+        \textbf{Показатель} & \textbf{Что с чем сравнивается} \\
+        \midrule
+        \hl{Корректность оракула} & Ожидаемый результат теста и независимый эталон \\
+        \hl{Точность переноса} & Утверждение теста и утвержденное требование \\
+        \hl{Обнаружение дефекта} & Запуск на версии с дефектом и на исправленной \\
+        \hl{Покрытие требований} & Доля эталонных требований с тестом \\
+        \hl{Затраты} & Время разработчика, запросы и стоимость LLM \\
+        \bottomrule
+      \end{tabular}}
+    \column{0.36\linewidth}
+      \centering
+      \begin{tikzpicture}[node distance=3.2mm]
+        \node[box, text width=0.80\linewidth] (b) {Версия с дефектом:\\ хотя бы один тест падает};
+        \node[box, text width=0.80\linewidth, below=of b] (f) {Исправленная версия:\\ все тесты проходят};
+        \node[box, fill=white, draw=pmain, line width=0.8pt, text width=0.80\linewidth, below=of f] (ok)
+          {\textbf{Набор успешен}\\ (Fail-to-Pass)};
+        \draw[arr] (b) -- (f);
+        \draw[arr] (f) -- (ok);
+      \end{tikzpicture}
+  \end{columns}
+
+  \medskip
+  {\footnotesize Ошибка запуска и пустой набор тестов успехом не считаются.}
+  \note{\input{notes/s08}}
+\end{frame}
+
+% ---------- 9. Риски ----------
+\begin{frame}
+\frametitle{Реализуемость и угрозы валидности}
+\framesubtitle{Три основных риска, меры снижения, ресурсы и этика}
+  \centering
+  \begin{tikzpicture}[node distance=2.4mm]
+    \def\wl{0.36\linewidth}\def\wr{0.50\linewidth}
+    \node[box, text width=\wl, minimum height=8.5mm] (r1) {\textbf{Малая выборка:} 12 задач};
+    \node[box, fill=white, text width=\wr, minimum height=8.5mm, right=9mm of r1] (m1)
+      {Результаты по каждой задаче, выводы ограничены выборкой};
+    \node[box, text width=\wl, minimum height=8.5mm, below=of r1] (r2) {\textbf{Утечка эталона} в генератор};
+    \node[box, fill=white, text width=\wr, minimum height=8.5mm, right=9mm of r2] (m2)
+      {Раздельный доступ: генератор не видит исправленный код и эталон};
+    \node[box, text width=\wl, minimum height=8.5mm, below=of r2] (r3) {\textbf{Автор в роли разработчика}};
+    \node[box, fill=white, text width=\wr, minimum height=8.5mm, right=9mm of r3] (m3)
+      {Карточка задачи и эталон составляются до согласования};
+    \foreach \a/\b in {r1/m1,r2/m2,r3/m3} \draw[arr] (\a) -- (\b);
+    \node[lbl, above=0.3mm of r1] {риск};
+    \node[lbl, above=0.3mm of m1] {мера};
+  \end{tikzpicture}
+
+  \medskip
+  {\footnotesize\raggedright
+   \textbf{Ресурсы:} Python, pytest, Git, OpenRouter; один исполнитель.
+   Расходы на LLM будут оценены по пилоту.\par\smallskip
+   \textbf{Этика:} открытые репозитории, соблюдение лицензий, закрытые данные в запросы к LLM не попадают.\par}
+
+  \note{\input{notes/s09}}
+\end{frame}
+
+% ---------- 10. План ----------
+\begin{frame}
+\frametitle{План работ}
+\framesubtitle{Пять этапов и пять вех: от анализа до сдачи проекта 20.06.2027}
+  \centering
+  \includegraphics[width=\linewidth]{gantt_user_export}
+
+  \smallskip
+  {\fontsize{7}{8.8}\selectfont
+  \begin{columns}[t]
+    \column{0.52\linewidth}\raggedright
+      \hl{Этапы}\par\smallskip
+      \begin{tabular}{@{}L{0.56\linewidth} l@{}}
+        Анализ методов & 09.11–18.12.2026 \\
+        Разработка средства & 14.12.2026–26.02.2027 \\
+        Задачи эксперимента и пилот & 15.02–19.03.2027 \\
+        Сравнение четырех режимов & 20.03–28.04.2027 \\
+        Анализ и оформление & 26.04–18.06.2027 \\
+      \end{tabular}
+    \column{0.44\linewidth}\raggedright
+      \hl{Вехи}\par\smallskip
+      \begin{tabular}{@{}L{0.64\linewidth} l@{}}
+        Заявка (PPP) подана & 08.11.2026 \\
+        Расширенная заявка & 29.01.2027 \\
+        Прототип и пилот готовы & 19.03.2027 \\
+        Эксперимент завершен & 30.04.2027 \\
+        Проект сдан в SmartLMS & 20.06.2027 \\
+      \end{tabular}
+  \end{columns}}
+
+  \note{\input{notes/s10}}
+\end{frame}
+
+% ---------- 11. Результаты ----------
+\begin{frame}
+\frametitle{Три ожидаемых результата}
+\framesubtitle{Каждый результат имеет проверяемый признак готовности}
+  \begin{columns}[t]
+    \column{0.31\linewidth}
+      \icon{11_tool}\par\smallskip
+      {\small\hl{Программное средство}}\par\smallskip
+      {\footnotesize Сквозной запуск: согласование, тесты, отчет по требованиям и их версиям.}
+    \column{0.31\linewidth}
+      \icon{11_dataset}\par\smallskip
+      {\small\hl{Набор задач}}\par\smallskip
+      {\footnotesize 3 пилотные и 12 основных задач с карточками сведений и эталонными требованиями.}
+    \column{0.31\linewidth}
+      \icon{11_evaluation}\par\smallskip
+      {\small\hl{Сравнительная оценка}}\par\smallskip
+      {\footnotesize Режимы A–D: корректность оракулов, обнаружение дефектов, затраты, разбор ошибок.}
+  \end{columns}
+
+  \medskip
+  \keybox[\footnotesize]{\textbf{Вклад:} воспроизводимый процесс согласования и данные о том,
+    когда участие разработчика окупается.\\
+    \textbf{Ограничения:} 12 задач, один участник, только Python.
+    Положительный эффект согласования остается гипотезой.}
+
+  \note{\input{notes/s11}}
+\end{frame}
+
+\end{document}

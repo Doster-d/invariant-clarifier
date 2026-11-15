@@ -60,6 +60,41 @@ audit() {
         --requirement .cache/audit-requirements.txt --progress-spinner off
 }
 
+find_xelatex() {
+    if command -v xelatex > /dev/null; then
+        command -v xelatex
+        return
+    fi
+    if [[ "${OS:-}" == Windows_NT ]]; then
+        local candidate
+        for candidate in \
+            "${PROGRAMFILES:-C:/Program Files}/MiKTeX/miktex/bin/x64/xelatex.exe" \
+            "${LOCALAPPDATA:-$HOME/AppData/Local}/Programs/MiKTeX/miktex/bin/x64/xelatex.exe"; do
+            candidate=$(cygpath -u "$candidate")
+            if [[ -x "$candidate" ]]; then
+                printf '%s\n' "$candidate"
+                return
+            fi
+        done
+    fi
+    echo 'XeLaTeX is missing. Install MiKTeX or TeX Live; see docs/SETUP.md.' >&2
+    return 1
+}
+
+presentation() {
+    local tex_engine
+    tex_engine=$(find_xelatex)
+    (
+        cd docs/presentation
+        mkdir -p build
+        for pass in 1 2; do
+            echo "XeLaTeX pass $pass/2"
+            "$tex_engine" -synctex=1 -interaction=nonstopmode -halt-on-error \
+                -file-line-error -output-directory=build main.tex
+        done
+    )
+}
+
 doctor() {
     for program in git uv bash make code xelatex; do
         command -v "$program" || echo "$program: MISSING"
@@ -86,10 +121,11 @@ case "${1:-help}" in
     check-local) check_local ;;
     check) check_local; audit ;;
     audit) audit ;;
+    presentation) presentation ;;
     doctor) doctor ;;
     help)
         echo 'Tasks: setup install hooks extensions lint format typecheck test'
-        echo '       check-local check audit doctor'
+        echo '       check-local check audit presentation doctor'
         echo 'Usage: make <task> OR bash scripts/project.sh <task>'
         ;;
     *) echo "Unknown task: $1" >&2; exit 2 ;;

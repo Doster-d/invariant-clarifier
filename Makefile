@@ -6,7 +6,7 @@ else
 BASH ?= bash
 endif
 
-.PHONY: help setup install hooks extensions lint format typecheck test check-local check audit doctor
+.PHONY: help setup install hooks extensions lint format typecheck test check-local check audit presentation doctor
 
-help setup install hooks extensions lint format typecheck test check-local check audit doctor:
+help setup install hooks extensions lint format typecheck test check-local check audit presentation doctor:
 	$(BASH) scripts/project.sh $@
