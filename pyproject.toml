@@ -19,10 +19,15 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    "check-jsonschema==0.39.0",
+    "deptry==0.25.1",
     "flake8==7.5.0",
     "pytest==9.2.0",
     "ruff==0.17.5",
+    "rumdl==0.3.4",
+    "shellcheck-py==0.11.0.1",
     "ty==0.0.104",
+    "vulture==2.16",
     "wemake-python-styleguide==1.8.1",
 ]
 
@@ -79,3 +84,20 @@ error-on-warning = true
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-config", "--strict-markers", "--import-mode=importlib"]
 filterwarnings = ["error"]
+
+[tool.deptry]
+known_first_party = ["invariant_clarification"]
+
+[tool.vulture]
+paths = ["src", "tests"]
+min_confidence = 80
+sort_by_size = true
+
+[tool.rumdl]
+respect-gitignore = true
+exclude = ["docs/presentation/examples/**", ".venv/**", "dist/**"]
+
+[tool.rumdl.MD013]
+line-length = 100
+code-blocks = false
+tables = false
