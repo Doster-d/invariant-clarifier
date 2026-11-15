@@ -16,3 +16,6 @@ Export pinned requirements from uv.lock before auditing them. The audit requires
 The pre-commit hook checks changed files. The pre-push hook runs `make check-local`.
 File hygiene checks validate syntax, conflict markers, trailing spaces, and LF line endings.
 Use `make check` to run local checks and the dependency audit together.
+
+Commitizen validates Conventional Commits in the commit-msg hook and aggregate history checks.
+Normal Git merge and fixup messages use Commitizen default exceptions.

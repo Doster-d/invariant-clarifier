@@ -1,5 +1,5 @@
 minimum_pre_commit_version: '4.7.0'
-default_install_hook_types: [pre-commit, pre-push]
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
 default_stages: [pre-commit]
 # These files are preserved upstream assets, including a UTF-16 README.
 exclude: ^docs/presentation/(HSE-theme/|images/|examples/|readme\.txt$)
@@ -80,3 +80,8 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
+      - id: conventional-commits
+        name: Conventional Commits
+        entry: uv run --locked cz check --allow-abort --commit-msg-file
+        language: system
+        stages: [commit-msg]

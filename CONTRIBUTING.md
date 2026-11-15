@@ -12,3 +12,9 @@ Fix violations without weakening the WPS rule set.
 Use `make install` to install dependencies and the pre-commit and pre-push hooks.
 Run `make check-local` before completing changes and `make audit` for dependency vulnerabilities.
 `make format` applies safe formatting fixes; never weaken lint rules to make checks pass.
+
+## Commit messages
+
+Use Conventional Commits 1.0.0, for example `feat(api): add validation`.
+The commit-msg hook validates the message. Aggregate checks validate repository history.
+Reinstall hooks with `make hooks` after changing hook configuration.

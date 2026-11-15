@@ -20,6 +20,7 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
     "check-jsonschema==0.39.0",
+    "commitizen==4.19.3",
     "deptry==0.25.1",
     "detect-secrets==1.5.0",
     "flake8==7.5.0",
@@ -88,6 +89,9 @@ error-on-warning = true
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-config", "--strict-markers", "--import-mode=importlib"]
 filterwarnings = ["error"]
+
+[tool.commitizen]
+name = "cz_conventional_commits"
 
 [tool.deptry]
 known_first_party = ["invariant_clarification"]

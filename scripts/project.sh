@@ -33,6 +33,9 @@ check_local() {
     run ty check
     run deptry src
     run vulture
+    if git rev-parse --verify HEAD > /dev/null 2>&1; then
+        run cz check --rev-range HEAD
+    fi
     run pytest
 }
 
