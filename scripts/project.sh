@@ -18,6 +18,15 @@ install_project() {
     install_hooks
 }
 
+install_extensions() {
+    local extension_ids
+    extension_ids=$(run python -c \
+        'import json; print("\n".join(json.load(open(".vscode/extensions.json"))["recommendations"]))')
+    while IFS= read -r extension; do
+        code --install-extension "$extension"
+    done <<< "$extension_ids"
+}
+
 lint() {
     run ruff check .
     run ruff format --check .
@@ -33,6 +42,8 @@ check_local() {
     run ty check
     run deptry src
     run vulture
+    run check-jsonschema --schemafile config/schemas/extensions.schema.json \
+        .vscode/extensions.json
     if git rev-parse --verify HEAD > /dev/null 2>&1; then
         run cz check --rev-range HEAD
     fi
@@ -59,7 +70,9 @@ doctor() {
 
 case "${1:-help}" in
     install) install_project ;;
+    setup) install_project; install_extensions ;;
     hooks) install_hooks ;;
+    extensions) install_extensions ;;
     lint) lint ;;
     format)
         run ruff check --fix .
@@ -73,7 +86,7 @@ case "${1:-help}" in
     audit) audit ;;
     doctor) doctor ;;
     help)
-        echo 'Tasks: install hooks lint format typecheck test'
+        echo 'Tasks: setup install hooks extensions lint format typecheck test'
         echo '       check-local check audit doctor'
         echo 'Usage: make <task> OR bash scripts/project.sh <task>'
         ;;

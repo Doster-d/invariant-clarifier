@@ -1,0 +1,16 @@
+.git/
+.venv/
+.venv-windows/
+.cache/
+.tools/
+.rumdl_cache/
+build/
+dist/
+artifacts/
+uv.lock
+docs/internal/
+docs/presentation/HSE-theme/
+docs/presentation/examples/
+docs/presentation/images/
+docs/presentation/readme.txt
+docs/presentation/README.template.txt

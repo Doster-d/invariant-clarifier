@@ -1,0 +1,28 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Project: install",
+      "type": "process",
+      "command": "make",
+      "args": ["install"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Project: quality gates",
+      "type": "process",
+      "command": "make",
+      "args": ["check"],
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Presentation: build",
+      "type": "process",
+      "command": "make",
+      "args": ["presentation"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    }
+  ]
+}

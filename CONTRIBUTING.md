@@ -1,20 +1,125 @@
-# Development
+# Участие в разработке
 
-Install the locked environment with `uv sync --locked`.
-Run the packaging smoke test with `uv run --locked pytest`.
+## Подготовка окружения
 
-Update dependencies through uv and commit pyproject.toml and uv.lock together.
+Контрольные проверки выполняются в Linux на Ubuntu 24.04. Локальные команды также можно запускать в
+Windows через Git Bash или PowerShell; Makefile выбирает Git Bash автоматически. Установка описана в
+[docs/SETUP.md](docs/SETUP.md).
 
-Run `uv run --locked ruff check .`, `uv run --locked ruff format --check .`,
-`uv run --locked flake8 src tests`, and `uv run --locked ty check`.
-Fix violations without weakening the WPS rule set.
+```bash
+git clone git@github.com:Doster-d/invariant-clarifier.git
+cd invariant-clarifier
+make install
+```
 
-Use `make install` to install dependencies and the pre-commit and pre-push hooks.
-Run `make check-local` before completing changes and `make audit` for dependency vulnerabilities.
-`make format` applies safe formatting fixes; never weaken lint rules to make checks pass.
+`make install` устанавливает зависимости из `uv.lock` и Git-хуки `pre-commit`, `commit-msg` и
+`pre-push`. В VS Code дополнительно выполнить `make extensions`. `make setup` объединяет эти
+действия. Команды выполняются из корня репозитория.
 
-## Commit messages
+## Структура проекта
 
-Use Conventional Commits 1.0.0, for example `feat(api): add validation`.
-The commit-msg hook validates the message. Aggregate checks validate repository history.
-Reinstall hooks with `make hooks` after changing hook configuration.
+| Путь                           | Назначение                               |
+| ------------------------------ | ---------------------------------------- |
+| `src/invariant_clarification/` | Прикладной Python-пакет                  |
+| `tests/`                       | Автоматические тесты                     |
+| `scripts/project.sh`           | Единые команды установки и проверок      |
+| `config/schemas/`              | Локальные схемы конфигурации             |
+| `docs/internal/`               | Исходный PPP                             |
+| `docs/presentation/`           | Презентация и исходный шаблон HSE Beamer |
+
+## Рабочий цикл
+
+Создать отдельную ветку для изменения. Перед отправкой исправить форматирование и выполнить
+проверки:
+
+```bash
+make format
+make check
+```
+
+Для отдельных действий:
+
+| Команда             | Действие                                               |
+| ------------------- | ------------------------------------------------------ |
+| `make lint`         | Ruff, проверка форматирования, полный WPS и ShellCheck |
+| `make typecheck`    | Проверка типов ty                                      |
+| `make test`         | pytest                                                 |
+| `make check-local`  | Все локальные проверки без сетевого аудита             |
+| `make audit`        | Уязвимости зафиксированных зависимостей                |
+| `make presentation` | Два прохода XeLaTeX                                    |
+| `make doctor`       | Доступность системного софта                           |
+
+Для запуска отдельного теста: `uv run --locked pytest tests/test_packaging.py`. При изменении
+поведения добавлять тест с понятным ожидаемым результатом. Сейчас тестируется только установка
+каркаса; прикладные тесты появятся вместе с логикой.
+
+`make check` должен завершиться успешно. Если сетевой аудит недоступен, указать это в описании
+изменения и привести результат `make check-local`. CI на Ubuntu 24.04 запускает ту же команду
+`make check`.
+
+## Сообщения коммитов
+
+Используется [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/). Формат:
+`<type>(<scope>): <description>`. Scope необязателен; `!` перед двоеточием обозначает несовместимое
+изменение.
+
+```text
+feat(invariants): add clarification choices
+fix: preserve requirement versions
+docs: simplify setup instructions
+feat(api)!: change the requirement schema
+```
+
+`commit-msg` проверяет сообщение через Commitizen и останавливает некорректный коммит. Типы: `feat`,
+`fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`, `bump`.
+Служебные сообщения merge и fixup обрабатываются стандартными исключениями Commitizen. История
+коммитов проверяется в `make check-local`, `make check` и CI. После обновления конфигурации
+установить хук командой `make install` или `make hooks`.
+
+## Стиль кода
+
+Ruff отвечает за форматирование и свои правила; настоящий `wemake-python-styleguide` запускается
+через Flake8 с полным набором WPS. ty проверяет типы. Не отключать правила и не повышать пороги
+сложности ради прохождения проверки. Описание остальных инструментов и их ограничений:
+[docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
+
+Текстовые файлы используют UTF-8 и окончания строк LF. Поставляемое руководство
+`docs/presentation/readme.txt` сохраняет UTF-16 с LF; для чтения есть копия `README.template.txt` в
+UTF-8. Правила закреплены в `.editorconfig`, `.gitattributes` и хуке проверки окончаний строк. В VS
+Code Prettier форматирует Markdown, JSON и YAML при сохранении; его настройки находятся в
+`.prettierrc.json`. Python форматирует Ruff.
+
+## Зависимости
+
+Добавление библиотеки приложения:
+
+```bash
+uv add package-name
+```
+
+Добавление инструмента разработки:
+
+```bash
+uv add --dev package-name
+```
+
+Сохранять `pyproject.toml` и `uv.lock` одним изменением. Не редактировать lock-файл вручную.
+Плановое обновление: `uv lock --upgrade`, `uv sync --locked`, затем `make check`. Точно закреплённые
+инструменты обновляются через `uv add --dev tool==VERSION`. Ключи сервисов и локальные `.env` в Git
+не добавляются.
+
+## Документация и материалы
+
+Изменения установки отражать в `docs/SETUP.md`, изменения проверок — в `docs/QUALITY_GATES.md`.
+Рабочий исходник презентации — `docs/presentation/main.tex`. PPP и поставляемые материалы шаблона не
+редактировать вместе с изменениями приложения. Сгенерированные PDF презентации, окружение и кеши в
+Git не добавляются.
+
+## Pull request
+
+Описать проблему, итоговое поведение и выполненные проверки. Связать изменение с Issue, если задача
+уже заведена. Поддерживать изменения небольшими, чтобы их можно было проверить отдельно. Не включать
+ключи, кеши и локальные настройки.
+
+Собственные изменения кода и документации распространяются под [MIT](LICENSE). Сведения о
+поставляемых материалах: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

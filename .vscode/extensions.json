@@ -1,0 +1,13 @@
+{
+  "recommendations": [
+    "ms-python.python",
+    "charliermarsh.ruff",
+    "astral-sh.ty",
+    "ms-python.flake8",
+    "James-Yu.latex-workshop",
+    "shd101wyy.markdown-preview-enhanced",
+    "EditorConfig.EditorConfig",
+    "ms-vscode-remote.remote-wsl",
+    "esbenp.prettier-vscode"
+  ]
+}
