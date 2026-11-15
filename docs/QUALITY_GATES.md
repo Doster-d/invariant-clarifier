@@ -8,3 +8,7 @@ deptry checks application dependency usage; dynamic imports may need configurati
 Vulture detects unused code with confidence of at least 80 percent.
 rumdl validates Markdown, ShellCheck validates Bash, and check-jsonschema validates configuration.
 A local schema describes VS Code extension recommendations.
+
+detect-secrets scans text files for potential credentials.
+pip-audit checks resolved application and development dependencies for known vulnerabilities.
+Export pinned requirements from uv.lock before auditing them. The audit requires network access.
