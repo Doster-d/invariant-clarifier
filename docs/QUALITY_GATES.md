@@ -1,21 +1,87 @@
-# Quality gates
+# Проверки качества
 
-Ruff checks Python style, imports, security rules, and formatting.
-Flake8 runs the full WPS rule set without WPS exclusions.
-ty checks application and test types and treats warnings as errors.
+Основные команды: `make check-local` и `make check`. Среда проверок: Linux (Ubuntu 24.04 в CI, WSL
+или контейнер локально). Без Make: `bash scripts/project.sh check`. Версии Python-инструментов
+закреплены в `pyproject.toml`, полное дерево в `uv.lock`.
 
-deptry checks application dependency usage; dynamic imports may need configuration.
-Vulture detects unused code with confidence of at least 80 percent.
-rumdl validates Markdown, ShellCheck validates Bash, and check-jsonschema validates configuration.
-A local schema describes VS Code extension recommendations.
+## Выбранные инструменты
 
-detect-secrets scans text files for potential credentials.
-pip-audit checks resolved application and development dependencies for known vulnerabilities.
-Export pinned requirements from uv.lock before auditing them. The audit requires network access.
+Сообщения коммитов проверяет Commitizen по Conventional Commits 1.0.0: хук `commit-msg` проверяет
+новое сообщение, `check-local` и CI — историю коммитов. Настройки находятся в `pyproject.toml`,
+примеры — в [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-The pre-commit hook checks changed files. The pre-push hook runs `make check-local`.
-File hygiene checks validate syntax, conflict markers, trailing spaces, and LF line endings.
-Use `make check` to run local checks and the dependency audit together.
+| Инструмент                        | Что проверяет                                                  | Когда запускается             |
+| --------------------------------- | -------------------------------------------------------------- | ----------------------------- |
+| Ruff                              | Стиль, импорты, ошибки, безопасность и форматирование          | Commit, push, CI              |
+| wemake-python-styleguide + Flake8 | Полный набор правил WPS с исходными порогами сложности         | Commit, push, CI              |
+| ty                                | Статические типы; предупреждения завершают проверку с ошибкой  | Push, CI                      |
+| deptry                            | Отсутствующие, транзитивные и неиспользуемые зависимости       | Push, CI                      |
+| Vulture                           | Неиспользуемый код с уверенностью от 80%                       | Push, CI                      |
+| rumdl                             | Структура и формат Markdown                                    | Commit, push, CI              |
+| check-jsonschema                  | Схемы расширений VS Code и GitHub Actions                      | Push, CI                      |
+| ShellCheck                        | Корректность Bash-команд проекта                               | Commit, push, CI              |
+| pre-commit-hooks                  | Синтаксис JSON/YAML/TOML, конфликты, пробелы и конец файла     | Commit, push, CI              |
+| detect-secrets                    | Потенциальные ключи и пароли в текстовых файлах                | Commit, push, CI              |
+| pytest                            | Автоматические тесты                                           | Push, CI                      |
+| pip-audit                         | Известные уязвимости зафиксированных зависимостей, включая dev | Полный check, CI, еженедельно |
 
-Commitizen validates Conventional Commits in the commit-msg hook and aggregate history checks.
-Normal Git merge and fixup messages use Commitizen default exceptions.
+Ruff, ty, deptry, rumdl, ShellCheck и check-jsonschema выбраны из
+[Dev Quality Gates](https://github.com/mokevnin/dev-quality-gates). Vulture рекомендован в каталоге
+как дополнение к Ruff. Безопасность на этом этапе обеспечивают Python-инструменты detect-secrets и
+pip-audit: они устанавливаются вместе с остальными инструментами через uv. Это отличие от
+рекомендованных в каталоге Betterleaks и OSV-Scanner, которым нужны отдельные бинарные установки.
+
+## Настройки и ограничения
+
+WPS запускается через `flake8 --select=WPS` согласно
+[документации проекта](https://github.com/wemake-services/wemake-python-styleguide). В `setup.cfg`
+нет исключений WPS, послаблений для тестов или повышенных порогов сложности. Ruff не подменяет WPS.
+Его исключения касаются конфликта с форматтером, выбранного соглашения Google для docstring и
+допустимых `assert` в pytest.
+
+ty проверяет `src` и `tests`. Версия закреплена, поскольку новые версии могут добавлять диагностики.
+Это не проверка поведения программы. deptry анализирует импорты приложения в `src`; динамические
+импорты могут потребовать явной настройки. Vulture тоже использует статический анализ и не
+доказывает отсутствие неиспользуемого кода. Порог 80% уменьшает шум от публичных методов и callback.
+
+rumdl проверяет Markdown, но не корректность Mermaid-диаграмм и внешних ссылок. check-jsonschema
+проверяет локальную схему расширений и встроенную схему GitHub Actions. Проверка схемы workflow не
+заменяет проверку безопасности GitHub Actions. Синтаксис остальных конфигураций проверяют хуки.
+
+detect-secrets проверяет текстовые файлы, а не всю историю Git и не содержимое PDF. Сгенерированный
+`uv.lock` с хешами исключён только из этой проверки. Автоматической отправки найденных ключей
+поставщикам для проверки нет. pip-audit использует интернет и проверяет зависимости, применимые к
+текущей платформе. Для него экспортируется файл из `uv.lock`, после чего проверяется именно этот
+набор версий. Подавлений уязвимостей и baseline секретов сейчас нет.
+
+Исходные файлы темы, примеры и UTF-16 README из архива исключены из файловых хуков: они сохранены
+как сторонние материалы с окончаниями строк LF. `main.tex` и документация проекта не исключены.
+
+## Уровни запуска
+
+`pre-commit` выполняет быстрые проверки изменяемых файлов. Проверки не исправляют Python
+автоматически; `make format` запускает безопасные исправления Ruff и форматирование. Утилиты
+пробелов и конца файла в хуках могут исправить файл, после чего его нужно снова добавить в Git.
+
+`pre-push` выполняет `check-local` для всего проекта, включая неотслеживаемые файлы. `check`
+добавляет сетевой аудит зависимостей. Любой ненулевой код останавливает команду. CI запускает тот же
+`check`; хуки можно обойти, поэтому они не заменяют CI.
+
+В `.github/workflows/quality.yml` подготовлен GitHub Actions workflow на Ubuntu 24.04 для push, pull
+request, ручного запуска и еженедельной проверки. Actions закреплены по полным SHA. Workflow начнёт
+работать после публикации репозитория на GitHub. Для другого хостинга следует подключить ту же
+команду `check` в его CI.
+
+Пока проверка pytest подтверждает только установку каркаса пакета. Порог покрытия и мутационные
+проверки следует вводить вместе с прикладной логикой и тестовыми оракулами; сейчас показатели
+покрытия не заявляются.
+
+## Что пока не подключено
+
+- Bandit целиком: его проверки пересекаются с Ruff `S`; PyTorch и Hugging Face пока не используются.
+- import-linter: слои приложения ещё не определены, поэтому контрактов для проверки пока нет.
+- Проверки Docker, БД и API-схем: соответствующих компонентов ещё нет.
+- mise и hk: управление окружением выполняет выбранный uv, хуками управляет pre-commit.
+- Бот обновлений: хостинг репозитория ещё не выбран; он требует подключения к хостингу.
+- Проверка ссылок через сеть: сейчас она добавила бы зависимость локальных хуков от доступности
+  сайтов.

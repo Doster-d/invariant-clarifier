@@ -44,6 +44,8 @@ check_local() {
     run vulture
     run check-jsonschema --schemafile config/schemas/extensions.schema.json \
         .vscode/extensions.json
+    run check-jsonschema --builtin-schema vendor.github-workflows \
+        .github/workflows/quality.yml
     if git rev-parse --verify HEAD > /dev/null 2>&1; then
         run cz check --rev-range HEAD
     fi
