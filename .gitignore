@@ -1,0 +1,42 @@
+# Python and tools
+.venv/
+.venv-windows/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.rumdl_cache/
+.ty_cache/
+.hypothesis/
+.coverage
+htmlcov/
+coverage.xml
+build/
+dist/
+.cache/
+.tools/
+
+# Local credentials and experiment outputs
+.env
+.env.*
+!.env.example
+artifacts/
+
+# LaTeX output (the original example PDFs remain versioned)
+docs/presentation/build/
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.nav
+*.out
+*.snm
+*.synctex.gz
+*.toc
+*.vrb
+
+# OS/editor state
+.DS_Store
+Thumbs.db
+.vscode/*.log
