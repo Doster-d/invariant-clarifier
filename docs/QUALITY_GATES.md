@@ -12,3 +12,7 @@ A local schema describes VS Code extension recommendations.
 detect-secrets scans text files for potential credentials.
 pip-audit checks resolved application and development dependencies for known vulnerabilities.
 Export pinned requirements from uv.lock before auditing them. The audit requires network access.
+
+The pre-commit hook checks changed files. The pre-push hook runs `make check-local`.
+File hygiene checks validate syntax, conflict markers, trailing spaces, and LF line endings.
+Use `make check` to run local checks and the dependency audit together.
