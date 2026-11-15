@@ -19,7 +19,11 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    "flake8==7.5.0",
     "pytest==9.2.0",
+    "ruff==0.17.5",
+    "ty==0.0.104",
+    "wemake-python-styleguide==1.8.1",
 ]
 
 [tool.uv]
@@ -27,6 +31,49 @@ required-version = "==0.13.1"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/invariant_clarification"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+src = ["src"]
+
+[tool.ruff.format]
+quote-style = "single"
+docstring-code-format = true
+
+[tool.ruff.lint]
+# Rule families recommended by wemake, including security and docstrings.
+select = [
+    "A", "B", "C4", "C90", "COM", "D", "DTZ", "E", "ERA", "EXE", "F",
+    "FA", "FBT", "FLY", "FURB", "G", "I", "ICN", "ISC", "LOG", "N",
+    "PERF", "PIE", "PL", "PT", "PTH", "Q", "RET", "RSE", "RUF", "S",
+    "SIM", "SLF", "SLOT", "T100", "TRY", "UP", "W", "YTT",
+]
+# COM812 and ISC001 conflict with the formatter; Google docstrings choose D211/D212.
+ignore = ["COM812", "ISC001", "D203", "D213"]
+external = ["WPS"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest assertions are the test oracle. Production code keeps S101 enabled.
+"tests/**/*.py" = ["S101"]
+
+[tool.ruff.lint.flake8-quotes]
+inline-quotes = "single"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 6
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.ty.terminal]
+error-on-warning = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
