@@ -1,0 +1,34 @@
+[project]
+name = "invariant-clarification"
+version = "0.1.0"
+description = "Invariant clarification and test generation with AI agents"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Дмитрий Алексеев" }]
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/Doster-d/invariant-clarifier"
+Issues = "https://github.com/Doster-d/invariant-clarifier/issues"
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]
+
+[tool.uv]
+required-version = "==0.13.1"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/invariant_clarification"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-config", "--strict-markers", "--import-mode=importlib"]
+filterwarnings = ["error"]
