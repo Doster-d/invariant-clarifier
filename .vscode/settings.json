@@ -40,6 +40,13 @@
     "editor.formatOnSave": true,
     "editor.tabSize": 2
   },
+  "[latex]": {
+    "editor.defaultFormatter": "James-Yu.latex-workshop",
+    "editor.formatOnSave": true,
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
+    "editor.rulers": [100]
+  },
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.formatOnSave": true,
@@ -63,5 +70,10 @@
       "args": ["-C", "%WORKSPACE_FOLDER%", "presentation"]
     }
   ],
-  "latex-workshop.view.pdf.viewer": "tab"
+  "latex-workshop.view.pdf.viewer": "tab",
+  "latex-workshop.formatting.latex": "tex-fmt",
+  "latex-workshop.formatting.tex-fmt.path": "node",
+  "latex-workshop.formatting.tex-fmt.args": [
+    "%WORKSPACE_FOLDER%/scripts/format-presentation.mjs"
+  ]
 }

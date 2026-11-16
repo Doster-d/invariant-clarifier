@@ -1,0 +1,9 @@
+# Отступы автоматические; смысловые переносы строк задаёт автор.
+# Ориентир длины строки — 100 символов (линейка VS Code).
+tabsize = 2
+tabchar = "space"
+wrap = false
+wraplen = 100
+wrapmin = 80
+format-tables = false
+no-indent-envs = ["document"]
