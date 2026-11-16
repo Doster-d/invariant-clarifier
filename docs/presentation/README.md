@@ -16,6 +16,14 @@ bash scripts/project.sh presentation
 `build/main.pdf`. Два прохода нужны для общего количества слайдов. На Windows сборка находит MiKTeX
 в PATH или в стандартных каталогах установки.
 
+В кодовых примерах используется Inter Regular/Italic из `fonts/`. Это статические экземпляры
+установленных переменных шрифтов Inter (`wght=400`, `opsz=14`), подготовленные для встраивания
+XeLaTeX. Дополнительная установка Inter не требуется; лицензия SIL OFL 1.1 сохранена в `fonts/OFL.txt`.
+
+Пиктограммы: Font Awesome Free 7.3.1, Classic Solid, Fonticons, Inc., CC BY 4.0.
+Оригинальные SVG и векторные PDF находятся в `images/icons/fontawesome/` вместе с лицензией.
+PDF используют цвета темы ВШЭ. Все иконки локальные; доступ к сети для сборки не нужен.
+
 В VS Code открыть `main.tex` и нажать `Ctrl+Alt+B`; LaTeX Workshop вызовет `make presentation`.
 Также доступна задача **Presentation: build** по `Ctrl+Shift+B`.
 
@@ -53,6 +61,7 @@ node scripts/format-presentation.mjs --check docs/presentation/main.tex
 - `main.tex`: презентация курсового проекта из 11 слайдов.
 - `tex-fmt.toml`: правила форматирования исходников.
 - `notes/`: заметки докладчика для каждого слайда.
+- `fonts/`: Inter Regular/Italic и лицензия.
 - `HSE-theme/`: оригинальная тема и логотипы.
 - `images/`: изображения, иконки и экспорт плана работ из GanttProject.
 - `examples/`: русские и английские исходники и PDF из архива.
