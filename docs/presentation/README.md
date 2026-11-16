@@ -17,6 +17,26 @@ bash scripts/project.sh presentation
 в PATH или в стандартных каталогах установки.
 
 По умолчанию `build/main.pdf` содержит 11 слайдов без заметок, в формате 16:9.
+Для отправки используйте название `YYYYMMDD_PPP_Presentation_Alekseev_DA.pdf`, для отдельных
+заметок – `YYYYMMDD_PPP_Notes_Alekseev_DA.pdf`, для краткой карточки –
+`YYYYMMDD_PPP_Speaker_Card_Alekseev_DA.pdf`, где `YYYYMMDD` – дата сборки.
+Например, выполнить из `docs/presentation` следующие команды; для презентации нужны два прохода:
+
+```powershell
+xelatex -interaction=nonstopmode -halt-on-error -output-directory=build -jobname=20261116_PPP_Presentation_Alekseev_DA main.tex
+xelatex -interaction=nonstopmode -halt-on-error -output-directory=build -jobname=20261116_PPP_Notes_Alekseev_DA notes-a4.tex
+xelatex -interaction=nonstopmode -halt-on-error -output-directory=build -jobname=20261116_PPP_Speaker_Card_Alekseev_DA speaker-card.tex
+```
+
+`notes-a4.tex` собирает обычный документ A4 с текстом выступления и переходами.
+Текст берётся из `notes/sNN.tex`; хронометраж, «Показываю» и пояснения для ответов
+не включаются. Текст каждого слайда вместе с переходом хранится в неделимом блоке:
+на странице может быть несколько слайдов, но один слайд не разбивается между страницами.
+Используется Times New Roman 12.
+
+`speaker-card.tex` содержит краткие тезисы по 11 слайдам и дословные переходы.
+Карточка занимает две страницы A4, шрифт Courier New 12. Оба шрифта должны быть установлены.
+
 Для версии со слайдами слева и заметками справа выполнить следующую команду дважды:
 
 ```powershell
@@ -124,6 +144,8 @@ node scripts/format-presentation.mjs --check docs/presentation/main.tex
 - `presentation-style.sty`: шрифты, общие команды, геометрия карточек и архитектурной схемы.
 - `tex-fmt.toml`: правила форматирования исходников.
 - `notes/`: заметки докладчика для каждого слайда.
+- `notes-a4.tex`: полный текст выступления для печати на A4.
+- `speaker-card.tex`: краткие тезисы и переходы на двух страницах A4.
 - `fonts/`: Inter Regular/Italic и лицензия.
 - `HSE-theme/`: оригинальная тема и логотипы.
 - `images/`: изображения, иконки и экспорт плана работ из GanttProject.

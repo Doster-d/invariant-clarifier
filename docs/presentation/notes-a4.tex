@@ -1,0 +1,50 @@
+%!TEX TS-program = xelatex
+% Полный текст для чтения и печати. Речь берётся из notes/sNN.tex.
+\documentclass[a4paper,12pt]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage[russian]{babel}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={PPP: текст выступления},pdfauthor={Дмитрий Алексеев}}
+\renewcommand{\baselinestretch}{1.12}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{2em}
+\widowpenalty=10000
+\clubpenalty=10000
+\raggedbottom
+
+% В печатную речь не входят хронометраж, указания докладчику и ответы комиссии.
+\newcommand{\notecue}[3]{}
+\newcommand{\notedetail}[1]{}
+\newcommand{\speechslide}[3]{%
+  \par\addvspace{12pt}
+  % Minipage удерживает заголовок, всю речь и переход на одной странице.
+  \noindent
+  \begin{minipage}{\linewidth}
+    \setlength{\parskip}{4pt}
+    {\bfseries Слайд #1. #2\par}
+    \smallskip
+    \input{notes/s#3.tex}\par
+  \end{minipage}\par
+}
+
+\begin{document}
+\begin{center}
+  {\large\bfseries Текст выступления}
+\end{center}
+
+\speechslide{1}{Тема проекта}{01}
+\speechslide{2}{Тест проходит, но программа делает не то}{02}
+\speechslide{3}{Что уже исследовано и чего пока не хватает}{03}
+\speechslide{4}{Что изменит согласование с разработчиком?}{04}
+\speechslide{5}{Создать средство и оценить эффект согласования}{05}
+\speechslide{6}{Архитектура средства и обмен данными}{06}
+\speechslide{7}{Сравним четыре способа подготовки требований}{07}
+\speechslide{8}{Как отличить верный тест от просто проходящего}{08}
+\speechslide{9}{Что может исказить результаты эксперимента}{09}
+\speechslide{10}{План работ до июня 2027 года}{10}
+\speechslide{11}{Ожидаемые результаты}{11}
+
+\end{document}
