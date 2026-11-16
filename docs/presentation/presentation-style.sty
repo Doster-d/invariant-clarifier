@@ -1,0 +1,264 @@
+% !TEX root = main.tex
+% Общие настройки презентации. Текст слайдов редактируется в main.tex.
+\ProvidesPackage{presentation-style}[2026/11/15 PPP presentation styles]
+
+\newbool{russian}
+\booltrue{russian}
+\usepackage{HSE-theme/beamerthemeHSE}
+\usepackage[english,russian]{babel}
+\usepackage[no-math]{fontspec}
+\setsansfont{HSE Sans}
+% Static Inter instances avoid XeTeX embedding errors with variable system fonts.
+% Inter is proportional; this family is used only for short code fragments.
+\setmonofont{Inter}[
+  Path = fonts/,
+  UprightFont = Inter-Regular.ttf,
+  ItalicFont = Inter-Italic.ttf,
+  BoldFont = Inter-Regular.ttf,
+BoldItalicFont = Inter-Italic.ttf]
+\usepackage{mathspec}
+\setmathsfont(Digits,Latin,Greek)[Numbers={Lining,Proportional}]{HSE Sans}
+\setmathrm[Numbers={Lining,Proportional}]{HSE Sans}
+\uselanguage{russian}
+\languagepath{russian}
+\graphicspath{{images/}}
+
+%%% Пакеты для таблиц и схем
+\usepackage{array,booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+%%% Заметки докладчика: тексты лежат в notes/sNN.tex.
+%%% По умолчанию только слайды; \def\SpeakerNotes{1}\input{main.tex} – заметки справа.
+\usepackage{pgfpages}
+\ifdefined\SpeakerNotes
+\setbeameroption{show notes on second screen=right}
+\else
+\setbeameroption{hide notes}
+\fi
+\setbeamerfont{note page}{size=\fontsize{8.2}{10}\selectfont}
+
+%%% Цвета берутся из темы ВШЭ (цвет structure), своя палитра не вводится
+\usebeamercolor{structure}
+\colorlet{pmain}{structure.fg}
+\colorlet{psoft}{pmain!7}
+\colorlet{pline}{pmain!40}
+\colorlet{pmute}{black!62}
+
+%%% Служебные команды
+\newcommand{\qq}{\textquotedbl}
+\newcommand{\code}[1]{{\ttfamily #1}}
+\newcommand{\notecue}[3]{\textbf{План:} #1; накопленное время #2.\par\smallskip
+\textbf{Показываю:} #3\par\smallskip}
+\newcommand{\notedetail}[1]{\par\medskip{\fontsize{6.6}{8}\selectfont
+\textbf{Для ответов.} #1\par}}
+\newcommand{\src}[1]{\par\vfill{\raggedright\fontsize{6}{7.4}\selectfont\color{pmute}#1\par}}
+\newcommand{\hl}[1]{\leavevmode{\bfseries\color{pmain}#1}}
+% Font Awesome Free 7.3.1, Classic Solid; local vector PDF assets (CC BY 4.0).
+\newcommand{\icon}[2][6.5mm]{\includegraphics[height=#1]{icons/fontawesome/#2}}
+\newcommand{\keybox}[2][\small]{%
+  \begin{tikzpicture}
+    \node[fill=psoft, draw=pline, line width=0.5pt, rounded corners=1.5pt,
+      inner xsep=3mm, inner ysep=1.8mm, text width=\linewidth-6.5mm,
+      align=flush left, font=#1,
+    execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000\relax}] {#2};
+\end{tikzpicture}}
+\tikzset{
+  box/.style={draw=pline, line width=0.5pt, fill=psoft, rounded corners=1.5pt,
+    align=center, font=\scriptsize, inner xsep=1.2mm, inner ysep=1.6mm,
+  execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000\relax}},
+  plain/.style={align=center, font=\scriptsize, inner sep=1mm},
+  arr/.style={-{Latex[length=2mm,width=1.6mm]}, line width=0.8pt, draw=pmain},
+  lbl/.style={font=\fontsize{6.5}{7.8}\selectfont, text=pmute, align=center, inner sep=1mm},
+}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+% Карточки слайда 2: геометрия общая, все тексты передаются из main.tex.
+\tikzset{
+  problemcard/.style={
+    draw=black!18,
+    fill=black!1,
+    rounded corners=2mm,
+    minimum width=0.31\linewidth,
+    minimum height=30mm,
+    inner sep=0pt
+  },
+  problemtext/.style={
+    align=center,
+    inner sep=0pt,
+    text width=0.29\linewidth
+  },
+  approachtext/.style={
+    align=center,
+    inner sep=0pt,
+    text width=0.23\linewidth
+  }
+}
+
+\pgfkeys{
+  /problemcard/.is family,
+  /problemcard,
+  title/.store in=\cardTitle,
+  context/.store in=\cardContext,
+  icon/.store in=\cardIcon,
+  result/.store in=\cardResult,
+  detail/.store in=\cardDetail
+}
+
+% #1: имя узла; #2: title, context, icon, result, detail.
+\newcommand{\problemcardtext}[2]{%
+  \begingroup
+  \pgfkeys{/problemcard/.cd,title={},context={},icon={},result={},detail={},#2}%
+  \draw[black!12]
+  ([xshift=2mm,yshift=-7mm]#1.north west) --
+  ([xshift=-2mm,yshift=-7mm]#1.north east);
+  \node[
+    problemtext,
+    font=\fontsize{7.8}{9.4}\selectfont\bfseries,
+    yshift=-3.7mm
+  ] at (#1.north) {\cardTitle};
+  \node[
+    problemtext,
+    text=pmute,
+    font=\fontsize{6.8}{8}\selectfont,
+    yshift=-10mm
+  ] at (#1.north) {\cardContext};
+  \node[yshift=-15.6mm] at (#1.north) {\icon[4.2mm]{\cardIcon}};
+  \node[
+    problemtext,
+    font=\fontsize{8}{9.6}\selectfont\bfseries,
+    yshift=-21.5mm
+  ] at (#1.north) {\cardResult};
+  \node[
+    problemtext,
+    font=\fontsize{7}{8.5}\selectfont,
+    yshift=-26.2mm
+  ] at (#1.north) {\cardDetail};
+  \endgroup
+}
+
+\pgfkeys{
+  /approachstep/.is family,
+  /approachstep,
+  x/.store in=\stepX,
+  icon/.store in=\stepIcon,
+  title/.store in=\stepTitle,
+  detail/.store in=\stepDetail
+}
+
+% Один шаг слайда 6. x задаёт положение, остальные поля содержат текст и иконку.
+\newcommand{\approachstep}[1]{%
+  \begingroup
+  \pgfkeys{/approachstep/.cd,x=0pt,icon={},title={},detail={},#1}%
+  \node[approachtext] (step) at (\stepX,0) {\icon[6mm]{\stepIcon}};
+  \node[
+    approachtext,
+    anchor=north,
+    font=\footnotesize\bfseries,
+    yshift=-6mm
+  ] at (step.center) {\stepTitle};
+  \node[
+    approachtext,
+    anchor=north,
+    text=pmute,
+    font=\scriptsize,
+    yshift=-16mm
+  ] at (step.center) {\stepDetail};
+  \endgroup
+}
+
+% Универсальная карточка в стиле слайда 2.
+% Ширину задаёт колонка Beamer, height – высота карточки.
+% В main.tex редактируются только title, icon и body.
+\pgfkeys{
+  /slidecard/.is family,
+  /slidecard,
+  height/.store in=\panelHeight,
+  title/.store in=\panelTitle,
+  icon/.store in=\panelIcon,
+  body/.store in=\panelBody
+}
+\newcommand{\slidecard}[1]{%
+  \begingroup
+  \pgfkeys{/slidecard/.cd,height=36mm,title={},icon={},body={},#1}%
+  \pgfmathsetlengthmacro{\panelWidth}{\linewidth-0.5pt}%
+  \begin{tikzpicture}
+    \node[
+      anchor=north west,
+      draw=black!18,
+      fill=black!1,
+      rounded corners=2mm,
+      minimum width=\panelWidth,
+      minimum height=\panelHeight,
+      inner sep=0pt
+    ] (panel) at (0,0) {};
+    \node[anchor=west,inner sep=0pt] at (3mm,-5.4mm)
+    {\icon[4.3mm]{\panelIcon}};
+    \node[
+      anchor=west,
+      inner sep=0pt,
+      text width=\panelWidth-13mm,
+      align=flush left,
+      font=\fontsize{8.3}{10}\selectfont\bfseries
+    ] at (10mm,-5.4mm) {\panelTitle};
+    \draw[black!12] (3mm,-11mm) -- (\panelWidth-3mm,-11mm);
+    \node[
+      anchor=north west,
+      inner sep=0pt,
+      text width=\panelWidth-6mm,
+      align=flush left,
+      font=\fontsize{7.8}{9.6}\selectfont,
+      execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000\relax}
+    ] at (3mm,-13mm) {\panelBody};
+  \end{tikzpicture}%
+  \endgroup
+}
+
+% Короткая подпись в карточке; значение идёт обычным текстом на следующей строке.
+\newcommand{\cardlabel}[1]{{\fontsize{6.6}{8}\selectfont\color{pmute}#1}\par}
+
+% Тонкая разделительная линия без изменения структуры таблицы.
+\newcommand{\softdivider}{\par\smallskip{\color{black!18}\hrule height 0.3pt}\smallskip}
+
+% Компактный блок архитектуры. Координаты и содержание задаются в main.tex.
+\pgfkeys{
+  /architecturebox/.is family,
+  /architecturebox,
+  x/.store in=\componentX,
+  y/.store in=\componentY,
+  title/.store in=\componentTitle,
+  body/.store in=\componentBody
+}
+\newcommand{\architecturebox}[2]{%
+  \begingroup
+  \pgfkeys{/architecturebox/.cd,x=0,y=0,title={},body={},#2}%
+  \node[
+    anchor=north west,inner sep=0pt,
+    minimum width=48mm,minimum height=15mm,
+    draw=black!30,fill=white,rounded corners=1.5mm
+  ] (#1) at (\componentX,\componentY) {};
+  \node[
+    text width=44mm,align=center,inner sep=0pt,
+    font=\fontsize{8.2}{9.6}\selectfont\bfseries
+  ] at ([yshift=-4mm]#1.north) {\componentTitle};
+  \node[
+    text width=44mm,align=center,inner sep=0pt,
+    font=\fontsize{7.3}{8.5}\selectfont
+  ] at ([yshift=-11mm]#1.north) {\componentBody};
+  \endgroup
+}
+\tikzset{
+  architectureactor/.style={
+    minimum width=48mm,minimum height=8mm,inner sep=0pt,
+    draw=pmain,fill=psoft,rounded corners=1.5mm,
+    font=\fontsize{8.5}{10}\selectfont\bfseries
+  },
+  architecturelabel/.style={
+    font=\fontsize{6.8}{8}\selectfont,
+    inner sep=0.5mm,align=left,text=black!80
+  },
+  architecturelink/.style={
+    -{Latex[length=1.6mm,width=1.1mm]},draw=pmain,line width=0.55pt
+  }
+}
