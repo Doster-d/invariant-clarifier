@@ -24,8 +24,10 @@ make install
 | `tests/`                       | Автоматические тесты                     |
 | `scripts/project.sh`           | Единые команды установки и проверок      |
 | `config/schemas/`              | Локальные схемы конфигурации             |
-| `docs/internal/`               | Исходный PPP                             |
+| `docs/internal/`               | Исходный PPP (приватный сабмодуль)       |
 | `docs/presentation/`           | Презентация и исходный шаблон HSE Beamer |
+
+При наличии доступа к приватному сабмодулю выполните `git submodule update --init -- docs/internal`.
 
 ## Рабочий цикл
 
