@@ -36,9 +36,6 @@ dev = [
     "wemake-python-styleguide==1.8.1",
 ]
 
-[tool.uv]
-required-version = "==0.13.1"
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/invariant_clarification"]
 
