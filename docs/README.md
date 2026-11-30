@@ -14,6 +14,8 @@
 
 ## Разработка
 
+- [Предметная модель](architecture/domain-model.md) — контракты и инварианты ядра.
+
 - [Установка и VS Code](SETUP.md)
 - [Участие в разработке](../CONTRIBUTING.md)
 - [Проверки качества](QUALITY_GATES.md)
