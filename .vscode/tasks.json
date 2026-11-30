@@ -23,6 +23,22 @@
       "args": ["presentation"],
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": []
+    },
+    {
+      "label": "PPP: build",
+      "type": "process",
+      "command": "make",
+      "args": ["ppp"],
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Docs: check",
+      "type": "process",
+      "command": "make",
+      "args": ["docs-check"],
+      "group": "test",
+      "problemMatcher": []
     }
   ]
 }

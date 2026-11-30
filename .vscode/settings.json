@@ -61,19 +61,21 @@
   "latex-workshop.latex.build.enableMagicComments": false,
   "latex-workshop.latex.outDir": "%DIR%/build",
   "latex-workshop.latex.recipes": [
-    { "name": "Make: presentation", "tools": ["make-presentation"] }
+    { "name": "Make: active document", "tools": ["make-editor-document"] }
   ],
   "latex-workshop.latex.tools": [
     {
-      "name": "make-presentation",
+      "name": "make-editor-document",
       "command": "make",
-      "args": ["-C", "%WORKSPACE_FOLDER%", "presentation"]
+      "args": ["-C", "%DIR%/../..", "editor-document"],
+      "env": { "PROJECT_TEX_ROOT": "%DOC_EXT%" }
     }
   ],
   "latex-workshop.view.pdf.viewer": "tab",
   "latex-workshop.formatting.latex": "tex-fmt",
   "latex-workshop.formatting.tex-fmt.path": "node",
   "latex-workshop.formatting.tex-fmt.args": [
-    "%WORKSPACE_FOLDER%/scripts/format-presentation.mjs"
+    "%WORKSPACE_FOLDER%/scripts/format-presentation.mjs",
+    "--editor"
   ]
 }

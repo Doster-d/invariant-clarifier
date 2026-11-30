@@ -1,13 +1,18 @@
 // Run tex-fmt with the presentation settings and preserve the repository's LF newlines.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const localTool = join(root, ".tools", "tex-fmt", process.platform === "win32" ? "tex-fmt.exe" : "tex-fmt");
 const executable = existsSync(localTool) ? localTool : "tex-fmt";
 const config = join(root, "docs", "presentation", "tex-fmt.toml");
+const ppp = join(root, "docs", "ppp");
+
+function inPpp(directory) {
+  return relative(ppp, directory) === "";
+}
 
 function format(source) {
   const result = spawnSync(executable, ["--config", config, "--stdin"], {
@@ -25,8 +30,15 @@ function format(source) {
 
 try {
   const args = process.argv.slice(2);
-  if (args.length === 1 && args[0] === "--stdin") {
-    process.stdout.write(format(readFileSync(0, "utf8")));
+  const editorStdin = args.length === 2 && args[0] === "--editor" && args[1] === "--stdin";
+  if (editorStdin || (args.length === 1 && args[0] === "--stdin")) {
+    const source = readFileSync(0, "utf8");
+    if (inPpp(realpathSync(process.cwd()))) {
+      // LaTeX Workshop removes one trailing LF when stdout ends in two.
+      process.stdout.write(editorStdin && source.endsWith("\n\n") ? source + "\n" : source);
+    } else {
+      process.stdout.write(format(source));
+    }
   } else {
     const check = args[0] === "--check";
     const files = check ? args.slice(1) : args;
@@ -34,7 +46,8 @@ try {
       throw new Error("Usage: node scripts/format-presentation.mjs [--check] file.tex ... | --stdin");
     }
     for (const file of files) {
-      const path = resolve(file);
+      const path = realpathSync(resolve(file));
+      if (inPpp(dirname(path))) continue;
       const source = readFileSync(path, "utf8");
       const formatted = format(source);
       if (source === formatted) continue;

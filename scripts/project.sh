@@ -95,8 +95,65 @@ presentation() {
     )
 }
 
+build_latexmk() (
+    local document="$1"
+    shift
+    if ! command -v xelatex > /dev/null; then
+        local tex_engine
+        tex_engine=$(find_xelatex)
+        export PATH="${tex_engine%/*}:$PATH"
+    fi
+    if ! command -v latexmk > /dev/null; then
+        echo 'latexmk is missing; see docs/SETUP.md.' >&2
+        return 1
+    fi
+    if [[ "$document" == ppp ]] && ! command -v biber > /dev/null; then
+        echo 'Biber is missing; see docs/SETUP.md.' >&2
+        return 1
+    fi
+    local -a engine_options=()
+    if [[ "${OS:-}" == Windows_NT && "$(xelatex --version)" == *MiKTeX* ]]; then
+        engine_options=(-latexoption=--disable-installer)
+    fi
+    cd "docs/$document"
+    latexmk -xelatex -synctex=1 -interaction=nonstopmode -halt-on-error \
+        -file-line-error -outdir=build "${engine_options[@]}" "$@" main.tex
+)
+
+docs_check() {
+    run --offline rumdl check --enable MD051,MD057 --no-config --no-cache \
+        --config 'MD057.absolute-links = "relative_to_roots"' \
+        --exclude 'docs/internal,docs/internal/**' \
+        ./*.md docs
+    run --offline python scripts/zotero_bibliography.py check
+    build_latexmk ppp -g -Werror
+    # latexmk may report a missing \nocite key without failing.
+    local biber_status=0
+    grep -F -e "WARN - I didn't find a database entry for " -e 'WARN - Duplicate entry key:' \
+        -- docs/ppp/build/main.blg || biber_status=$?
+    if [[ "$biber_status" != 1 ]]; then
+        return 1
+    fi
+    build_latexmk presentation -g -Werror
+}
+
+editor_document() {
+    local tex_root="${PROJECT_TEX_ROOT:-}"
+    if [[ -n "$tex_root" && "${OS:-}" == Windows_NT ]]; then
+        tex_root=$(cygpath -u -- "$tex_root")
+    fi
+    if [[ "$tex_root" -ef docs/ppp/main.tex ]]; then
+        build_latexmk ppp
+    elif [[ "$tex_root" -ef docs/presentation/main.tex ]]; then
+        presentation
+    else
+        echo "Unsupported LaTeX root: $tex_root. Open docs/ppp/main.tex or docs/presentation/main.tex." >&2
+        return 1
+    fi
+}
+
 doctor() {
-    for program in git uv bash make code xelatex; do
+    for program in git uv bash make code xelatex latexmk biber; do
         command -v "$program" || echo "$program: MISSING"
     done
     uv python find
@@ -122,10 +179,13 @@ case "${1:-help}" in
     check) check_local; audit ;;
     audit) audit ;;
     presentation) presentation ;;
+    ppp) build_latexmk ppp ;;
+    docs-check) docs_check ;;
+    editor-document) editor_document ;;
     doctor) doctor ;;
     help)
         echo 'Tasks: setup install hooks extensions lint format typecheck test'
-        echo '       check-local check audit presentation doctor'
+        echo '       check-local check audit presentation ppp docs-check doctor'
         echo 'Usage: make <task> OR bash scripts/project.sh <task>'
         ;;
     *) echo "Unknown task: $1" >&2; exit 2 ;;
