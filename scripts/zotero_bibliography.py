@@ -1,4 +1,4 @@
-"""Validate the public bibliography from the Better BibTeX export."""
+"""Refresh the public bibliography from the local Better BibTeX export."""
 
 # Messages identify invalid fields or records in a local export.
 # ruff: noqa: TRY003
@@ -6,9 +6,15 @@
 import argparse
 import re
 import sys
+import tempfile
+from contextlib import closing
+from http import HTTPStatus
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
 _BIB = Path(__file__).resolve().parents[1] / 'docs/research/literature/references.bib'
+_ZOTERO_PORT = 23119
+_EXPORT = '/better-bibtex/collection?/1/FVVFX8MW.biblatex&exportNotes=false'
 _ENTRY = re.compile(r'@\w+\{([^,\s]+),')
 _FIELD = re.compile(r'  ([a-z][a-z0-9]*) = \{(.+)\}(,?)')
 _TEX_TOKEN = re.compile(r'\\.|[{}]')
@@ -126,11 +132,29 @@ def public_bibliography(raw: str) -> str:
     return f'{bibliography}\n'
 
 
+def _sync() -> None:
+    with closing(HTTPConnection('127.0.0.1', _ZOTERO_PORT, timeout=10)) as connection:
+        connection.request('GET', _EXPORT)
+        response = connection.getresponse()
+        if response.status != HTTPStatus.OK:
+            raise ValueError(f'Zotero export failed: HTTP {response.status}')
+        public = public_bibliography(response.read().decode())
+    if _BIB.is_file() and _BIB.read_text(encoding='utf-8') == public:
+        return
+    with tempfile.TemporaryDirectory(dir=_BIB.parent) as directory:
+        candidate = Path(directory) / _BIB.name
+        candidate.write_text(public, encoding='utf-8', newline='\n')
+        candidate.replace(_BIB)
+
+
 def main() -> None:
-    """Check that the saved bibliography contains only public fields."""
+    """Check the tracked export or refresh it from Zotero."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('check',))
-    parser.parse_args()
+    parser.add_argument('command', choices=('check', 'sync'))
+    args = parser.parse_args()
+    if args.command == 'sync':
+        _sync()
+        return
     published = _BIB.read_text(encoding='utf-8')
     if public_bibliography(published) != published:
         parser.exit(1, 'Unexpected content in tracked Zotero export\n')
@@ -139,5 +163,5 @@ def main() -> None:
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, ValueError) as error:
+    except (HTTPException, OSError, ValueError) as error:
         sys.exit(str(error))

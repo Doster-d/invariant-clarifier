@@ -181,11 +181,12 @@ case "${1:-help}" in
     presentation) presentation ;;
     ppp) build_latexmk ppp ;;
     docs-check) docs_check ;;
+    zotero-sync) run python scripts/zotero_bibliography.py sync ;;
     editor-document) editor_document ;;
     doctor) doctor ;;
     help)
         echo 'Tasks: setup install hooks extensions lint format typecheck test'
-        echo '       check-local check audit presentation ppp docs-check doctor'
+        echo '       check-local check audit presentation ppp docs-check zotero-sync doctor'
         echo 'Usage: make <task> OR bash scripts/project.sh <task>'
         ;;
     *) echo "Unknown task: $1" >&2; exit 2 ;;
