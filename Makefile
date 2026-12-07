@@ -7,7 +7,7 @@ BASH ?= bash
 endif
 
 TASKS := help setup install hooks extensions lint format typecheck test check-local check audit \
-         presentation ppp docs-check zotero-sync editor-document doctor
+         presentation ppp epp docs-check zotero-sync editor-document doctor
 .PHONY: $(TASKS)
 
 $(TASKS):

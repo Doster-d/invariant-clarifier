@@ -33,6 +33,14 @@
       "problemMatcher": []
     },
     {
+      "label": "EPP: build",
+      "type": "process",
+      "command": "make",
+      "args": ["epp"],
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
       "label": "Docs: check",
       "type": "process",
       "command": "make",

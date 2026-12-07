@@ -8,10 +8,10 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const localTool = join(root, ".tools", "tex-fmt", process.platform === "win32" ? "tex-fmt.exe" : "tex-fmt");
 const executable = existsSync(localTool) ? localTool : "tex-fmt";
 const config = join(root, "docs", "presentation", "tex-fmt.toml");
-const ppp = join(root, "docs", "ppp");
+const proposals = ["ppp", "epp"].map((document) => join(root, "docs", document));
 
-function inPpp(directory) {
-  return relative(ppp, directory) === "";
+function inProposal(directory) {
+  return proposals.some((proposal) => relative(proposal, directory) === "");
 }
 
 function format(source) {
@@ -33,7 +33,7 @@ try {
   const editorStdin = args.length === 2 && args[0] === "--editor" && args[1] === "--stdin";
   if (editorStdin || (args.length === 1 && args[0] === "--stdin")) {
     const source = readFileSync(0, "utf8");
-    if (inPpp(realpathSync(process.cwd()))) {
+    if (inProposal(realpathSync(process.cwd()))) {
       // LaTeX Workshop removes one trailing LF when stdout ends in two.
       process.stdout.write(editorStdin && source.endsWith("\n\n") ? source + "\n" : source);
     } else {
@@ -47,7 +47,7 @@ try {
     }
     for (const file of files) {
       const path = realpathSync(resolve(file));
-      if (inPpp(dirname(path))) continue;
+      if (inProposal(dirname(path))) continue;
       const source = readFileSync(path, "utf8");
       const formatted = format(source);
       if (source === formatted) continue;

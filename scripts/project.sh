@@ -2,6 +2,8 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
+readonly ppp_job=PPP_Alekseev_DA epp_job=EPP_Alekseev_DA
+
 run() {
     uv run --locked "$@"
 }
@@ -96,8 +98,12 @@ presentation() {
 }
 
 build_latexmk() (
-    local document="$1"
+    local document="$1" job=main
     shift
+    case "$document" in
+        ppp) job=$ppp_job ;;
+        epp) job=$epp_job ;;
+    esac
     if ! command -v xelatex > /dev/null; then
         local tex_engine
         tex_engine=$(find_xelatex)
@@ -107,7 +113,7 @@ build_latexmk() (
         echo 'latexmk is missing; see docs/SETUP.md.' >&2
         return 1
     fi
-    if [[ "$document" == ppp ]] && ! command -v biber > /dev/null; then
+    if [[ "$document" == epp ]] && ! command -v biber > /dev/null; then
         echo 'Biber is missing; see docs/SETUP.md.' >&2
         return 1
     fi
@@ -117,7 +123,7 @@ build_latexmk() (
     fi
     cd "docs/$document"
     latexmk -xelatex -synctex=1 -interaction=nonstopmode -halt-on-error \
-        -file-line-error -outdir=build "${engine_options[@]}" "$@" main.tex
+        -file-line-error -outdir=build "${engine_options[@]}" "$@" "$job.tex"
 )
 
 docs_check() {
@@ -126,14 +132,15 @@ docs_check() {
         --exclude 'docs/internal,docs/internal/**' \
         ./*.md docs
     run --offline python scripts/zotero_bibliography.py check
-    build_latexmk ppp -g -Werror
+    build_latexmk epp -g -Werror
     # latexmk may report a missing \nocite key without failing.
     local biber_status=0
     grep -F -e "WARN - I didn't find a database entry for " -e 'WARN - Duplicate entry key:' \
-        -- docs/ppp/build/main.blg || biber_status=$?
+        -- "docs/epp/build/$epp_job.blg" || biber_status=$?
     if [[ "$biber_status" != 1 ]]; then
         return 1
     fi
+    build_latexmk ppp -g -Werror
     build_latexmk presentation -g -Werror
 }
 
@@ -142,12 +149,14 @@ editor_document() {
     if [[ -n "$tex_root" && "${OS:-}" == Windows_NT ]]; then
         tex_root=$(cygpath -u -- "$tex_root")
     fi
-    if [[ "$tex_root" -ef docs/ppp/main.tex ]]; then
+    if [[ "$tex_root" -ef "docs/ppp/$ppp_job.tex" ]]; then
         build_latexmk ppp
+    elif [[ "$tex_root" -ef "docs/epp/$epp_job.tex" ]]; then
+        build_latexmk epp
     elif [[ "$tex_root" -ef docs/presentation/main.tex ]]; then
         presentation
     else
-        echo "Unsupported LaTeX root: $tex_root. Open docs/ppp/main.tex or docs/presentation/main.tex." >&2
+        echo "Unsupported LaTeX root: $tex_root. Open docs/ppp/$ppp_job.tex, docs/epp/$epp_job.tex, or docs/presentation/main.tex." >&2
         return 1
     fi
 }
@@ -179,14 +188,14 @@ case "${1:-help}" in
     check) check_local; audit ;;
     audit) audit ;;
     presentation) presentation ;;
-    ppp) build_latexmk ppp ;;
+    ppp|epp) build_latexmk "$1" ;;
     docs-check) docs_check ;;
     zotero-sync) run python scripts/zotero_bibliography.py sync ;;
     editor-document) editor_document ;;
     doctor) doctor ;;
     help)
         echo 'Tasks: setup install hooks extensions lint format typecheck test'
-        echo '       check-local check audit presentation ppp docs-check zotero-sync doctor'
+        echo '       check-local check audit presentation ppp epp docs-check zotero-sync doctor'
         echo 'Usage: make <task> OR bash scripts/project.sh <task>'
         ;;
     *) echo "Unknown task: $1" >&2; exit 2 ;;
