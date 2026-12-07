@@ -16,16 +16,16 @@ make setup
 
 ## Документы LaTeX
 
-Для сборки презентации и PPP установите XeLaTeX. Презентации нужен шрифт
-[HSE Sans](https://www.hse.ru/info/brandbook/#font). PPP нужны latexmk, Biber, biblatex и шрифты
-Cambria или Tinos, Calibri или Carlito, а также DejaVu Sans Mono.
+Для сборки презентации, PPP и EPP установите XeLaTeX. Презентации нужен шрифт
+[HSE Sans](https://www.hse.ru/info/brandbook/#font). Для PPP и EPP нужны latexmk и Cambria или Tinos.
+Для EPP дополнительно нужны Biber, biblatex, Calibri или Carlito и DejaVu Sans Mono.
 
 На Windows установите MiKTeX, нужные пакеты и Perl для latexmk (например,
 [Strawberry Perl](https://strawberryperl.com/)). Перезапустите VS Code и терминал после установки.
 Сборка ищет XeLaTeX и в стандартных каталогах MiKTeX, если его нет в PATH.
 Для автономной проверки установите пакеты заранее и отключите их автоустановку в MiKTeX Console.
 
-На Ubuntu зависимости TeX и замену шрифтов PPP можно установить так:
+На Ubuntu зависимости TeX и замену шрифтов можно установить так:
 
 ```bash
 sudo apt-get install -y latexmk biber texlive-xetex texlive-latex-extra \
@@ -37,17 +37,19 @@ sudo apt-get install -y latexmk biber texlive-xetex texlive-latex-extra \
 ```powershell
 make presentation
 make ppp
+make epp
 make docs-check
 ```
 
 - Презентация: `docs/presentation/build/main.pdf`, см.
   [руководство по презентации](presentation/README.md).
-- PPP: `docs/ppp/build/main.pdf`, см. [руководство по PPP](ppp/README.md).
-- `make docs-check`: локальные ссылки, библиография и сборка обоих PDF.
+- Краткий PPP: `docs/ppp/build/PPP_Alekseev_DA.pdf`, см. [руководство по PPP](ppp/README.md).
+- Итоговый отчёт (EPP): `docs/epp/build/EPP_Alekseev_DA.pdf`, см. [руководство по EPP](epp/README.md).
+- `make docs-check`: проверка локальных ссылок и библиографии, сборка PPP, EPP и презентации.
 
-В VS Code откройте `docs/presentation/main.tex` или `docs/ppp/main.tex` и нажмите `Ctrl+Alt+B`:
-LaTeX Workshop соберёт открытый документ. `Ctrl+Shift+B` по-прежнему запускает задачу сборки
-презентации; для PPP также есть отдельная задача `PPP: build`. Форматтер не меняет исходник PPP.
+В VS Code откройте нужный исходник: `docs/ppp/PPP_Alekseev_DA.tex`, `docs/epp/EPP_Alekseev_DA.tex`
+или `docs/presentation/main.tex`. Нажмите `Ctrl+Alt+B`, чтобы собрать открытый документ.
+`Ctrl+Shift+B` по-прежнему запускает сборку презентации.
 
 ## Linux
 

@@ -24,8 +24,9 @@ make install
 | `tests/`                       | Автоматические тесты                      |
 | `scripts/project.sh`           | Единые команды установки и проверок       |
 | `config/schemas/`              | Локальные схемы конфигурации              |
-| `docs/internal/`               | Подписанный PPP (приватный сабмодуль)      |
-| `docs/ppp/`                    | Рабочий PPP                               |
+| `docs/internal/`               | Приватный сабмодуль с подписанным PPP      |
+| `docs/ppp/`                    | Краткий PPP в LaTeX                       |
+| `docs/epp/`                    | Итоговый отчёт (EPP)                       |
 | `docs/research/`               | Метод, протокол исследования и литература |
 | `docs/presentation/`           | Презентация и исходный шаблон HSE Beamer  |
 
@@ -52,8 +53,9 @@ make check
 | `make check-local`  | Все локальные проверки без сетевого аудита             |
 | `make audit`        | Уязвимости зафиксированных зависимостей                |
 | `make presentation` | Два прохода XeLaTeX                                    |
-| `make ppp`          | Сборка рабочего PPP                                     |
-| `make docs-check`   | Локальная проверка ссылок и библиографии                |
+| `make ppp`          | Сборка краткого PPP                                    |
+| `make epp`          | Сборка итогового отчёта (EPP)                          |
+| `make docs-check`   | Проверка ссылок, библиографии и сборки документов      |
 | `make doctor`       | Доступность системного софта                           |
 
 Для запуска отдельного теста: `uv run --locked pytest tests/test_packaging.py`. При изменении
@@ -117,9 +119,10 @@ uv add --dev package-name
 
 Навигация по материалам — в [карте документации](docs/README.md). Изменения установки отражать в
 `docs/SETUP.md`, изменения проверок — в `docs/QUALITY_GATES.md`. Исходники
-[рабочего PPP](docs/ppp/README.md) и [презентации](docs/presentation/README.md) ведутся отдельно от
-подписанного PPP. Сгенерированные PDF, окружение и кеши в Git не добавляются. Ограничения на
-экспериментальные материалы описаны в [протоколе](docs/research/experiment-protocol.md).
+[краткого PPP](docs/ppp/README.md), [итогового отчёта (EPP)](docs/epp/README.md) и
+[презентации](docs/presentation/README.md) не зависят от приватного сабмодуля. Сгенерированные PDF,
+окружение и кеши в Git не добавляются. Ограничения на экспериментальные материалы описаны в
+[протоколе](docs/research/experiment-protocol.md).
 
 ## Pull request
 
