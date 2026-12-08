@@ -1,0 +1,1035 @@
+% !TeX program = xelatex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{russian}
+\setotherlanguage{english}
+\IfFontExistsTF{Cambria}{\setmainfont{Cambria}}{\setmainfont{Tinos}}
+\IfFontExistsTF{DejaVu Sans Mono}{\setmonofont{DejaVu Sans Mono}}{\setmonofont{Latin Modern Mono}}
+
+\usepackage[margin=24mm]{geometry}
+\usepackage{array,booktabs,longtable,graphicx,placeins}
+\usepackage{ltcaption,needspace}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\urlstyle{same}
+\hypersetup{
+  pdftitle={Техническое задание – Invariant Clarifier},
+  pdfauthor={Алексеев Дмитрий Александрович},
+  pdfsubject={Спецификация требований к программному обеспечению}
+}
+\setlength{\emergencystretch}{2em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\setlength{\LTpre}{4pt}
+\setlength{\LTpost}{6pt}
+\setlength{\LTcapskip}{3pt}
+\newcommand{\TableLeadSpace}[1][8]{\Needspace{#1\baselineskip}}
+\raggedbottom
+
+\begin{document}
+\begin{titlepage}
+  \centering
+  {\large Национальный исследовательский университет «Высшая школа экономики»\par
+  Факультет компьютерных наук\par
+  Магистерская программа «Системная и программная инженерия»\par}
+  \vfill
+  {\LARGE\bfseries Техническое задание\par}
+  \medskip
+  {\large Спецификация требований к программному обеспечению (SRS)\par}
+  \bigskip
+  {\Large\bfseries Invariant Clarifier\par}
+  \medskip
+  {\large Разработка программного комплекса для согласования инвариантов и генерации проверок при разработке программного обеспечения с использованием агентов искусственного интеллекта\par}
+  \medskip
+  {\large\XeTeXgenerateactualtext=1\relax
+    \textenglish{Development of a Software Suite for Invariant Clarification and Test Generation in Software Development Assisted by Artificial Intelligence Agents}\par}
+  \bigskip
+  {\large Редакция 2 от 03.12.2026\par}
+  \vfill
+  \begin{flushright}
+    Студент: Алексеев Дмитрий Александрович\\
+    Группа: МСПИН261\\
+    Научный руководитель: Силаев Юрий Владимирович
+  \end{flushright}
+  \vfill
+  Москва, 2026
+\end{titlepage}
+
+\setcounter{tocdepth}{1}
+\tableofcontents
+\clearpage
+
+\section{Введение}
+
+\subsection{Назначение документа}
+
+ТЗ устанавливает требования к Invariant Clarifier и критерии его приемки. Документ предназначен для владельца продукта, разработчика и QA-инженера.
+
+Invariant Clarifier помогает согласовать продуктовые требования при разработке с ИИ-агентами: подготовить PRD, уточнить проверяемые свойства и построить по ним тестовые оракулы. Инструмент сохраняет решения пользователя, версии требований и связи требований с проверками.
+
+Работу можно начать с описания нового продукта, существующего проекта или готового PRD. Инструмент поддерживает согласование и пересмотр функциональных и нефункциональных требований, генерацию и запуск проверок. За архитектуру целевой системы, разработку и исправление ее кода отвечают разработчик и внешний агент. Полная автоматизация проверки всех нефункциональных требований не предусматривается.
+
+\TableLeadSpace[22]
+\subsection{Термины и сокращения}
+
+В таблице~\ref{tab:glossary} приведены определения терминов и расшифровки сокращений, используемых в ТЗ.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{.26\linewidth}>{\raggedright\arraybackslash}p{\dimexpr .74\linewidth-2\tabcolsep\relax}@{}}
+\caption{Термины и сокращения}\label{tab:glossary}\\
+\toprule
+\textbf{Термин или сокращение} & \textbf{Значение в ТЗ} \\
+\midrule
+Инвариант & Свойство, которое должно сохраняться в заданной области состояний или переходов. \\
+Проверяемое свойство & Требование к наблюдаемому поведению программы. Им может быть инвариант, предусловие, постусловие, ограничение или критерий приемки. \\
+Тестовый оракул & Правило, по которому определяют, допустимо ли наблюдаемое поведение программы. \\
+\midrule
+ИИ & Искусственный интеллект. \\
+ПО & Программное обеспечение. \\
+LLM & Large Language Model – большая языковая модель. \\
+MCP & Model Context Protocol – протокол взаимодействия агента с комплексом. \\
+ODRC & Oracle-Driven Requirements Clarification – уточнение требований по расхождению вердиктов оракулов. \\
+PRD & Product Requirements Document – документ продуктовых требований. \\
+QA & Quality Assurance – обеспечение качества ПО. \\
+SRS & Software Requirements Specification – спецификация требований к ПО. \\
+TUI & Text User Interface – терминальный интерфейс пользователя. \\
+\bottomrule
+\end{longtable}
+
+\section{Проблема}
+\label{problem}
+
+Если задача описана неполно, агент может перенести одну неверную трактовку в код и в тест. На рисунке~\ref{fig:1} тест проходит, хотя пользователь ожидает другой результат. Когда требование меняется, нужно определить, какие проверки следует пересмотреть.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth,height=.53\textheight,keepaspectratio]{build/figures/figure-1.pdf}
+  \caption{Ошибочная трактовка требования в реализации и оракуле}
+  \label{fig:1}
+\end{figure}
+
+ClarifyGPT выявляет неоднозначности по различиям в поведении альтернативных программ~\cite{src-15}. COSPEC формирует спецификацию по согласованным сценариям; роль клиента в эксперименте выполняла LLM~\cite{src-17}. Invariant Clarifier показывает пользователю наблюдение, которому кандидаты оракула дают противоположные оценки. Пользователь решает, допустимо ли такое поведение, и утверждает правило, по которому будут строиться проверки. Сравнение подходов приведено в приложении~\ref{rationale}.
+
+\FloatBarrier
+\section{Пользователи и заинтересованные стороны}
+\label{stakeholders}
+
+Рисунок~\ref{fig:2} показывает, что входит в комплекс и как он взаимодействует с пользователем, внешним агентом, проектом и поставщиком LLM.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth,height=.53\textheight,keepaspectratio]{build/figures/figure-2.pdf}
+  \caption{Контекст системы. Граница инструмента включает MCP и TUI}
+  \label{fig:2}
+\end{figure}
+
+\FloatBarrier
+\TableLeadSpace[19]
+В таблице~\ref{tab:stakeholder-roles} указано, кто утверждает требования к продукту и кто проверяет их выполнение.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.23\linewidth-0.92\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.36\linewidth-1.44\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.41\linewidth-1.64\tabcolsep\relax}@{}}
+\caption{Роли пользователей комплекса}\label{tab:stakeholder-roles}\\
+\toprule
+\textbf{Роль} & \textbf{Потребность} & \textbf{Полномочия} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Роль} & \textbf{Потребность} & \textbf{Полномочия} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Владелец продукта & Соответствие продукта потребностям пользователей & Утверждение продуктовых требований и их изменений \\
+\addlinespace[2pt]
+Разработчик & Однозначная задача, проверяемые свойства, тесты & Уточнение технических требований и утверждение в пределах предоставленных полномочий \\
+\addlinespace[2pt]
+QA-инженер & Проверяемость и покрытие требований & Анализ проверок, результатов испытаний и предложений по пересмотру \\
+\addlinespace[2pt]
+\end{longtable}
+
+Один человек может совмещать несколько ролей. Внешний ИИ-агент получает контекст, вызывает операции инструмента, передает вопросы и ответы, использует спецификацию и проверки при разработке. Агент не может утверждать требования от своего имени или регистрировать свое предположение как решение пользователя.
+
+\section{Цель и ожидаемые результаты работы}
+\label{project-goals}
+
+Цель работы – разработать программный комплекс для согласования требований и генерации проверок при работе с ИИ-агентами. В эксперименте оценивают качество тестовых оракулов, обнаружение дефектов и затраты пользователя.
+
+Сначала пользователь утверждает PRD всего продукта. Перед реализацией отдельной функции он согласует ее проверяемые свойства. Комплекс учитывает материалы проекта и прежние решения, объединяет связанные вопросы и предлагает утвердить группу требований. Новое требование или предположение подтверждает уполномоченный пользователь. Его решение действует только для указанной версии и области.
+
+Открытый вопрос или известное противоречие блокирует переход к следующему этапу. Если комплекс не нашел противоречий, это еще не доказывает полноту и непротиворечивость требований.
+
+Результат разработки – программный комплекс с интерфейсами MCP и TUI, прошедший испытания по разделу~\ref{acceptance}. Он выбирает вопросы по расхождению вердиктов оракулов и сохраняет в полуформальной спецификации версии свойств, их источники, решения пользователя и связи с тестами. По этой спецификации комплекс готовит, генерирует, запускает и обновляет проверки для Python-проектов.
+
+В пилоте участвуют три задачи. В основной серии 12 других задач проходят в четырех режимах: 48 сочетаний «задача – режим» без учета повторов. Показатели приведены в разделе~\ref{acceptance}, условия сравнения – в приложении~\ref{experiment}.
+
+\TableLeadSpace[15]
+\section{Входные и выходные данные}
+\label{io-data}
+
+Для согласования нужны описание задачи и контекст проекта. В~таблице~\ref{tab:input-data} перечислены также решения пользователя, наблюдения и настройки запуска.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.28\linewidth-0.56\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.72\linewidth-1.44\tabcolsep\relax}@{}}
+\caption{Входные данные инструмента}\label{tab:input-data}\\
+\toprule
+\textbf{Входные данные} & \textbf{Формат и содержание} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Входные данные} & \textbf{Формат и содержание} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Описание продукта и изменения & Текст на естественном языке: цели, функции, ограничения, описание дефекта или изменения \\
+\addlinespace[2pt]
+Контекст проекта & Доступные файлы исходного кода, документации, конфигурации, существующих тестов и спецификаций \\
+\addlinespace[2pt]
+Решения пользователя & Подтверждение, отклонение, собственное правило или отсутствие решения; область действия \\
+\addlinespace[2pt]
+Наблюдения & Структурированные входы, выходы, состояния до и после операции, исключения или трассы; фактические либо гипотетические \\
+\addlinespace[2pt]
+Настройки запуска & Модель LLM, разрешенные источники, ограничения времени и ресурсов \\
+\addlinespace[2pt]
+\end{longtable}
+
+\TableLeadSpace[23]
+Сохраненные артефакты связывают решения пользователя с планом испытаний, проверками и результатами запуска (таблица~\ref{tab:output-data}).
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.28\linewidth-0.56\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.72\linewidth-1.44\tabcolsep\relax}@{}}
+\caption{Выходные артефакты инструмента}\label{tab:output-data}\\
+\toprule
+\textbf{Выходные данные} & \textbf{Содержание и представление} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Выходные данные} & \textbf{Содержание и представление} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+PRD & Версионируемый документ продуктовых требований, доступный человеку и агенту \\
+\addlinespace[2pt]
+Спецификация & Структурированные требования, условия применения, ожидаемое поведение, наблюдаемые параметры, статус и версия \\
+\addlinespace[2pt]
+Журнал согласования & Вопросы, альтернативы, источники, решения и их область действия \\
+\addlinespace[2pt]
+План испытаний & Условия, действия, входы, ожидаемые результаты или правила их оценки \\
+\addlinespace[2pt]
+Оракулы и тесты & Исполняемые предикаты и тесты pytest с указанием версий проверяемых требований \\
+\addlinespace[2pt]
+Отчет об испытаниях & Вердикты, ошибки исполнения, покрытие требований, версия программы и проверок \\
+\addlinespace[2pt]
+Отчет об изменениях & Затронутые требования и проверки, подлежащие пересмотру \\
+\addlinespace[2pt]
+Журнал эксперимента & Конфигурация, версии входов, вопросы, время, запросы к LLM, токены, стоимость и результаты \\
+\addlinespace[2pt]
+\end{longtable}
+Связи между версиями требований, проверок и программы показаны на рисунке~\ref{fig:3}.
+
+\begin{figure}[!tb]
+  \centering
+  \includegraphics[width=\linewidth,height=.53\textheight,keepaspectratio]{build/figures/figure-3.pdf}
+  \caption{Связи информационных артефактов. Одно требование может иметь несколько проверок, одна проверка может относиться к нескольким требованиям}
+  \label{fig:3}
+\end{figure}
+
+В полуформальной спецификации записи и связи имеют фиксированную структуру. Ожидаемое поведение описывается естественным языком, а для автоматической проверки используется исполняемый предикат. При необходимости отдельные свойства можно задать в специализированных формальных представлениях. Поддержка конкретных языков временной и вероятностной логики в первой версии не требуется.
+
+Версия спецификации хранит действующие требования, открытые вопросы, решения и зафиксированный контекст. При изменении создается новая версия; предыдущие решения и результаты испытаний остаются связанными с исходной версией. Прослеживаемость требований и проверок опирается на работы по генерации тестов из спецификации, в частности Require, test, and trace IT \cite{src-46}.
+
+В MCP запросы, результаты и состояние согласования представлены в структурированном виде. В TUI те же сведения доступны пользователю. Форматы постоянного хранения и внутренние интерфейсы определяются при проектировании.
+
+При обмене запросами и ответами с поставщиком LLM инструмент учитывает разрешения пользователя (NFR-06). Для работы с проектом он использует только разрешенные материалы и заданную версию целевой программы (FR-01.02--FR-01.04, FR-06.06).
+
+\FloatBarrier
+
+\section{Пользовательские сценарии}
+\label{main-use-cases}
+
+Пользователь формирует PRD, уточняет и согласует отдельные свойства, генерирует и запускает проверки. Если требование меняется, он согласует новую редакцию; после прерывания сессии может вернуться к сохраненным решениям и открытым вопросам. Полный каталог сценариев приведен в приложении~\ref{use-cases}.
+
+В UC-03 пользователь определяет допустимое поведение для спорного свойства. Вопрос остается открытым, если инструмент не нашел различающего наблюдения, пользователь не принял решение или ему не подошел ни один кандидат. Инструмент продолжает уточнение либо сохраняет блокирующий статус.
+
+Для прохождения G1 нужен согласованный PRD всего продукта. Для G2 нужны согласованные свойства выбранной функциональности и подготовленные для нее проверки. При изменении требований инструмент снимает разрешение только для затронутой части. Прерванное или заблокированное согласование можно возобновить. До его завершения приступать к реализации этой части нельзя.
+
+\TableLeadSpace[12]
+\subsection{Пример UC-03}
+
+Требование «Удалить повторяющиеся элементы списка» допускает две трактовки: сохранить по одной копии каждого элемента (O1) или удалить все элементы, встречающиеся более одного раза (O2). В обеих трактовках для данного примера предполагается сохранение исходного порядка. Таблица~\ref{tab:uc03-verdicts} показывает, на каких результатах для одного и того же входа оценки O1 и O2 расходятся.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.31\linewidth-1.86\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.40\linewidth-2.40\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.14\linewidth-0.84\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.15\linewidth-0.90\tabcolsep\relax}@{}}
+\caption{Различающие наблюдения для UC-03}\label{tab:uc03-verdicts}\\
+\toprule
+\textbf{Вход} & \textbf{Предложенный результат} & \textbf{O1} & \textbf{O2} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Вход} & \textbf{Предложенный результат} & \textbf{O1} & \textbf{O2} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\texttt{[1, 2, 2, 3]} & \texttt{[1, 2, 3]} & PASS & FAIL \\*
+\addlinespace[2pt]
+\texttt{[1, 2, 2, 3]} & \texttt{[1, 3]} & FAIL & PASS \\
+\addlinespace[2pt]
+\end{longtable}
+
+Инструмент спрашивает: «Допустимо ли для входа \texttt{[1, 2, 2, 3]} вернуть \texttt{[1, 2, 3]}?». Ответ «Нет» исключает O1, но сам по себе не утверждает O2. Пользователь отдельно подтверждает общее правило и указывает, к каким входам оно относится.
+
+\FloatBarrier
+
+\section{Требования к системе}
+\label{product-requirements}
+
+\subsection{Функциональные требования}
+
+По идентификаторам требования Invariant Clarifier связываются с проектной документацией, планами испытаний и записями в матрице прослеживаемости.
+
+\begin{itemize}
+  \item \textbf{FR-01 и FR-02.} Принимать описание нового продукта или разрешенные материалы существующего проекта. Сохранять источники и формировать PRD и проверяемые свойства.
+  \item \textbf{FR-03 и FR-04.} Выявлять спорные требования и показывать пользователю наблюдения, которые кандидаты оракула оценивают по-разному: одни как допустимые, другие как недопустимые. Фиксировать решения уполномоченного пользователя и возвращать статус G1/G2 для соответствующей версии.
+  \item \textbf{FR-05.} Хранить версии требований, отмечать проверки, затронутые изменениями, и требовать повторного согласования затронутой области.
+  \item \textbf{FR-06.} Строить план испытаний, генерировать и запускать проверки pytest, связывать их с версиями требований. Различать вердикты, неприменимость и ошибки исполнения.
+  \item \textbf{FR-07 и FR-08.} Предоставлять операции через MCP и TUI, сохранять состояние сессии и регистрировать параметры, затраты и результаты запуска.
+\end{itemize}
+
+Полный перечень FR и правила оценки наблюдений приведены в приложении~\ref{detailed-requirements}.
+
+\subsection{Нефункциональные требования}
+\label{quality}
+
+\begin{itemize}
+  \item \textbf{NFR-01--NFR-04.} Сохранность решений при прерывании, доступ к истории, прослеживаемость проверок и воспроизводимость условий запуска.
+  \item \textbf{NFR-05--NFR-07.} Изоляция сгенерированного кода, контроль доступа к данным и проверка полномочий пользователя.
+  \item \textbf{NFR-08--NFR-12.} Групповое согласование, контроль ресурсов и длительных операций, локальный пересмотр требований и совместимость MCP, TUI и поддерживаемых окружений Python.
+\end{itemize}
+
+Полные формулировки NFR приведены в приложении~\ref{detailed-requirements}.
+
+\subsection{Эксплуатационные ограничения}
+\label{constraints}
+
+Численные пределы производительности и размеры поддерживаемых проектов уточняются в пилоте. Поддерживаемые окружения и способ изоляции фиксируются при проектировании до приемочных испытаний. MCP и TUI применяют одинаковые правила согласования. MCP-сервер возвращает статус согласования, но не может запретить произвольному клиенту выполнять посторонние операции. Чтобы внешний агент не начал реализацию при блокирующем статусе, контрольные точки нужно связать с его средой.
+
+\section{Критерии оценки решения}
+\label{acceptance}
+
+Для приемки комплекс должен пройти все обязательные сценарии. Критерии по группам требований приведены в приложении~\ref{acceptance-details}. Улучшение исследовательских показателей на решение о приемке не влияет.
+
+\subsection{Приемочные испытания}
+
+Приемочные испытания охватывают подготовку PRD, выбор различающего наблюдения, согласование, пересмотр и запуск проверок. В MCP и TUI проверяются одинаковые правила согласования и восстановление после прерывания. Внешний агент не должен иметь возможности утверждать требования от своего имени, а сгенерированный код – получать запрещенный доступ. При достижении лимита операция должна остановиться и сохранить состояние.
+
+\subsection{Оценка эффективности}
+
+На задачах SWT-Bench Verified~\cite{src-55} оценивают, для какой доли применимых скрытых наблюдений с известным эталонным вердиктом оракул дал верный ответ. Если оракул не дал ответа, наблюдение остается в знаменателе. Отдельно измеряют долю задач с обнаруженным дефектом и покрытие требований. Для оценки затрат учитывают активное время пользователя, число вопросов и раундов, число запросов к LLM, токены и стоимость.
+
+Дефект засчитывается только при двух условиях: весь набор проверок проходит на исправленной версии, а на дефектной хотя бы одна проверка выявляет целевое нарушение. Техническая ошибка не считается обнаружением дефекта. Условия сравнения и формулы расчета приведены в приложении~\ref{experiment}.
+
+\section{Выводы}
+
+Пользователь утверждает PRD всего продукта, затем уточняет проверяемые свойства по мере подготовки отдельных функций к реализации. Согласованные свойства становятся основанием для генерации проверок. Если требование меняется, инструмент отмечает связанные проверки и требует повторно согласовать затронутую область.
+
+При проектировании предстоит выбрать формат хранения спецификации и среду исполнения проверок, определить, как подтверждать полномочия пользователя через MCP и как связать контрольные точки со средой внешнего агента. По итогам пилота будут зафиксированы количественные пределы ресурсов, правила завершения экспериментального согласования и конфигурация основной серии.
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{Список источников}
+\renewcommand{\refname}{Список источников}
+\begin{thebibliography}{99}
+\setlength{\itemsep}{2pt}
+% Коллекция Zotero FVVFX8MW: все 58 записей из экспорта BibTeX и метаданных Zotero от 03.12.2026. Для сопоставления сохранены item key и citekey. Локальные пути к PDF, теги и аннотации из экспорта исключены. Номера исходной редакции сохранены.
+\bibitem{src-1} % GW7DLK2Y; barrOracleProblemSoftware2015
+Barr E. T., Harman M., McMinn P., Shahbaz M., Yoo S. The Oracle Problem in Software Testing: A Survey // IEEE Transactions on Software Engineering. – 2015. – Vol. 41, no. 5. – P. 507–525. – DOI: \href{https://doi.org/10.1109/TSE.2014.2372785}{\nolinkurl{10.1109/TSE.2014.2372785}}.
+
+\bibitem{src-2} % QMYLLCNC; mughalLLMBasedTestOracles2026
+Mughal A. H., Bilal M. LLM-Based Test Oracles: Source-of-Authority Taxonomy – A Systematic Literature Review. – 2026. – arXiv:2607.05031. – URL: \url{https://arxiv.org/abs/2607.05031} (дата обращения: 03.12.2026).
+
+\bibitem{src-3} % Y8VS49Z8; khanLargeLanguageModel2025
+Khan J. A., Qayyum S., Dar H. S. Large Language Model for Requirements Engineering: A Systematic Literature Review. – 2025. – DOI: \href{https://doi.org/10.21203/rs.3.rs-5589929/v1}{\nolinkurl{10.21203/rs.3.rs-5589929/v1}}.
+
+\bibitem{src-4} % GB9BQD9L; zadenooriLargeLanguageModels2025
+Zadenoori M. A., Dąbrowski J., Alhoshan W., Zhao L., Ferrari A. Large Language Models (LLMs) for Requirements Engineering (RE): A Systematic Literature Review. – 2025. – arXiv:2509.11446. – URL: \url{https://arxiv.org/abs/2509.11446} (дата обращения: 03.12.2026).
+
+\bibitem{src-5} % 8YTVZYPI; wangSoftwareTestingLarge2024
+Wang J. et al. Software Testing With Large Language Models: Survey, Landscape, and Vision // IEEE Transactions on Software Engineering. – 2024. – Vol. 50, no. 4. – P. 911–936. – DOI: \href{https://doi.org/10.1109/TSE.2024.3368208}{\nolinkurl{10.1109/TSE.2024.3368208}}.
+
+\bibitem{src-6} % BX46P4S9; tasarsuTestCaseGeneration2026
+Tasarsu M., Tokmak A. V., Catal C. Test case generation using large language models: a systematic literature review // Cluster Computing. – 2026. – Vol. 29, no. 4. – Art. 227. – DOI: \href{https://doi.org/10.1007/s10586-026-06021-z}{\nolinkurl{10.1007/s10586-026-06021-z}}.
+
+\bibitem{src-7} % JUJHRXDC; chuLargeLanguageModels2025
+Chu B. et al. Large Language Models for Unit Test Generation: Achievements, Challenges, and Opportunities. – 2025. – arXiv:2511.21382. – URL: \url{https://arxiv.org/abs/2511.21382} (дата обращения: 03.12.2026).
+
+\bibitem{src-8} % Q4I49JMU; molinaTestOracleAutomation2025
+Molina F., Gorla A., d’Amorim M. Test Oracle Automation in the Era of LLMs // ACM Transactions on Software Engineering and Methodology. – 2025. – Vol. 34, no. 5. – P. 1–24. – DOI: \href{https://doi.org/10.1145/3715107}{\nolinkurl{10.1145/3715107}}.
+
+\bibitem{src-9} % PJCA4JT5; liangLLMBasedTestGeneration2026
+Liang Y. et al. LLM-Based Test Generation: Information Sources, Generation Strategies, and Quality Evidence. – 2026. – arXiv:2610.05001. – URL: \url{https://arxiv.org/abs/2610.05001} (дата обращения: 03.12.2026).
+
+\bibitem{src-10} % NQJ28THR; chantreeIdentifyingNocuousAmbiguities2006
+Chantree F., Nuseibeh B., De Roeck A., Willis A. Identifying Nocuous Ambiguities in Natural Language Requirements // 14th IEEE International Requirements Engineering Conference (RE'06). – 2006. – P. 59–68. – DOI: \href{https://doi.org/10.1109/RE.2006.31}{\nolinkurl{10.1109/RE.2006.31}}.
+
+\bibitem{src-11} % 737UNJNE; luitelImprovingRequirementsCompleteness2024
+Luitel D., Hassani S., Sabetzadeh M. Improving requirements completeness: automated assistance through large language models // Requirements Engineering. – 2024. – Vol. 29, no. 1. – P. 73–95. – DOI: \href{https://doi.org/10.1007/s00766-024-00416-3}{\nolinkurl{10.1007/s00766-024-00416-3}}.
+
+\bibitem{src-12} % IURN39G4; zakeri-nasrabadiNaturalLanguageRequirements2024
+Zakeri-Nasrabadi M., Parsa S. Natural Language Requirements Testability Measurement Based on Requirement Smells. – 2024. – arXiv:2403.17479. – URL: \url{https://arxiv.org/abs/2403.17479} (дата обращения: 03.12.2026).
+
+\bibitem{src-13} % K36GLVX4; riccaUsingAcceptanceTests2009
+Ricca F., Torchiano M., Di Penta M., Ceccato M., Tonella P. Using acceptance tests as a support for clarifying requirements: A series of experiments // Information and Software Technology. – 2009. – Vol. 51, no. 2. – P. 270–283. – DOI: \href{https://doi.org/10.1016/j.infsof.2008.01.007}{\nolinkurl{10.1016/j.infsof.2008.01.007}}.
+
+\bibitem{src-14} % 44K5R83L; bodduRETNARequirementsTesting2004
+Boddu R., Guo L., Mukhopadhyay S., Cukic B. RETNA: from requirements to testing in a natural way // Proceedings of the 12th IEEE International Requirements Engineering Conference. – 2004. – P. 244–253. – DOI: \href{https://doi.org/10.1109/ICRE.2004.1335683}{\nolinkurl{10.1109/ICRE.2004.1335683}}.
+
+\bibitem{src-15} % 9MITE46Q; muClarifyGPTFrameworkEnhancing2024
+Mu F. et al. ClarifyGPT: A Framework for Enhancing LLM-Based Code Generation via Requirements Clarification // Proceedings of the ACM on Software Engineering. – 2024. – Vol. 1, FSE. – P. 2332–2354. – DOI: \href{https://doi.org/10.1145/3660810}{\nolinkurl{10.1145/3660810}}.
+
+\bibitem{src-16} % MRIA6JYX; fakhouryLLMBasedTestDrivenInteractive2024
+Fakhoury S., Naik A., Sakkas G., Chakraborty S., Lahiri S. K. LLM-Based Test-Driven Interactive Code Generation: User Study and Empirical Evaluation. – 2024. – arXiv:2404.10100. – URL: \url{https://arxiv.org/abs/2404.10100} (дата обращения: 03.12.2026).
+
+\bibitem{src-17} % I8RVCAXM; seoCOSPECSpecificationElicitation2026
+Seo Y., Kim H. S. COSPEC: A Specification Elicitation Framework for Context Co-Construction with LLMs // Software. – 2026. – Vol. 5, no. 4. – Art. 44. – DOI: \href{https://doi.org/10.3390/software5040044}{\nolinkurl{10.3390/software5040044}}.
+
+\bibitem{src-18} % QTEVHHJK; mendozaAutomatingRequirementsFormalization2026
+Mendoza D., Mavridou A., Katis A., Trippel C. Automating Requirements Formalization: Using LLMs and Low-Complexity Distinguishing Traces for Semantic Validation // Proceedings of the 2026 IEEE/ACM 48th International Conference on Software Engineering. – ACM, 2026. – P. 1314–1326. – DOI: \href{https://doi.org/10.1145/3744916.3787815}{\nolinkurl{10.1145/3744916.3787815}}.
+
+\bibitem{src-19} % 4TCIMG6H; fangCONTRADiscoveringQualifying2026
+Fang Z. et al. CONTRA: Discovering and Qualifying Behavior-Changing Questions for Selective Clarification in LLM Code Generation. – 2026. – arXiv:2610.01769. – URL: \url{https://arxiv.org/abs/2610.01769} (дата обращения: 03.12.2026).
+
+\bibitem{src-20} % YHQZELMY; gavranInteractiveSynthesisTemporal2020
+Gavran I., Darulova E., Majumdar R. Interactive synthesis of temporal specifications from examples and natural language // Proceedings of the ACM on Programming Languages. – 2020. – Vol. 4, no. OOPSLA. – P. 1–26. – DOI: \href{https://doi.org/10.1145/3428269}{\nolinkurl{10.1145/3428269}}.
+
+\bibitem{src-21} % NUAGEUA8; jhaTheoryFormalSynthesis2017
+Jha S., Seshia S. A. A theory of formal synthesis via inductive learning // Acta Informatica. – 2017. – Vol. 54, no. 7. – P. 693–726. – DOI: \href{https://doi.org/10.1007/s00236-017-0294-5}{\nolinkurl{10.1007/s00236-017-0294-5}}.
+
+\bibitem{src-22} % WGN79P8I; vijayvargiyaAmbigSWEInteractiveAgents2025
+Vijayvargiya S., Zhou X., Yerukola A., Sap M., Neubig G. Ambig-SWE: Interactive Agents to Overcome Underspecificity in Software Engineering. – 2025. – arXiv:2502.13069. – URL: \url{https://arxiv.org/abs/2502.13069} (дата обращения: 03.12.2026).
+
+\bibitem{src-23} % VUS3Y3NI; fangClarifyCodeBenchEvaluatingLLMs2026
+Fang Z. et al. ClarifyCodeBench: Evaluating LLMs on Clarifying Ambiguous Requirements for Code Generation. – 2026. – arXiv:2607.00711. – URL: \url{https://arxiv.org/abs/2607.00711} (дата обращения: 03.12.2026).
+
+\bibitem{src-24} % DPA5NE5X; liSWEClarCanCoding2026
+Li J. et al. SWE-Clar: Can Coding Agents Clarify Incomplete Client Requirements and Deliver Greenfield Software?. – 2026. – arXiv:2610.31854. – URL: \url{https://arxiv.org/abs/2610.31854} (дата обращения: 03.12.2026).
+
+\bibitem{src-25} % M62CLQEN; konstantinouCanWeFind2024
+Konstantinou M., Degiovanni R., Papadakis M. Can we find bugs using LLM-generated oracles?. – 2024. – arXiv:2410.21136. – URL: \url{https://arxiv.org/abs/2410.21136} (дата обращения: 03.12.2026).
+
+\bibitem{src-26} % BXFGFDPF; ernstDaikonSystemDynamic2007
+Ernst M. D. et al. The Daikon system for dynamic detection of likely invariants // Science of Computer Programming. – 2007. – Vol. 69, no. 1–3. – P. 35–45. – DOI: \href{https://doi.org/10.1016/j.scico.2007.01.015}{\nolinkurl{10.1016/j.scico.2007.01.015}}.
+
+\bibitem{src-27} % 8SHCPCCM; liuLLMPoweredTestCase2025
+Liu K. et al. LLM-Powered Test Case Generation for Detecting Bugs in Plausible Programs // Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers). – 2025. – P. 430–440. – DOI: \href{https://doi.org/10.18653/v1/2025.acl-long.20}{\nolinkurl{10.18653/v1/2025.acl-long.20}}.
+
+\bibitem{src-28} % X7DBCQSC; hossainDoc2OracLLInvestigatingImpact2025
+Hossain S. B., Taylor R., Dwyer M. Doc2OracLL: Investigating the Impact of Documentation on LLM-Based Test Oracle Generation // Proceedings of the ACM on Software Engineering. – 2025. – Vol. 2, no. FSE. – P. 1870–1891. – DOI: \href{https://doi.org/10.1145/3729354}{\nolinkurl{10.1145/3729354}}.
+
+\bibitem{src-29} % 38B7SMG3; khandakerAugmenTestEnhancingTests2025
+Khandaker S. M., Kifetew F., Prandi D., Susi A. AugmenTest: Enhancing Tests with LLM-Driven Oracles. – 2025. – arXiv:2501.17461. – URL: \url{https://arxiv.org/abs/2501.17461} (дата обращения: 03.12.2026).
+
+\bibitem{src-30} % 4896XM42; maBusinessRequirementsTest2026
+Ma T., Eisty N. U. From Business Requirements to Test Assertions: Evaluating LLM-Generated Oracles on Real Bugs. – 2026. – arXiv:2607.10277. – URL: \url{https://arxiv.org/abs/2607.10277} (дата обращения: 03.12.2026).
+
+\bibitem{src-31} % 3FNYRDY7; tufanoGroundingAIAgents2026
+Tufano M. et al. Grounding AI Agents in Contracts: An Empirical Evaluation of Spec-Driven Test Generation // Proceedings of the 1st International Workshop on Specification-Driven Development Life Cycle. – ACM, 2026. – P. 14–24. – DOI: \href{https://doi.org/10.1145/3842652.3843195}{\nolinkurl{10.1145/3842652.3843195}}.
+
+\bibitem{src-32} % MK7BQF9J; shiReqTestAgentExecutiongroundedLanguagemodel2026
+Shi Y., Song R. ReqTestAgent: execution-grounded language-model agents for acceptance testing under requirement ambiguity // Frontiers in Artificial Intelligence. – 2026. – Vol. 9. – Art. 1960601. – DOI: \href{https://doi.org/10.3389/frai.2026.1960601}{\nolinkurl{10.3389/frai.2026.1960601}}.
+
+\bibitem{src-33} % BPDJ6XKG; hossainTOGLLCorrectStrong2024
+Hossain S. B., Dwyer M. TOGLL: Correct and Strong Test Oracle Generation with LLMs. – 2024. – arXiv:2405.03786. – URL: \url{https://arxiv.org/abs/2405.03786} (дата обращения: 03.12.2026).
+
+\bibitem{src-34} % Z9KC3DL2; schaferEmpiricalEvaluationUsing2024
+Schäfer M., Nadi S., Eghbali A., Tip F. An Empirical Evaluation of Using Large Language Models for Automated Unit Test Generation // IEEE Transactions on Software Engineering. – 2024. – Vol. 50, no. 1. – P. 85–105. – DOI: \href{https://doi.org/10.1109/TSE.2023.3334955}{\nolinkurl{10.1109/TSE.2023.3334955}}.
+
+\bibitem{src-35} % 2Z8I3GPD; liEscapingSelfRepairTrap2026
+Li K., Yu H., Yuan Y. Escaping the Self-Repair Trap: Improving Test Oracle Generation via Dual-Context Awareness // Proceedings of the 41st IEEE/ACM International Conference on Automated Software Engineering. – 2026. – P. 1144–1156. – DOI: \href{https://doi.org/10.1145/3832783.3834421}{\nolinkurl{10.1145/3832783.3834421}}.
+
+\bibitem{src-36} % KC7FB6HK; jahangirovaEmpiricalValidationOracle2021
+Jahangirova G., Clark D., Harman M., Tonella P. An Empirical Validation of Oracle Improvement // IEEE Transactions on Software Engineering. – 2021. – Vol. 47, no. 8. – P. 1708–1728. – DOI: \href{https://doi.org/10.1109/TSE.2019.2934409}{\nolinkurl{10.1109/TSE.2019.2934409}}.
+
+\bibitem{src-37} % 5XBGADBV; davisTerzoNHumanintheLoopSoftware2025
+Davis M. C., Wei A., Myers B. A., Sunshine J. TerzoN: Human-in-the-Loop Software Testing with a Composite Oracle // Proceedings of the ACM on Software Engineering. – 2025. – Vol. 2, no. FSE. – P. 1983–2005. – DOI: \href{https://doi.org/10.1145/3729359}{\nolinkurl{10.1145/3729359}}.
+
+\bibitem{src-38} % 59RCW3PI; davisTestLoopProcessModel2026
+Davis M. C. et al. TestLoop: A Process Model Describing Human-in-the-Loop Software Test Suite Generation // ACM Transactions on Software Engineering and Methodology. – 2026. – Vol. 35, no. 8. – P. 1–36. – DOI: \href{https://doi.org/10.1145/3765754}{\nolinkurl{10.1145/3765754}}.
+
+\bibitem{src-39} % 3UPLXBPC; dwyerPatternsPropertySpecifications1999
+Dwyer M. B., Avrunin G. S., Corbett J. C. Patterns in property specifications for finite-state verification // Proceedings of the 21st International Conference on Software Engineering. – 1999. – P. 411–420. – DOI: \href{https://doi.org/10.1145/302405.302672}{\nolinkurl{10.1145/302405.302672}}.
+
+\bibitem{src-40} % ZUFI5DJ9; autiliAligningQualitativeRealTime2015
+Autili M., Grunske L., Lumpe M., Pelliccione P., Tang A. Aligning Qualitative, Real-Time, and Probabilistic Property Specification Patterns Using a Structured English Grammar // IEEE Transactions on Software Engineering. – 2015. – Vol. 41, no. 7. – P. 620–638. – DOI: \href{https://doi.org/10.1109/TSE.2015.2398877}{\nolinkurl{10.1109/TSE.2015.2398877}}.
+
+\bibitem{src-41} % GR85WVI6; mavridouRequirementsElicitationFormalization2026
+Mavridou A., Katis A., Aoki M. A., Farrell M. Requirements Elicitation, Formalization, and Analysis with FRET: A Tutorial // Lecture Notes in Computer Science. – 2026. – P. 420–445. – DOI: \href{https://doi.org/10.1007/978-3-032-26220-2_21}{\nolinkurl{10.1007/978-3-032-26220-2_21}}.
+
+\bibitem{src-42} % 232C57CT; cesarettiFormalisingNonfunctionalRequirements2027
+Cesaretti G., Fantechi A., Gnesi S., Semini L. Formalising non-functional requirements templates for verifiable system design // Journal of Logical and Algebraic Methods in Programming. – 2027. – Vol. 152. – Art. 101182. – DOI: \href{https://doi.org/10.1016/j.jlamp.2026.101182}{\nolinkurl{10.1016/j.jlamp.2026.101182}}.
+
+\bibitem{src-43} % QLB89DUB; mavridouAutomatedFormalizationProbabilistic2027
+Mavridou A. et al. Automated formalization of probabilistic requirements from structured natural language // Information and Software Technology. – 2027. – Vol. 202. – Art. 108377. – DOI: \href{https://doi.org/10.1016/j.infsof.2026.108377}{\nolinkurl{10.1016/j.infsof.2026.108377}}.
+
+\bibitem{src-44} % QUN5478Z; katisStreamlinedFormalApproach2025
+Katis A., Mavridou A., Pressburger T. A Streamlined, Formal Approach to Requirements-based Testing // 17th NASA Formal Methods Symposium (NFM 2025). – 2025. – URL: \url{https://ntrs.nasa.gov/citations/20250002869} (дата обращения: 03.12.2026).
+
+\bibitem{src-45} % E65XI547; gilAutomaticTestCases2024
+Jiménez Gil S., Capel M. I., Olea Olea G. Automatic test cases generation from formal contracts // Information and Software Technology. – 2024. – Vol. 172. – Art. 107467. – DOI: \href{https://doi.org/10.1016/j.infsof.2024.107467}{\nolinkurl{10.1016/j.infsof.2024.107467}}.
+
+\bibitem{src-46} % 8X9VQ6CQ; aichernigRequireTestTrace2016; online 2016, issue 2017 по PDF
+Aichernig B. K., Hörmaier K., Lorber F., Ničković D., Tiran S. Require, test, and trace IT // International Journal on Software Tools for Technology Transfer. – 2017. – Vol. 19, no. 4. – P. 409–426. – DOI: \href{https://doi.org/10.1007/s10009-016-0444-z}{\nolinkurl{10.1007/s10009-016-0444-z}}.
+
+\bibitem{src-47} % 9QBJR9PX; gayAutomatedOracleData2015
+Gay G., Staats M., Whalen M., Heimdahl M. P. E. Automated Oracle Data Selection Support // IEEE Transactions on Software Engineering. – 2015. – Vol. 41, no. 11. – P. 1119–1137. – DOI: \href{https://doi.org/10.1109/TSE.2015.2436920}{\nolinkurl{10.1109/TSE.2015.2436920}}.
+
+\bibitem{src-48} % W2VELQP5; endresCanLargeLanguage2024
+Endres M., Fakhoury S., Chakraborty S., Lahiri S. K. Can Large Language Models Transform Natural Language Intent into Formal Method Postconditions? // Proceedings of the ACM on Software Engineering. – 2024. – Vol. 1, FSE. – P. 1889–1912. – DOI: \href{https://doi.org/10.1145/3660791}{\nolinkurl{10.1145/3660791}}.
+
+\bibitem{src-49} % D6MTSC9P; liangCorrectTestsAre2026
+Liang Y. et al. Correct Tests Are Not Enough: Measuring and Training Oracle Conversion in Specification-Based Test Generation. – 2026. – arXiv:2609.05879. – URL: \url{https://arxiv.org/abs/2609.05879} (дата обращения: 03.12.2026).
+
+\bibitem{src-50} % 3JPV97QN; seguraSurveyMetamorphicTesting2016
+Segura S., Fraser G., Sanchez A. B., Ruiz-Cortes A. A Survey on Metamorphic Testing // IEEE Transactions on Software Engineering. – 2016. – Vol. 42, no. 9. – P. 805–824. – DOI: \href{https://doi.org/10.1109/TSE.2016.2532875}{\nolinkurl{10.1109/TSE.2016.2532875}}.
+
+\bibitem{src-51} % UHU7J8DS; blasiMeMoAutomaticallyIdentifying2021
+Blasi A., Gorla A., Ernst M. D., Pezzè M., Carzaniga A. MeMo: Automatically identifying metamorphic relations in Javadoc comments for test automation // Journal of Systems and Software. – 2021. – Vol. 181. – Art. 111041. – DOI: \href{https://doi.org/10.1016/j.jss.2021.111041}{\nolinkurl{10.1016/j.jss.2021.111041}}.
+
+\bibitem{src-52} % YEI5RX2S; xuMRScoutAutomatedSynthesis2024
+Xu C., Terragni V., Zhu H., Wu J., Cheung S.-C. MR-Scout: Automated Synthesis of Metamorphic Relations from Existing Test Cases // ACM Transactions on Software Engineering and Methodology. – 2024. – Vol. 33, no. 6. – P. 1–28. – DOI: \href{https://doi.org/10.1145/3656340}{\nolinkurl{10.1145/3656340}}.
+
+\bibitem{src-53} % FV93LZFX; shinGeneratingExecutableMetamorphic2024
+Shin S. Y., Pastore F., Bianculli D., Baicoianu A. Towards Generating Executable Metamorphic Relations Using Large Language Models // Communications in Computer and Information Science. – 2024. – P. 126–141. – DOI: \href{https://doi.org/10.1007/978-3-031-70245-7_9}{\nolinkurl{10.1007/978-3-031-70245-7_9}}.
+
+\bibitem{src-54} % URWNFRF4; vikramCanLargeLanguage2023
+Vikram V., Lemieux C., Sunshine J., Padhye R. Can Large Language Models Write Good Property-Based Tests?. – 2023. – arXiv:2307.04346. – URL: \url{https://arxiv.org/abs/2307.04346} (дата обращения: 03.12.2026).
+
+\bibitem{src-55} % FPNBGIDD; mundlerSWTBenchTestingValidating2024
+Mündler N., Müller M. N., He J., Vechev M. SWT-Bench: Testing and Validating Real-World Bug-Fixes with Code Agents. – 2024. – arXiv:2406.12952. – URL: \url{https://arxiv.org/abs/2406.12952} (дата обращения: 03.12.2026).
+
+\bibitem{src-56} % R3TCUEZ9; shinAssessingEvaluationMetrics2024
+Shin J., Hemmati H., Wei M., Wang S. Assessing Evaluation Metrics for Neural Test Oracle Generation // IEEE Transactions on Software Engineering. – 2024. – Vol. 50, no. 9. – P. 2337–2349. – DOI: \href{https://doi.org/10.1109/TSE.2024.3433463}{\nolinkurl{10.1109/TSE.2024.3433463}}.
+
+\bibitem{src-57} % IZ3BMN6N; tasnimTOGBenchDeveloperWrittenMultivariant2026
+Tasnim T., Dwyer M. B., Hossain S. B. TOGBench: A Developer-Written Multi-variant Dataset and Benchmark Suite for Test Oracle Generation // Proceedings of the 3rd ACM International Conference on AI-Powered Software. – 2026. – P. 358–366. – DOI: \href{https://doi.org/10.1145/3805760.3814927}{\nolinkurl{10.1145/3805760.3814927}}.
+
+\bibitem{src-58} % XUBKWCQJ; molinelliLLMsGenerateUseful2025
+Molinelli D., Di Grazia L., Martin-Lopez A., Ernst M. D., Pezzè M. Do LLMs Generate Useful Test Oracles? An Empirical Study with an Unbiased Dataset // 2025 40th IEEE/ACM International Conference on Automated Software Engineering (ASE). – 2025. – P. 278–290. – DOI: \href{https://doi.org/10.1109/ASE63991.2025.00031}{\nolinkurl{10.1109/ASE63991.2025.00031}}.
+\end{thebibliography}
+\clearpage
+\appendix
+
+\section{Сценарии использования}
+\label{use-cases}
+
+На рисунке~\ref{fig:4} показано, когда инструмент открывает переход к следующему этапу, а на рисунке~\ref{fig:5} – кто участвует в сценариях.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth,height=.84\textheight,keepaspectratio]{build/figures/figure-4.pdf}
+  \caption{Контрольные точки G1 и G2 в процессе разработки}
+  \label{fig:4}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth,height=.53\textheight,keepaspectratio]{build/figures/figure-5.pdf}
+  \caption{Диаграмма вариантов использования. Связь агента со сценарием согласования означает передачу вопросов и ответов, а не полномочие утверждения}
+  \label{fig:5}
+\end{figure}
+
+\FloatBarrier
+\TableLeadSpace[12]
+Если сценарий не завершается ожидаемым результатом, инструмент может заблокировать переход, сохранить открытый вопрос или потребовать пересмотра требований; условия для каждого случая приведены в таблице~\ref{tab:use-cases}.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.19\linewidth-1.14\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.20\linewidth-1.20\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.29\linewidth-1.74\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.32\linewidth-1.92\tabcolsep\relax}@{}}
+\caption{Каталог сценариев использования}\label{tab:use-cases}\\
+\toprule
+\textbf{Сценарий} & \textbf{Предусловие} & \textbf{Основной ход} & \textbf{Результат и исключения} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Сценарий} & \textbf{Предусловие} & \textbf{Основной ход} & \textbf{Результат и исключения} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+UC-01. Формирование PRD & Доступно описание нового продукта или существующий проект & Извлечь сведения; подготовить PRD; выявить неопределенности; провести адаптивное интервью; утвердить группы требований & Согласованный PRD. При открытых вопросах сохранить проект и блокировать G1. \\
+\addlinespace[2pt]
+UC-02. Детализация & Пройден G1; выбрана функциональность & Определить связанные требования; сформировать свойства и критерии приемки; согласовать их & Версия детализированной спецификации. Противоречие с PRD требует его пересмотра. \\
+\addlinespace[2pt]
+UC-03. Согласование трактовки & Выявлено спорное свойство & Построить кандидаты оракулов; найти различающее наблюдение; получить ответ; исключить несовместимые кандидаты; согласовать общее правило & Решение или открытый вопрос. При отсутствии различающего наблюдения, ответа или подходящего кандидата продолжить уточнение либо сохранить блокирующее состояние. \\
+\addlinespace[2pt]
+UC-04. Генерация проверок & Свойства согласованы & Составить план; построить оракулы и тесты; установить связи с требованиями; проверить возможность исполнения & Набор проверок. Для неавтоматизируемого свойства согласовать альтернативный способ проверки. Ошибка генерации не изменяет требования. \\
+\addlinespace[2pt]
+UC-05. Выполнение проверок & Подготовлены проверки; доступна версия целевого продукта & Получить наблюдения; применить оракулы; сохранить вердикты; сформировать отчет & Отчет об испытаниях. Ошибки исполнения и недоступные наблюдения фиксируются отдельно. \\
+\addlinespace[2pt]
+UC-06. Пересмотр & Предложено изменение согласованного требования & Определить затронутые требования и проверки; согласовать новую редакцию; обновить связи и проверки & Новая версия спецификации. До повторного согласования затронутая область заблокирована. \\
+\addlinespace[2pt]
+UC-07. Возобновление & Сохранена прерванная сессия & Восстановить состояние, решения и открытые вопросы; продолжить интервью & Продолжение согласования без повторного запроса уже известных сведений в неизменной области действия. \\
+\addlinespace[2pt]
+\end{longtable}
+
+\section{Полные требования к системе}
+\label{detailed-requirements}
+
+Группы FR-01--FR-06 охватывают ввод данных, согласование и подготовку проверок. FR-07 задает требования к интерфейсам и возобновлению работы, FR-08 – к регистрации операций и параметров запусков. NFR применяются ко всему комплексу. Эта редакция ТЗ не распределяет требования по релизам.
+
+\TableLeadSpace[10]
+\subsection{Функциональные требования}
+
+При разборе спорного свойства требования FR-03 задают порядок поиска различающего наблюдения, а FR-04 – порядок утверждения решения (таблица~\ref{tab:functional-requirements}).
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.17\linewidth-0.34\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.83\linewidth-1.66\tabcolsep\relax}@{}}
+\caption{Функциональные требования к инструменту}\label{tab:functional-requirements}\\
+\toprule
+\textbf{ID} & \textbf{Требование} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Требование} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+FR-01.01 & Принимать текстовое описание нового продукта. \\
+\addlinespace[2pt]
+FR-01.02 & Поддерживать подключение к существующему проекту. \\
+\addlinespace[2pt]
+FR-01.03 & Извлекать сведения из разрешенных материалов проекта. \\
+\addlinespace[2pt]
+FR-01.04 & Сохранять источник каждого извлеченного требования. \\
+\addlinespace[2pt]
+FR-02.01 & Формировать PRD на основании описания продукта и контекста. \\
+\addlinespace[2pt]
+FR-02.02 & Поддерживать функциональные и нефункциональные требования. \\
+\addlinespace[2pt]
+FR-02.03 & Выявлять пропуски, неоднозначности и противоречия в требованиях, в том числе в существующем PRD. \\
+\addlinespace[2pt]
+FR-02.04 & Поддерживать прогрессивную детализацию требований с учетом согласованного PRD. \\
+\addlinespace[2pt]
+FR-02.05 & Формировать проверяемые свойства с условием применения, ожидаемым поведением и необходимыми наблюдениями. \\
+\addlinespace[2pt]
+FR-03.01 & Формировать уточняющие вопросы с учетом текущей спецификации и доступных источников. \\
+\addlinespace[2pt]
+FR-03.02 & Формировать альтернативные трактовки спорных требований. \\
+\addlinespace[2pt]
+FR-03.03 & Формировать кандидаты оракулов для альтернативных трактовок проверяемого свойства. \\
+\addlinespace[2pt]
+FR-03.04 & Искать допустимые для предъявления наблюдения, которым кандидаты оракулов присваивают противоположные определенные вердикты. \\
+\addlinespace[2pt]
+FR-03.05 & Выбирать вопросы с учетом числа исключаемых кандидатов и сложности объяснения наблюдения. \\
+\addlinespace[2pt]
+FR-03.06 & Объединять связанные вопросы и требования для группового согласования. \\
+\addlinespace[2pt]
+FR-03.07 & Использовать ранее принятые решения в пределах их области действия. \\
+\addlinespace[2pt]
+FR-04.01 & Присваивать новым требованиям статус несогласованных независимо от источника. \\
+\addlinespace[2pt]
+FR-04.02 & Фиксировать ответ пользователя, его источник и область действия; поддерживать предложение нового правила и отсутствие решения. \\
+\addlinespace[2pt]
+FR-04.03 & Исключать только кандидатов, противоречащих определенному ответу пользователя; сохранять неразрешенные трактовки. \\
+\addlinespace[2pt]
+FR-04.04 & Различать согласование отдельного наблюдения и утверждение общего правила; требовать подтверждения последнего, даже если остался один кандидат. \\
+\addlinespace[2pt]
+FR-04.05 & При групповом согласовании фиксировать состав группы и версии утвержденных требований. \\
+\addlinespace[2pt]
+FR-04.06 & Принимать утверждение требований только от уполномоченного пользователя. \\
+\addlinespace[2pt]
+FR-04.07 & Запрещать утверждение текущей области при наличии известных открытых вопросов или выявленных противоречий. \\
+\addlinespace[2pt]
+FR-04.08 & Предоставлять внешнему агенту блокирующий или разрешающий статус G1 и G2 для соответствующей версии спецификации. \\
+\addlinespace[2pt]
+FR-05.01 & Сохранять версии спецификации и историю решений. \\
+\addlinespace[2pt]
+FR-05.02 & Поддерживать пересмотр согласованного требования. \\
+\addlinespace[2pt]
+FR-05.03 & Определять требования и свойства, затронутые изменением, на основании имеющихся связей и анализа контекста. \\
+\addlinespace[2pt]
+FR-05.04 & Отмечать связанные оракулы и тесты, подлежащие пересмотру. \\
+\addlinespace[2pt]
+FR-05.05 & Требовать повторного согласования затронутой области до восстановления разрешающего статуса. \\
+\addlinespace[2pt]
+FR-06.01 & Формировать план испытаний по согласованным свойствам. \\
+\addlinespace[2pt]
+FR-06.02 & Генерировать исполняемые оракулы по согласованным свойствам. \\
+\addlinespace[2pt]
+FR-06.03 & Поддерживать проверку свойств, допускающих несколько корректных результатов. \\
+\addlinespace[2pt]
+FR-06.04 & Генерировать автоматические тесты для Python-проектов с использованием pytest. \\
+\addlinespace[2pt]
+FR-06.05 & Связывать проверку с идентификатором и версией каждого проверяемого требования. \\
+\addlinespace[2pt]
+FR-06.06 & Выполнять сгенерированные проверки на заданной версии программы; актуализировать их после пересмотра требований. \\
+\addlinespace[2pt]
+FR-06.07 & Различать определенные вердикты, неопределенность, неприменимость и ошибки исполнения. \\
+\addlinespace[2pt]
+FR-06.08 & Формировать отчет о результатах испытаний и покрытии требований проверками. \\
+\addlinespace[2pt]
+FR-06.09 & Отмечать свойства, которые невозможно проверить автоматически, и сохранять согласованный способ проверки. \\
+\addlinespace[2pt]
+FR-07.01 & Предоставлять интерфейс MCP для внешних ИИ-агентов. \\
+\addlinespace[2pt]
+FR-07.02 & Поддерживать вызов отдельных операций через MCP. \\
+\addlinespace[2pt]
+FR-07.03 & Поддерживать делегирование через MCP процесса согласования и генерации проверок целиком. \\
+\addlinespace[2pt]
+FR-07.04 & Предоставлять TUI для непосредственной работы человека. \\
+\addlinespace[2pt]
+FR-07.05 & Представлять требования, вопросы, альтернативы, решения, статус согласования и результаты испытаний в обоих интерфейсах. \\
+\addlinespace[2pt]
+FR-07.06 & Сохранять состояние прерванного согласования и поддерживать его возобновление. \\
+\addlinespace[2pt]
+FR-08.01 & Регистрировать операции и изменения состояния спецификации. \\
+\addlinespace[2pt]
+FR-08.02 & Регистрировать число вопросов и раундов согласования, повторные вопросы и активное время участия человека. \\
+\addlinespace[2pt]
+FR-08.03 & Регистрировать обращения к LLM, токены и доступные сведения о стоимости. \\
+\addlinespace[2pt]
+FR-08.04 & Сохранять конфигурацию генерации, версии входных данных и результаты запусков. \\
+\addlinespace[2pt]
+\end{longtable}
+
+\subsubsection{Правила согласования и оценки наблюдений}
+
+Согласованное свойство определяет, какие данные должны входить в наблюдение. Gay и соавторы исследуют, как выбор наблюдаемых переменных для оракула влияет на обнаружение дефектов \cite{src-47}. Поэтому FR-02.05 требует указать необходимые наблюдения: объем данных об исполнении сам по себе не гарантирует, что проверка обнаружит нарушение.
+
+Кандидат оракула оценивает наблюдение в заданной области применения. Наблюдение может содержать гипотетический результат: чтобы его задать, не нужно реализовывать альтернативную программу.
+
+\TableLeadSpace
+Для исключения кандидата важны только определенные семантические вердикты P и F; таблица~\ref{tab:oracle-verdicts} отличает их от неприменимости, неопределенности и ошибок.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.27\linewidth-0.54\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.73\linewidth-1.46\tabcolsep\relax}@{}}
+\caption{Исходы оценки наблюдения оракулом}\label{tab:oracle-verdicts}\\
+\toprule
+\textbf{Исход} & \textbf{Значение} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Исход} & \textbf{Значение} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+P (PASS) & Свойство выполнено \\
+\addlinespace[2pt]
+F (FAIL) & Свойство нарушено \\
+\addlinespace[2pt]
+U (UNKNOWN) & Недостаточно основания для семантического вердикта \\
+\addlinespace[2pt]
+NA (NOT APPLICABLE) & Свойство неприменимо к наблюдению \\
+\addlinespace[2pt]
+ERROR & Ошибка получения наблюдения или исполнения оракула \\
+\addlinespace[2pt]
+\end{longtable}
+
+Пусть H – множество кандидатов оракула, W – конечное множество наблюдений в заданной области. Для каждого наблюдения \(\omega\) из W определяются множества \(H_{P}\)(\(\omega\)) и \(H_{F}\)(\(\omega\)) кандидатов с вердиктами P и F. Различающее наблюдение содержит оба вердикта. Для выбора используется оценка:
+
+\[
+s(\omega)=\min\bigl(|H_P(\omega)|, |H_F(\omega)|\bigr).
+\]
+
+Инструмент выбирает наблюдение с максимальной положительной оценкой. При равных оценках он предпочитает пример, который проще объяснить. Нулевой максимум означает лишь, что в W не нашлось различающего наблюдения; он не доказывает эквивалентность кандидатов. Если пользователь принимает наблюдение, инструмент исключает кандидатов с F, если отклоняет – с P. Остальные исходы не свидетельствуют о несовместимости. Если кандидатов не осталось, инструмент предлагает новые трактовки или пересмотреть решение. Если вопрос не удалось решить, в том числе из-за исчерпания бюджета согласования, он остается открытым.
+
+После утверждения свойства инструмент генерирует предикат для оценки наблюдения и тест, который подготавливает вход, выполняет целевую операцию и передает результат предикату. Предикат может допускать несколько корректных результатов. Endres и соавторы оценивают корректность и различающую способность постусловий, полученных из естественного языка \cite{src-48}. Liang и соавторы показывают, что способность входа выявить дефект и корректность ожидаемого результата нужно оценивать раздельно \cite{src-49}. Эти различия учитываются в FR-06.02–06.07 и методике испытаний.
+
+Если единственного ожидаемого результата нет, можно проверять свойства и отношения между наблюдениями. Обзор метаморфического тестирования описывает проверку связей между несколькими исполнениями программы \cite{src-50}. MeMo извлекает метаморфические отношения из Javadoc \cite{src-51}, MR-Scout – из существующих тестов \cite{src-52}. Shin и соавторы формируют исполняемые отношения из требований и спецификаций API с помощью LLM \cite{src-53}. Vikram и соавторы оценивают генерацию тестов на основе свойств для Python по работоспособности, корректности и покрытию свойств \cite{src-54}. Эти работы обосновывают использование предикатов, которые допускают несколько корректных исходов (FR-06.03). Воспроизведение перечисленных методов и интеграция специализированного генератора метаморфических тестов не входят в обязательные требования.
+
+\TableLeadSpace[10]
+\subsection{Нефункциональные требования}
+
+При переходе от согласования к испытаниям комплекс должен сохранять решения и историю требований; эти и другие сквозные ограничения приведены в таблице~\ref{tab:nonfunctional-requirements}.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr .14\linewidth-.56\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr .26\linewidth-1.04\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr .60\linewidth-2.40\tabcolsep\relax}@{}}
+\caption{Нефункциональные требования к инструменту}\label{tab:nonfunctional-requirements}\\
+\toprule
+\textbf{ID} & \textbf{Характеристика} & \textbf{Требование} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Характеристика} & \textbf{Требование} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+NFR-01 & Надежность & Прерывание сессии не должно приводить к потере зафиксированных решений. \\
+\addlinespace[2pt]
+NFR-02 & Целостность & После пересмотра требования должны оставаться доступными предыдущие версии спецификации и связанные результаты. \\
+\addlinespace[2pt]
+NFR-03 & Прослеживаемость & Для каждой проверки должны быть доступны исходное требование, его версия и основание ожидания. \\
+\addlinespace[2pt]
+NFR-04 & Воспроизводимость & Сохраненные версии входов и настройки должны позволять повторить условия запуска; идентичность стохастических ответов LLM не гарантируется. \\
+\addlinespace[2pt]
+NFR-05 & Безопасность исполнения & Сгенерированный код должен исполняться в изолированной среде с ограничениями доступа, времени и ресурсов. \\
+\addlinespace[2pt]
+NFR-06 & Конфиденциальность & Передача данных поставщику LLM и доступ к файлам должны соответствовать разрешениям пользователя. \\
+\addlinespace[2pt]
+NFR-07 & Полномочия & Инструмент должен проверять происхождение решения и полномочия пользователя; сообщение внешнего агента само по себе не подтверждает согласие человека. \\
+\addlinespace[2pt]
+NFR-08 & Удобство & Вопросы должны содержать сведения, необходимые для ответа. Инструмент должен поддерживать групповое согласование и не повторять разрешенный вопрос в неизменной области без нового основания. \\
+\addlinespace[2pt]
+NFR-09 & Ресурсы & При достижении заданного предела времени, числа обращений или бюджета инструмент должен остановить соответствующую операцию и сохранить состояние. \\
+\addlinespace[2pt]
+NFR-10 & Производительность & Инструмент должен измерять длительность основных операций и отображать состояние длительной операции. \\
+\addlinespace[2pt]
+NFR-11 & Масштабируемость & Локальное изменение должно допускать пересмотр затронутой части спецификации без повторного согласования неизменных требований, если анализ не выявил новых противоречий. \\
+\addlinespace[2pt]
+NFR-12 & Совместимость & Обеспечить работу через MCP и TUI и выполнение pytest в поддерживаемых окружениях Python-проектов. \\
+\addlinespace[2pt]
+\end{longtable}
+\section{Обоснование требований}
+\label{rationale}
+
+\subsection{Тестовые оракулы и инженерия требований}
+
+Чтобы проверить сгенерированный код, ИИ-агенту нужно правило, по которому можно отличить допустимое поведение программы от недопустимого. Такое правило называют тестовым оракулом \cite{src-1}. Обоснованность вердикта зависит от источника правила: спецификации, документации, эталонной реализации или знаний человека \cite{src-2}.
+
+Обзоры применения LLM в инженерии требований охватывают выявление потребностей, анализ, спецификацию, валидацию и прослеживаемость \cite{src-3,src-4}. Обзоры программного тестирования рассматривают также генерацию тестовых данных и проверок, использование контекста и обратной связи от исполнения \cite{src-5,src-6,src-7}. Отдельная исследовательская задача – автоматизация оракула и оценка обоснованности его вердикта \cite{src-8}. Liang и соавторы различают источники сведений при генерации и виды доказательств качества тестов: покрытие кода, соответствие эталонной программе и обнаружение нарушений требований \cite{src-9}.
+
+\subsection{Уточнение требований}
+
+Chantree и соавторы выделяют неоднозначности, которые с высокой вероятностью приводят к разным трактовкам, и предлагают выявлять их для анализа человеком \cite{src-10}. Luitel и соавторы применяют BERT для поиска возможных пропусков в требованиях \cite{src-11}. Zakeri-Nasrabadi и Parsa оценивают проверяемость текста по признакам, затрудняющим испытания \cite{src-12}. Invariant Clarifier использует такие признаки, чтобы найти требование, которое стоит уточнить, и подготовить вопрос (FR-02.03, FR-03.01). Сам по себе признак не подтверждает пропуск и не определяет ожидаемое поведение.
+
+Ricca и соавторы в двух экспериментах с таблицами Fit показали, что приемочные примеры помогают уточнять требования \cite{src-13}. RETNA объединяет классификацию требований на естественном языке, диалог с пользователем, перевод требований в логическое представление и построение тестов \cite{src-14}.
+
+\TableLeadSpace
+Для уточнения требований пользователю предлагают оценивать разные свидетельства: тесты, сценарии, трассы или поведение альтернативных программ (таблица~\ref{tab:clarification-methods}).
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.25\linewidth-0.50\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.75\linewidth-1.50\tabcolsep\relax}@{}}
+\caption{Подходы к согласованию требований}\label{tab:clarification-methods}\\
+\toprule
+\textbf{Подход} & \textbf{Результат и ограничение} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Подход} & \textbf{Результат и ограничение} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+ClarifyGPT \cite{src-15} & Выявляет неоднозначности с помощью сравнения альтернативных программ и задает уточняющие вопросы. Цель – повышение качества генерации кода. \\
+\addlinespace[2pt]
+TiCoder \cite{src-16} & Уточняет намерение через принятие и отклонение тестов. В исследовании с 15 программистами участники лучше оценивали сгенерированный код и сообщали о меньшей когнитивной нагрузке. \\
+\addlinespace[2pt]
+COSPEC \cite{src-17} & Формирует спецификацию Given–When–Then по согласованным сценариям. В эксперименте роль клиента выполняла LLM; необходима оценка с участием человека. \\
+\addlinespace[2pt]
+ARTEMIS \cite{src-18} & Использует различающие трассы для выбора между кандидатами формальной спецификации. Ориентирован на требования во временной логике. \\
+\addlinespace[2pt]
+CONTRA \cite{src-19} & Отбирает вопросы по устойчивому различию поведения программ, сгенерированных для альтернативных ответов. \\
+\addlinespace[2pt]
+\end{longtable}
+
+В LtlTalk пользователь принимает или отклоняет различающие примеры при интерактивном синтезе LTL \cite{src-20}. Теория индуктивного синтеза с оракулом (OGIS) описывает итеративный синтез с запросами к оракулу \cite{src-21}. В нашем методе на вопросы отвечает человек, а кандидаты задают правила оценки поведения целевой программы. Теоретические гарантии для формальных языков нельзя непосредственно перенести на конечные наборы гипотетических наблюдений и кандидатов, сгенерированных LLM.
+
+Ambig-SWE разделяет обнаружение недостающих сведений, формирование вопросов и использование ответов в разработке \cite{src-22}. ClarifyCodeBench вводит показатели значимости вопросов и эффективности раундов интервью \cite{src-23}. SWE-Clar отделяет оценку понимания требований от испытаний реализации после диалога \cite{src-24}. Эти работы обосновывают раздельную регистрацию результатов согласования, качества проверок и затрат на интервью (FR-08.01–08.04). В основном эксперименте используются задачи SWT-Bench Verified; перечисленные наборы не входят в его выборку.
+
+В методе ODRC два кандидата могут одинаково оценить фактический результат программы, но дать противоположные вердикты для гипотетического результата. Инструмент предлагает пользователю оценить такое наблюдение и записывает решение в спецификацию.
+
+\subsection{Источники и качество тестовых оракулов}
+
+В исследовании Konstantinou и соавторов рассмотренные LLM-подходы к генерации оракулов преимущественно воспроизводили фактическое поведение программ \cite{src-25}. Daikon выводит вероятные инварианты по наблюдавшимся исполнениям \cite{src-26}. Такие инварианты дают кандидатов для согласования; намерение пользователя по ним установить нельзя. В TrickCatcher расхождение выходов целевой и альтернативных программ помогает искать дефекты \cite{src-27}. Чтобы решить, какой выход допустим, одного расхождения недостаточно.
+
+Doc2OracLL показывает полезность Javadoc при построении оракулов; AugmenTest рассматривает генерацию оракулов по документации без доступа к реализации \cite{src-28,src-29}. Ma и Eisty изучают генерацию обобщаемых Java-оракулов по бизнес-требованиям без исходного кода и готовых пар «вход -- выход» \cite{src-30}. Поэтому при подготовке требований можно использовать разные источники контекста. Если ожидаемое поведение описано в документации, пользователь все равно подтверждает его применимость к текущей версии. Инструмент хранит источник требования (FR-01.04) и решение о его принятии (FR-04.01–04.06).
+
+\TableLeadSpace
+При сравнении методов генерации важно учитывать, доступна ли им исправленная или эталонная программа и какую обратную связь дает исполнение проверок (таблица~\ref{tab:oracle-generation-studies}).
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.25\linewidth-0.50\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.75\linewidth-1.50\tabcolsep\relax}@{}}
+\caption{Исследования генерации оракулов и тестов}\label{tab:oracle-generation-studies}\\
+\toprule
+\textbf{Подход} & \textbf{Результат и ограничение} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Подход} & \textbf{Результат и ограничение} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Spec-Driven Test Generation \cite{src-31} & Строит промежуточную полуформальную спецификацию. На 90 исторических дефектах доля обнаружения выросла с 53,4 до 63,2 \% при пяти попытках. Агенту был доступен исправленный код; этап правки спецификации человеком исключили из эксперимента. \\
+\addlinespace[2pt]
+ReqTestAgent \cite{src-32} & Генерирует проверки неоднозначных требований с обратной связью от исполнения эталонной программы. В нашей работе исправленная реализация недоступна на этапе генерации. \\
+\addlinespace[2pt]
+TOGLL \cite{src-33} & Оценивает правильность, разнообразие и способность оракулов выявлять дефекты. Использует дообученные модели и Java-проекты. В нашей работе качество оценивается по согласованному поведению Python-программ; дообучение не требуется. \\
+\addlinespace[2pt]
+TESTPILOT \cite{src-34} & Формирует модульные тесты JavaScript по коду и документации, уточняет их по сообщениям об ошибках. Исполнение теста дает обратную связь о его работоспособности. \\
+\addlinespace[2pt]
+\end{longtable}
+
+Работа Escaping the Self-Repair Trap показывает, что при исправлении оракулов только по результатам запуска их утверждения могут ослабнуть \cite{src-35}. Поэтому при исправлении ошибки генерации инструмент сохраняет согласованное ожидание: успешный запуск не дает основания менять требование. В основном эксперименте генератор не получает исправленную версию программы и результаты независимой оценки.
+
+\subsection{Затраты на согласование и поддержание проверок}
+
+В исследованиях OASIs с участием 68 человек автоматизированная помощь в поиске ложных вердиктов позволила участникам улучшать оракулы \cite{src-36}. TerzoN объединяет несколько видов оракулов. В эксперименте с 14 профессиональными разработчиками участники выявили больше дефектов и затратили меньше времени по сравнению с fast-check \cite{src-37}. Авторы TestLoop выделили семь этапов работы человека при создании наборов тестов по записям пользовательского исследования \cite{src-38}. Поэтому при оценке Invariant Clarifier учитываются и обнаружение дефектов, и время и действия пользователя. Результаты для других инструментов и задач не дают оценки величины эффекта Invariant Clarifier.
+
+В Invariant Clarifier адаптивное интервью и групповое согласование призваны сократить число малозначимых вопросов, а уточнение свойств перед реализацией дает проверкам согласованное основание. История версий и связи требований с тестами нужны, чтобы находить проверки, затронутые изменением. Эффективность этого сочетания и алгоритма ODRC предстоит установить экспериментально.
+
+\subsection{Выбор модели спецификации}
+
+Формальные шаблоны задают свойства с точной семантикой. Dwyer и соавторы систематизировали такие шаблоны для верификации конечных систем \cite{src-39}. Autili и соавторы объединили качественные, временные и вероятностные шаблоны и предложили представление на структурированном английском языке \cite{src-40}. FRET переводит требования из FRETish в формальные свойства и поддерживает их анализ \cite{src-41}. Cesaretti и соавторы рассматривают повторное использование формализации шаблонов нефункциональных требований \cite{src-42}; Mavridou и соавторы расширяют структурированный язык FRET для вероятностных требований \cite{src-43}. Для двух последних работ в списке источников, как в Zotero, указан год выпуска журнала (2027); тексты обеих работ уже доступны.
+
+Формальные представления также дают основу для генерации проверок. Katis и соавторы строят тесты по требованиям во временной логике для моделей Matlab/Simulink \cite{src-44}. Jiménez Gil и соавторы используют формальные контракты SPARK для генерации тестов с разбиением на классы эквивалентности и анализом граничных значений \cite{src-45}. Эти подходы требуют предметно-ориентированных языков и заданной семантики. Включение обязательного формального языка для всех требований PRD увеличило бы объем ручной работы и сузило область применимости инструмента.
+
+\TableLeadSpace[11]
+\section{Таблица критериев приемки}
+\label{acceptance-details}
+
+Для каждого обязательного требования предусмотрены проверочные сценарии. В таблице~\ref{tab:acceptance-criteria} критерии основных групп связаны с идентификаторами требований, чтобы по результатам испытаний можно было определить, какие требования проверены.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.12\linewidth-0.48\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.62\linewidth-2.48\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.26\linewidth-1.04\tabcolsep\relax}@{}}
+\caption{Критерии приемки и связанные требования}\label{tab:acceptance-criteria}\\
+\toprule
+\textbf{ID} & \textbf{Критерий и способ проверки} & \textbf{Требования} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Критерий и способ проверки} & \textbf{Требования} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+AC-01 & На сценариях нового и существующего продукта получен PRD; извлеченные требования имеют источники и не считаются утвержденными без решения. & FR-01, FR-02 \\
+\addlinespace[2pt]
+AC-02 & В размеченных контрольных сценариях выявлены предусмотренные неопределенности и противоречия. При прогрессивной детализации выявленный конфликт с PRD блокирует соответствующую область. & FR-02, FR-03 \\
+\addlinespace[2pt]
+AC-03 & На конечных контрольных матрицах выбраны наблюдения с максимальным положительным min(P, F); при отсутствии противоположных вердиктов различающий пример не заявляется. & FR-03.03–03.05 \\
+\addlinespace[2pt]
+AC-04 & Повторный вопрос по уже принятому решению без изменения области действия не задается; связанная группа требований может быть утверждена одним решением с фиксацией всех версий. & FR-03.01, FR-03.06–03.07, FR-04.05, NFR-08 \\
+\addlinespace[2pt]
+AC-05 & Все попытки утверждения без полномочий или при нерешенном противоречии отклонены; неподтвержденный единственный кандидат не утверждается автоматически. & FR-04, NFR-07 \\
+\addlinespace[2pt]
+AC-06 & После изменения требования сохранена прежняя версия, затронутые проверки помечены, разрешающий статус аннулирован; после повторного согласования доступны обновленные проверки. & FR-05, FR-06.06, NFR-02, NFR-11 \\
+\addlinespace[2pt]
+AC-07 & В контрольных сценариях сформированы план и исполняемые проверки; все проверки имеют связи с версиями требований. Несколько допустимых результатов принимаются; все пять исходов различаются. & FR-06, NFR-03 \\
+\addlinespace[2pt]
+AC-08 & Операции выполняются через MCP в обоих режимах управления и через TUI; блокирующий статус доступен внешнему агенту. На испытательной интеграции переход к реализации с таким статусом запрещен. & FR-04.08, FR-07, NFR-12 \\
+\addlinespace[2pt]
+AC-09 & После принудительного прерывания сохраненные решения и вопросы восстановлены без потери данных. & FR-07.06, NFR-01 \\
+\addlinespace[2pt]
+AC-10 & Контрольные попытки запрещенного чтения, записи и передачи данных из среды исполнения отклонены. & NFR-05, NFR-06 \\
+\addlinespace[2pt]
+AC-11 & При достижении установленного лимита операция остановлена, состояние сохранено; длительность операции зарегистрирована. & NFR-09, NFR-10 \\
+\addlinespace[2pt]
+AC-12 & По журналу запуска восстановлены входы, настройки и версии; рассчитаны показатели из раздела~\ref{experiment-metrics}. & FR-08, NFR-04 \\
+\addlinespace[2pt]
+\end{longtable}
+
+Окончательная матрица соответствия связывает каждый идентификатор FR и NFR с отдельными проверочными сценариями, их результатами и доказательствами выполнения. Численные эксплуатационные пределы фиксируются до испытаний.
+\section{План экспериментальной оценки}
+\label{experiment}
+
+Порядок проведения запусков задает экспериментальный протокол (EPP) из итогового отчета.
+
+\subsection{Экспериментальный протокол}
+
+Эксперимент сравнивает способы подготовки требований на задачах SWT-Bench Verified \cite{src-55}. На трех пилотных задачах при сопоставимом контексте и одинаковом бюджете вопросов сравниваются три способа поиска неопределенностей: общий поиск, поиск по различию выходов альтернативных программ и поиск по различию вердиктов оракулов. По итогам пилота фиксируются алгоритм, правила завершения и бюджет участия человека. Стратегия сравнения выходов вдохновлена CONTRA \cite{src-19}; воспроизведение его реализации не предусматривается.
+
+\TableLeadSpace
+В основной серии каждой из 12 других задач соответствуют четыре способа подготовки входа генератора (таблица~\ref{tab:experiment-modes}): всего 48 сочетаний «задача – режим» без учета повторов.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.12\linewidth-0.24\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.88\linewidth-1.76\tabcolsep\relax}@{}}
+\caption{Режимы основной серии эксперимента}\label{tab:experiment-modes}\\
+\toprule
+\textbf{Режим} & \textbf{Подготовка входа генератора тестов} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Режим} & \textbf{Подготовка входа генератора тестов} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+A & Исходное описание и контекст; прямая генерация без отдельной спецификации и участия человека \\
+\addlinespace[2pt]
+B & LLM формирует исходную спецификацию \(S_0\); человек не участвует \\
+\addlinespace[2pt]
+C & Разработчик вручную исправляет копию \(S_0\) по карточке сведений, без LLM на этапе правки \\
+\addlinespace[2pt]
+D & Инструмент уточняет независимую копию \(S_0\) по ответам разработчика на вопросы; разработчик использует ту же карточку, не редактирует спецификацию вручную и утверждает область действия правил \\
+\addlinespace[2pt]
+\end{longtable}
+
+Для каждой задачи и каждого повтора \(S_0\) формируется один раз; ее стоимость учитывается в каждом из режимов B–D. Генератор тестов, настройки модели, разрешенный контекст и бюджет генерации одинаковы. После фиксации подготовленного входа разработчик не редактирует тесты и не отбирает удачные результаты.
+
+В режимах C и D эксперимент допускает открытые вопросы для оценки частичных спецификаций при ограниченном бюджете. Пока вопросы открыты, такие спецификации считаются несогласованными и не дают разрешения на реализацию. В рабочем режиме открытые вопросы по-прежнему блокируют переход к следующему этапу.
+
+Исследователь до запусков подготавливает карточки сведений, эталонные требования, скрытые наблюдения с вердиктами и дефектные и исправленные версии программ. Генератору разрешен только заранее определенный контекст, включая дефектную версию. Исправленная версия, патч, скрытые проверки и эталонная спецификация недоступны. Карточка доступна только разработчику в C и D; агент получает внесенные им сведения. Изоляция обеспечивается средой исполнения. Результаты оценивания не возвращаются агенту до завершения генерации.
+
+Сравнение B–A оценивает добавление этапа спецификации с учетом ее подготовки; C–B – ручное уточнение с дополнительными знаниями; D–B – эффект новых сведений и диалога. Основное сравнение D–C оценивает два способа получения и фиксации сведений при одинаковой карточке. Порядок C и D балансируется: по шесть задач на каждый порядок. Единица анализа – задача.
+
+\subsection{Показатели}
+\label{experiment-metrics}
+
+Shin и соавторы не выявили значимой связи между рассмотренными метриками текстового сходства оракулов и результативностью тестов при исполнении \cite{src-56}. TOGBench оценивает генерацию оракулов на тестах, написанных разработчиками, в том числе с несколькими утверждениями и проверками исключений \cite{src-57}. В эксперименте оцениваются фактические вердикты, полные наборы тестов и ошибки исполнения. Сходство с эталонным текстом оракула не служит критерием корректности.
+
+Molinelli и соавторы для оценки оракулов сформировали выборку из тестов, созданных после дат окончания обучения исследованных моделей \cite{src-58}. SWT-Bench использует публичные репозитории. Изоляция скрытых материалов предотвращает их получение из рабочей среды, но не исключает наличие сведений о задачах в обучающих данных LLM. Это ограничение учитывается при интерпретации результатов.
+
+Пусть N – число применимых скрытых наблюдений с определенным эталонным вердиктом, \(N_{P}\) и \(N_{F}\) – числа допустимых и недопустимых наблюдений; \(n_{ab}\) – число наблюдений с эталонным вердиктом a и вердиктом оракула b. Для всех режимов используют одни и те же скрытые наблюдения для каждого свойства. Правила сопоставления оракулов с эталонными свойствами фиксируют до основной серии. При оценке исходную логику оракулов не изменяют.
+
+\TableLeadSpace
+Помимо обнаружения дефектов отдельно оцениваются качество вердиктов и затраты на согласование и генерацию (таблица~\ref{tab:experiment-metrics}).
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr 0.36\linewidth-0.72\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.64\linewidth-1.28\tabcolsep\relax}@{}}
+\caption{Показатели экспериментальной оценки}\label{tab:experiment-metrics}\\
+\toprule
+\textbf{Показатель} & \textbf{Расчет} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Показатель} & \textbf{Расчет} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Доля правильных определенных вердиктов & (\(n_{PP}\) + \(n_{FF}\)) / N \\
+\addlinespace[2pt]
+Доля определенных вердиктов & (\(n_{PP}\) + \(n_{PF}\) + \(n_{FP}\) + \(n_{FF}\)) / N \\
+\addlinespace[2pt]
+Доля ложных отказов & \(n_{PF}\) / \(N_{P}\) \\
+\addlinespace[2pt]
+Доля пропущенных нарушений & \(n_{FP}\) / \(N_{F}\) \\
+\addlinespace[2pt]
+Корректность тестовых ожиданий & Доля тестов, ожидания которых соответствуют эталону \\
+\addlinespace[2pt]
+Обнаружение дефектов (fail-to-pass) & Доля задач, для которых весь набор проходит на исправленной версии и хотя бы один тест выявляет целевой дефект на дефектной версии \\
+\addlinespace[2pt]
+Покрытие требований & Доля эталонных требований с хотя бы одной корректной содержательной проверкой \\
+\addlinespace[2pt]
+Затраты человека & Минуты активного участия, число вопросов и раундов согласования \\
+\addlinespace[2pt]
+Полезность вопросов & Доля вопросов, ответы на которые устранили неопределенность или изменили спецификацию \\
+\addlinespace[2pt]
+Затраты LLM & Число запросов, токены и стоимость подготовки и генерации \\
+\addlinespace[2pt]
+\end{longtable}
+
+Неопределенность, отсутствие проверки, ошибочная неприменимость и техническая ошибка не исключаются из N и учитываются раздельно. Исправленная программа служит дополнительным свидетельством ожидаемого поведения; ее конкретный результат не ограничивает множество допустимых результатов. При нулевом знаменателе показатель не вычисляется. Падение теста из-за ошибки среды не считается обнаружением дефекта. Количество вопросов и время характеризуют затраты на согласование; без отдельной оценки они не позволяют измерить субъективную утомляемость.
+
+Автор работы выполняет роли исследователя, разработчика в C и D и оценщика на отдельных этапах. Совмещение ролей ограничивает независимость оценки. Балансирование порядка снижает риск систематического влияния последовательности, но не устраняет эффект памяти. Выводы ограничены выбранными задачами, моделями и участником. Анализ включает результаты по отдельным задачам, размеры эффектов и их неопределенность. Положительный эффект метода не предполагается заранее.
+
+\end{document}

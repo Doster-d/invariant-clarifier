@@ -41,6 +41,14 @@
       "problemMatcher": []
     },
     {
+      "label": "SRS: build",
+      "type": "process",
+      "command": "make",
+      "args": ["srs"],
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
       "label": "Docs: check",
       "type": "process",
       "command": "make",

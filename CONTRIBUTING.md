@@ -26,7 +26,8 @@ make install
 | `config/schemas/`              | Локальные схемы конфигурации              |
 | `docs/internal/`               | Приватный сабмодуль с подписанным PPP      |
 | `docs/ppp/`                    | Краткий PPP в LaTeX                       |
-| `docs/epp/`                    | Итоговый отчёт (EPP)                       |
+| `docs/epp/`                    | Итоговый отчет (EPP)                      |
+| `docs/tz/`                     | Техническое задание (SRS) и исходники схем |
 | `docs/research/`               | Метод, протокол исследования и литература |
 | `docs/presentation/`           | Презентация и исходный шаблон HSE Beamer  |
 
@@ -54,7 +55,8 @@ make check
 | `make audit`        | Уязвимости зафиксированных зависимостей                |
 | `make presentation` | Два прохода XeLaTeX                                    |
 | `make ppp`          | Сборка краткого PPP                                    |
-| `make epp`          | Сборка итогового отчёта (EPP)                          |
+| `make epp`          | Сборка итогового отчета (EPP)                          |
+| `make srs`          | Сборка технического задания и его рисунков             |
 | `make docs-check`   | Проверка ссылок, библиографии и сборки документов      |
 | `make doctor`       | Доступность системного софта                           |
 
@@ -113,15 +115,16 @@ uv add --dev package-name
 ```
 
 Сохранять `pyproject.toml` и `uv.lock` одним изменением. Не редактировать lock-файл вручную.
-Плановое обновление: `uv lock --upgrade`, `uv sync --locked`, затем `make check`. Точно закреплённые
+Плановое обновление: `uv lock --upgrade`, `uv sync --locked`, затем `make check`. Точно закрепленные
 инструменты обновляются через `uv add --dev tool==VERSION`. Ключи сервисов и локальные `.env` в Git
 не добавляются.
 
-Навигация по материалам — в [карте документации](docs/README.md). Изменения установки отражать в
-`docs/SETUP.md`, изменения проверок — в `docs/QUALITY_GATES.md`. Исходники
-[краткого PPP](docs/ppp/README.md), [итогового отчёта (EPP)](docs/epp/README.md) и
-[презентации](docs/presentation/README.md) не зависят от приватного сабмодуля. Сгенерированные PDF,
-окружение и кеши в Git не добавляются. Ограничения на экспериментальные материалы описаны в
+Навигация по материалам приведена в [карте документации](docs/README.md). Изменения установки отражать в
+`docs/SETUP.md`, изменения проверок – в `docs/QUALITY_GATES.md`. Исходники
+[краткого PPP](docs/ppp/README.md), [итогового отчета (EPP)](docs/epp/README.md),
+[ТЗ](docs/tz/README.md) и [презентации](docs/presentation/README.md) не зависят от приватного сабмодуля.
+Сгенерированные PDF, окружение и кеши в Git не добавляются.
+Ограничения на экспериментальные материалы описаны в
 [протоколе](docs/research/experiment-protocol.md).
 
 ## Pull request

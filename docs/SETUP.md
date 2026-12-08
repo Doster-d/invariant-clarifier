@@ -4,7 +4,7 @@
 
 Нужны PowerShell, Git for Windows, GNU Make, uv 0.13.1 и VS Code. Python 3.12.12 установит uv.
 
-Основной терминал в VS Code — PowerShell. Открыть новый терминал и выполнить:
+Откройте в VS Code терминал PowerShell и выполните:
 
 ```powershell
 Set-Location E:\Source\coursework2026
@@ -16,9 +16,10 @@ make setup
 
 ## Документы LaTeX
 
-Для сборки презентации, PPP и EPP установите XeLaTeX. Презентации нужен шрифт
-[HSE Sans](https://www.hse.ru/info/brandbook/#font). Для PPP и EPP нужны latexmk и Cambria или Tinos.
+Для сборки документов установите XeLaTeX. Презентации нужен шрифт
+[HSE Sans](https://www.hse.ru/info/brandbook/#font). Для PPP, EPP и ТЗ нужны latexmk и Cambria или Tinos.
 Для EPP дополнительно нужны Biber, biblatex, Calibri или Carlito и DejaVu Sans Mono.
+Для рисунков ТЗ установите инструменты, указанные в [инструкции по сборке ТЗ](tz/README.md#сборка).
 
 На Windows установите MiKTeX, нужные пакеты и Perl для latexmk (например,
 [Strawberry Perl](https://strawberryperl.com/)). Перезапустите VS Code и терминал после установки.
@@ -38,17 +39,20 @@ sudo apt-get install -y latexmk biber texlive-xetex texlive-latex-extra \
 make presentation
 make ppp
 make epp
+make srs
 make docs-check
 ```
 
 - Презентация: `docs/presentation/build/main.pdf`, см.
   [руководство по презентации](presentation/README.md).
 - Краткий PPP: `docs/ppp/build/PPP_Alekseev_DA.pdf`, см. [руководство по PPP](ppp/README.md).
-- Итоговый отчёт (EPP): `docs/epp/build/EPP_Alekseev_DA.pdf`, см. [руководство по EPP](epp/README.md).
+- Итоговый отчет (EPP): `docs/epp/build/EPP_Alekseev_DA.pdf`, см. [руководство по EPP](epp/README.md).
+- Техническое задание: `docs/tz/build/SRS_Alekseev_DA.pdf`.
 - `make docs-check`: проверка локальных ссылок и библиографии, сборка PPP, EPP и презентации.
 
-В VS Code откройте нужный исходник: `docs/ppp/PPP_Alekseev_DA.tex`, `docs/epp/EPP_Alekseev_DA.tex`
-или `docs/presentation/main.tex`. Нажмите `Ctrl+Alt+B`, чтобы собрать открытый документ.
+В VS Code откройте нужный исходник: `docs/ppp/PPP_Alekseev_DA.tex`, `docs/epp/EPP_Alekseev_DA.tex`,
+`docs/tz/SRS_Alekseev_DA.tex` или `docs/presentation/main.tex`.
+Нажмите `Ctrl+Alt+B`, чтобы собрать открытый документ.
 `Ctrl+Shift+B` по-прежнему запускает сборку презентации.
 
 ## Linux
@@ -65,4 +69,4 @@ make check
 Git Bash запускает Windows-версии инструментов. Для локального прогона именно в Linux можно
 использовать WSL или контейнер. Окружения `.venv` для Windows и Linux должны быть раздельными.
 
-Рабочие команды, зависимости и правила разработки — в [CONTRIBUTING.md](../CONTRIBUTING.md).
+Рабочие команды, зависимости и правила разработки – в [CONTRIBUTING.md](../CONTRIBUTING.md).

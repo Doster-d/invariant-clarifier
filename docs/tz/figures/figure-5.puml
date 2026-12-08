@@ -1,0 +1,34 @@
+@startuml
+left to right direction
+actor "Владелец продукта" as PO
+actor "Разработчик" as Dev
+actor "QA-инженер" as QA
+actor "ИИ-агент разработки" as Agent <<system>>
+rectangle "Invariant Clarifier" {
+  usecase "UC-01\nСформировать PRD" as U1
+  usecase "UC-02\nДетализировать требования" as U2
+  usecase "UC-03\nСогласовать трактовку" as U3
+  usecase "UC-04\nПодготовить проверки" as U4
+  usecase "UC-05\nВыполнить проверки" as U5
+  usecase "UC-06\nПересмотреть требования" as U6
+  usecase "UC-07\nВозобновить согласование" as U7
+}
+PO -- U1
+PO -- U3
+PO -- U6
+Dev -- U1
+Dev -- U2
+Dev -- U3
+Dev -- U4
+Dev -- U5
+Dev -- U6
+Dev -- U7
+QA -- U5
+Agent -- U1
+Agent -- U2
+Agent -- U3
+Agent -- U4
+Agent -- U5
+Agent -- U6
+Agent -- U7
+@enduml

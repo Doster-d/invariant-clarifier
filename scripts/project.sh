@@ -3,6 +3,7 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 readonly ppp_job=PPP_Alekseev_DA epp_job=EPP_Alekseev_DA
+readonly srs_job=SRS_Alekseev_DA
 
 run() {
     uv run --locked "$@"
@@ -97,12 +98,51 @@ presentation() {
     )
 }
 
+render_srs_figures() (
+    local source name output staging='' temporary browser
+    for source in figures/figure-{1..4}.mmd figures/figure-5.puml; do
+        name=${source##*/}
+        name=${name%.*}.pdf
+        output="build/figures/$name"
+        if [[ -f "$source" && -s "$output" && ! "$source" -nt "$output" &&
+            ! ../../scripts/project.sh -nt "$output" ]]; then
+            continue
+        fi
+        if [[ -z "$staging" ]]; then
+            mkdir -p build/figures
+            staging=$(mktemp -d build/.srs-figures.XXXXXX)
+            trap 'rm -rf -- "$staging"' EXIT
+        fi
+        temporary="$staging/$name"
+
+        case "$source" in
+            *.mmd)
+                if [[ ! -v PUPPETEER_EXECUTABLE_PATH ]] &&
+                    browser=$(command -v google-chrome-stable || command -v chromium); then
+                    export PUPPETEER_EXECUTABLE_PATH="$browser"
+                fi
+                mmdc -i "$source" -o "$temporary" -f
+                ;;
+            *.puml)
+                PLANTUML_SECURITY_PROFILE=SANDBOX plantuml -charset UTF-8 -tsvg -pipe < "$source" |
+                    rsvg-convert -b white -f pdf -o "$temporary"
+                ;;
+        esac
+        if [[ ! -s "$temporary" ]]; then
+            echo "Missing or empty SRS figure: $name" >&2
+            return 1
+        fi
+        mv -- "$temporary" "$output"
+    done
+)
+
 build_latexmk() (
-    local document="$1" job=main
+    local document="$1" directory="$1" job=main
     shift
     case "$document" in
         ppp) job=$ppp_job ;;
         epp) job=$epp_job ;;
+        srs) directory=tz; job=$srs_job ;;
     esac
     if ! command -v xelatex > /dev/null; then
         local tex_engine
@@ -121,7 +161,10 @@ build_latexmk() (
     if [[ "${OS:-}" == Windows_NT && "$(xelatex --version)" == *MiKTeX* ]]; then
         engine_options=(-latexoption=--disable-installer)
     fi
-    cd "docs/$document"
+    cd "docs/$directory"
+    if [[ "$document" == srs ]]; then
+        render_srs_figures
+    fi
     latexmk -xelatex -synctex=1 -interaction=nonstopmode -halt-on-error \
         -file-line-error -outdir=build "${engine_options[@]}" "$@" "$job.tex"
 )
@@ -155,14 +198,17 @@ editor_document() {
         build_latexmk epp
     elif [[ "$tex_root" -ef docs/presentation/main.tex ]]; then
         presentation
+    elif [[ "$tex_root" -ef "docs/tz/$srs_job.tex" ]]; then
+        build_latexmk srs
     else
-        echo "Unsupported LaTeX root: $tex_root. Open docs/ppp/$ppp_job.tex, docs/epp/$epp_job.tex, or docs/presentation/main.tex." >&2
+        echo "Unsupported LaTeX root: $tex_root." >&2
+        echo "Open docs/ppp/$ppp_job.tex, docs/epp/$epp_job.tex, docs/presentation/main.tex, or docs/tz/$srs_job.tex." >&2
         return 1
     fi
 }
 
 doctor() {
-    for program in git uv bash make code xelatex latexmk biber; do
+    for program in git uv bash make code xelatex latexmk biber mmdc plantuml rsvg-convert; do
         command -v "$program" || echo "$program: MISSING"
     done
     uv python find
@@ -188,14 +234,14 @@ case "${1:-help}" in
     check) check_local; audit ;;
     audit) audit ;;
     presentation) presentation ;;
-    ppp|epp) build_latexmk "$1" ;;
+    ppp|epp|srs) build_latexmk "$1" ;;
     docs-check) docs_check ;;
     zotero-sync) run python scripts/zotero_bibliography.py sync ;;
     editor-document) editor_document ;;
     doctor) doctor ;;
     help)
         echo 'Tasks: setup install hooks extensions lint format typecheck test'
-        echo '       check-local check audit presentation ppp epp docs-check zotero-sync doctor'
+        echo '       check-local check audit presentation ppp epp srs docs-check zotero-sync doctor'
         echo 'Usage: make <task> OR bash scripts/project.sh <task>'
         ;;
     *) echo "Unknown task: $1" >&2; exit 2 ;;
