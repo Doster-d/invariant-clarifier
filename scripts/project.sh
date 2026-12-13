@@ -2,7 +2,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
-readonly ppp_job=PPP_Alekseev_DA epp_job=EPP_Alekseev_DA
+readonly ppp_job=PPP_Alekseev_DA epp_job=EPP_Alekseev_DA plan_job=Individual_Project_Plan_Alekseev_DA
 readonly srs_job=SRS_Alekseev_DA
 
 run() {
@@ -142,6 +142,7 @@ build_latexmk() (
     case "$document" in
         ppp) job=$ppp_job ;;
         epp) job=$epp_job ;;
+        plan) directory=plan; job=$plan_job ;;
         srs) directory=tz; job=$srs_job ;;
     esac
     if ! command -v xelatex > /dev/null; then
@@ -185,6 +186,7 @@ docs_check() {
     fi
     build_latexmk ppp -g -Werror
     build_latexmk presentation -g -Werror
+    build_latexmk plan -g -Werror
 }
 
 editor_document() {
@@ -200,12 +202,34 @@ editor_document() {
         presentation
     elif [[ "$tex_root" -ef "docs/tz/$srs_job.tex" ]]; then
         build_latexmk srs
+    elif [[ "$tex_root" -ef "docs/plan/$plan_job.tex" ]]; then
+        build_latexmk plan
     else
         echo "Unsupported LaTeX root: $tex_root." >&2
-        echo "Open docs/ppp/$ppp_job.tex, docs/epp/$epp_job.tex, docs/presentation/main.tex, or docs/tz/$srs_job.tex." >&2
+        echo "Open docs/ppp/$ppp_job.tex, docs/epp/$epp_job.tex, docs/presentation/main.tex,"
+        echo "docs/tz/$srs_job.tex, or docs/plan/$plan_job.tex." >&2
         return 1
     fi
 }
+sync_gitlab() {
+    local remote=${GITLAB_REMOTE:-gitlab} branch=${GITLAB_BRANCH:-}
+    if [[ -z "$branch" ]]; then
+        branch=$(git branch --show-current)
+    fi
+    if [[ -z "$branch" ]]; then
+        echo 'GitLab sync skipped: detached HEAD.' >&2
+        return 0
+    fi
+    if ! git remote get-url "$remote" > /dev/null 2>&1; then
+        echo "GitLab sync skipped: remote '$remote' is not configured."
+        return 0
+    fi
+    if ! git push "$remote" "$branch:$branch"; then
+        echo "GitLab sync failed for '$remote/$branch'; the main push is unaffected." >&2
+    fi
+    return 0
+}
+
 
 doctor() {
     for program in git uv bash make code xelatex latexmk biber mmdc plantuml rsvg-convert; do
@@ -234,14 +258,13 @@ case "${1:-help}" in
     check) check_local; audit ;;
     audit) audit ;;
     presentation) presentation ;;
-    ppp|epp|srs) build_latexmk "$1" ;;
+    ppp|epp|srs|plan) build_latexmk "$1" ;;
     docs-check) docs_check ;;
-    zotero-sync) run python scripts/zotero_bibliography.py sync ;;
+    sync-gitlab) sync_gitlab ;;
     editor-document) editor_document ;;
     doctor) doctor ;;
     help)
-        echo 'Tasks: setup install hooks extensions lint format typecheck test'
-        echo '       check-local check audit presentation ppp epp srs docs-check zotero-sync doctor'
+        echo '       check-local check audit presentation ppp epp srs plan sync-gitlab docs-check zotero-sync doctor'
         echo 'Usage: make <task> OR bash scripts/project.sh <task>'
         ;;
     *) echo "Unknown task: $1" >&2; exit 2 ;;

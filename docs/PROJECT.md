@@ -8,24 +8,25 @@
 Clarification and Test Generation in Software Development Assisted by Artificial Intelligence
 Agents.
 
-**Рабочее название (заявка PPP, итоговый отчет EPP и ТЗ):** Разработка программного комплекса
-для согласования инвариантов и генерации проверок при разработке программного обеспечения с
+**Рабочее название (заявка PPP, итоговый отчет EPP и ТЗ):** Разработка программного комплекса для
+согласования инвариантов и генерации проверок при разработке программного обеспечения с
 использованием агентов искусственного интеллекта.
 
-**Рабочее английское название:** Development of a Software Suite for Invariant Clarification
-and Test Generation in Software Development Assisted by Artificial Intelligence Agents.
+**Рабочее английское название:** Development of a Software Suite for Invariant Clarification and
+Test Generation in Software Development Assisted by Artificial Intelligence Agents.
 
 **Автор:** Алексеев Дмитрий Александрович, группа МСПИН261.
 
 **Научный руководитель:** Силаев Юрий Владимирович, старший преподаватель департамента программной
 инженерии ФКН НИУ ВШЭ.
 
-[Итоговый отчет по курсовому проекту (EPP)](epp/README.md) содержит постановку задачи, метод и план эксперимента.
-[Краткий PPP](ppp/README.md) воспроизводит исходную краткую заявку в LaTeX с рабочим названием.
-Подписанный оригинал хранится отдельно в приватном сабмодуле `docs/internal/`.
+[Итоговый отчет по курсовому проекту (EPP)](epp/README.md) содержит постановку задачи, метод и план
+эксперимента. [Краткий PPP](ppp/README.md) воспроизводит исходную краткую заявку в LaTeX с рабочим
+названием. Подписанный оригинал хранится отдельно в приватном сабмодуле `docs/internal/`.
+[Индивидуальный план проекта](plan/README.md) фиксирует этапы, контрольные точки и критерии готовности.
 
-[Презентация по подписанному PPP](presentation/README.md) использует предоставленный шаблон
-HSE Beamer 2.1.
+[Презентация по подписанному PPP](presentation/README.md) использует предоставленный шаблон HSE
+Beamer 2.1.
 
 Начать знакомство с исследованием: [задача и границы](research/problem.md),
 [метод](research/method.md), [протокол эксперимента](research/experiment-protocol.md) и

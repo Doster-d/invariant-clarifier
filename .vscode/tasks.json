@@ -49,6 +49,14 @@
       "problemMatcher": []
     },
     {
+      "label": "Plan: build",
+      "type": "process",
+      "command": "make",
+      "args": ["plan"],
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
       "label": "Docs: check",
       "type": "process",
       "command": "make",

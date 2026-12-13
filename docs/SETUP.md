@@ -4,10 +4,9 @@
 
 Нужны PowerShell, Git for Windows, GNU Make, uv 0.13.1 и VS Code. Python 3.12.12 установит uv.
 
-Откройте в VS Code терминал PowerShell и выполните:
+Откройте в VS Code терминал PowerShell и выполните (вы должны быть в корне):
 
 ```powershell
-Set-Location E:\Source\coursework2026
 make setup
 ```
 
@@ -17,14 +16,14 @@ make setup
 ## Документы LaTeX
 
 Для сборки документов установите XeLaTeX. Презентации нужен шрифт
-[HSE Sans](https://www.hse.ru/info/brandbook/#font). Для PPP, EPP и ТЗ нужны latexmk и Cambria или Tinos.
-Для EPP дополнительно нужны Biber, biblatex, Calibri или Carlito и DejaVu Sans Mono.
-Для рисунков ТЗ установите инструменты, указанные в [инструкции по сборке ТЗ](tz/README.md#сборка).
+[HSE Sans](https://www.hse.ru/info/brandbook/#font). Для PPP, EPP и ТЗ нужны latexmk и Cambria или
+Tinos. Для индивидуального плана нужен Tinos для кириллицы. Aptos используется как основной шрифт
+при его наличии.
 
 На Windows установите MiKTeX, нужные пакеты и Perl для latexmk (например,
 [Strawberry Perl](https://strawberryperl.com/)). Перезапустите VS Code и терминал после установки.
-Сборка ищет XeLaTeX и в стандартных каталогах MiKTeX, если его нет в PATH.
-Для автономной проверки установите пакеты заранее и отключите их автоустановку в MiKTeX Console.
+Сборка ищет XeLaTeX и в стандартных каталогах MiKTeX, если его нет в PATH. Для автономной проверки
+установите пакеты заранее и отключите их автоустановку в MiKTeX Console.
 
 На Ubuntu зависимости TeX и замену шрифтов можно установить так:
 
@@ -40,19 +39,31 @@ make presentation
 make ppp
 make epp
 make srs
+make plan
 make docs-check
 ```
 
 - Презентация: `docs/presentation/build/main.pdf`, см.
   [руководство по презентации](presentation/README.md).
 - Краткий PPP: `docs/ppp/build/PPP_Alekseev_DA.pdf`, см. [руководство по PPP](ppp/README.md).
-- Итоговый отчет (EPP): `docs/epp/build/EPP_Alekseev_DA.pdf`, см. [руководство по EPP](epp/README.md).
+- Итоговый отчет (EPP): `docs/epp/build/EPP_Alekseev_DA.pdf`, см.
+  [руководство по EPP](epp/README.md).
 - Техническое задание: `docs/tz/build/SRS_Alekseev_DA.pdf`.
-- `make docs-check`: проверка локальных ссылок и библиографии, сборка PPP, EPP и презентации.
+- Индивидуальный план: `docs/plan/build/Individual_Project_Plan_Alekseev_DA.pdf`.
+- `make docs-check`: проверка локальных ссылок и библиографии, сборка PPP, EPP, презентации и плана.
+
+Необязательная синхронизация текущей ветки с GitLab:
+
+```powershell
+make sync-gitlab
+```
+
+Команда использует remote `gitlab`. Если remote не настроен или сервер недоступен, команда выводит
+предупреждение и завершается без ошибки.
 
 В VS Code откройте нужный исходник: `docs/ppp/PPP_Alekseev_DA.tex`, `docs/epp/EPP_Alekseev_DA.tex`,
-`docs/tz/SRS_Alekseev_DA.tex` или `docs/presentation/main.tex`.
-Нажмите `Ctrl+Alt+B`, чтобы собрать открытый документ.
+`docs/tz/SRS_Alekseev_DA.tex`, `docs/plan/Individual_Project_Plan_Alekseev_DA.tex` или
+`docs/presentation/main.tex`. Нажмите `Ctrl+Alt+B`, чтобы собрать открытый документ.
 `Ctrl+Shift+B` по-прежнему запускает сборку презентации.
 
 ## Linux
