@@ -60,9 +60,12 @@ make sync-gitlab
 
 Команда использует remote `gitlab`. Если remote не настроен или сервер недоступен, команда выводит
 предупреждение и завершается без ошибки.
-После `make hooks` push в GitHub автоматически передает те же refspecs (ветки, теги и удаления)
-в remote `gitlab` в фоне. Если remote не настроен или синхронизация завершилась ошибкой, исходный
-push не отменяется. Для ручного запуска остаётся команда `make sync-gitlab`.
+После `make hooks` локальные проверки `pre-push` запускают передачу тех же refspecs (ветки, теги
+и удаления) в remote `gitlab` в фоне. Если для Git настроен общий `core.hooksPath`, команда
+активирует локальный каталог хуков только для этого репозитория. Синхронизация не блокирует
+основной push, но может завершиться до отказа GitHub. Если remote не настроен или синхронизация
+завершилась ошибкой, исходный push не отменяется. Для ручного запуска остаётся команда
+`make sync-gitlab`.
 
 В VS Code откройте нужный исходник: `docs/ppp/PPP_Alekseev_DA.tex`, `docs/epp/EPP_Alekseev_DA.tex`,
 `docs/tz/SRS_Alekseev_DA.tex`, `docs/plan/Individual_Project_Plan_Alekseev_DA.tex` или

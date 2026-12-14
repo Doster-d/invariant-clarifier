@@ -12,11 +12,11 @@ cd invariant-clarifier
 make install
 ```
 
-`make install` устанавливает зависимости из `uv.lock` и Git-хуки `pre-commit`, `commit-msg`,
-`pre-push` и `post-push`. `post-push` после push в GitHub передает те же refspecs
-(ветки, теги и удаления) в remote `gitlab` в фоне и не блокирует исходный push. В VS Code
-дополнительно выполнить `make extensions`. `make setup` объединяет эти действия. Команды
-выполняются из корня репозитория.
+`make install` устанавливает зависимости из `uv.lock` и Git-хуки `pre-commit`, `commit-msg` и
+`pre-push`. После локальных проверок `pre-push` передает те же refspecs (ветки, теги и удаления)
+в remote `gitlab` в фоне. Синхронизация не блокирует основной push, но может завершиться до
+отказа GitHub. В VS Code дополнительно выполнить `make extensions`. `make setup` объединяет эти
+действия. Команды выполняются из корня репозитория.
 
 ## Структура проекта
 
