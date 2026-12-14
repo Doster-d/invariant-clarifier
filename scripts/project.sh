@@ -9,8 +9,37 @@ run() {
     uv run --locked "$@"
 }
 
+install_post_push_hook() {
+    local git_dir hook
+    git_dir=$(git rev-parse --git-common-dir)
+    hook="$git_dir/hooks/post-push"
+    if [[ -e "$hook" || -L "$hook" ]] &&
+        ! grep -Fq 'scripts/git-hooks/post-push' "$hook"; then
+        echo "Refusing to overwrite existing post-push hook: $hook." >&2
+        return 1
+    fi
+    cat > "$hook" <<'EOF'
+#!/usr/bin/env bash
+set -u
+# invariant-clarifier managed post-push wrapper
+root=$(git rev-parse --show-toplevel 2> /dev/null) || exit 0
+exec "$root/scripts/git-hooks/post-push" "$@"
+EOF
+    chmod +x "$hook"
+}
+
 install_hooks() {
-    run pre-commit install
+    if git config --get core.hooksPath > /dev/null 2>&1; then
+        # pre-commit rejects a configured path; empty override installs local wrappers.
+        env \
+            GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0=core.hooksPath \
+            GIT_CONFIG_VALUE_0='' \
+            uv run --locked pre-commit install
+    else
+        run pre-commit install
+    fi
+    install_post_push_hook
 }
 
 install_project() {

@@ -24,8 +24,10 @@
   «Высшая школа экономики»%
 }
 \date{2026}
-\hypersetup{pdfsubject={PPP presentation. Icons: Font Awesome Free 7.3.1, Fonticons Inc.,
-CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors.}}
+\hypersetup{pdfsubject={PPP presentation. Icons: Font Awesome Free 7.3.1,
+Fonticons Inc.,
+CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK
+colors.}}
 
 \begin{document}
 
@@ -168,10 +170,14 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
   \smallskip
   {\scriptsize 90 дефектов Google; исправленный код доступен в обоих условиях.}
 
-  \src{[1] \href{https://doi.org/10.1145/3660810}{ClarifyGPT: Mu et al., FSE 2024.}
-    [2] \href{https://arxiv.org/abs/2404.10100}{TiCoder: Fakhoury et al., 2024.}\\{}
-    [3] \href{https://doi.org/10.3390/software5040044}{COSPEC: Seo, Kim, Software 2026.}
-  [4] \href{https://arxiv.org/abs/2608.17177}{Tufano et al., arXiv:2608.17177.}}
+  \src{[1] \href{https://doi.org/10.1145/3660810}{ClarifyGPT: Mu et al., FSE
+  2024.}
+    [2] \href{https://arxiv.org/abs/2404.10100}{TiCoder: Fakhoury et al.,
+    2024.}\\{}
+    [3] \href{https://doi.org/10.3390/software5040044}{COSPEC: Seo, Kim,
+    Software 2026.}
+  [4] \href{https://arxiv.org/abs/2608.17177}{Tufano et al.,
+  arXiv:2608.17177.}}
   \note{\input{notes/s03}}
 \end{frame}
 
@@ -180,7 +186,8 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
 % ============================================================
 \begin{frame}
   \frametitle{Что изменит согласование с разработчиком?}
-  \framesubtitle{В 22 изученных работах нет совместной оценки этих трёх эффектов}
+  \framesubtitle{В 22 изученных работах нет совместной оценки этих трёх
+  эффектов}
   \begin{columns}[T,onlytextwidth]
     \column{0.32\linewidth}
     \slidecard{
@@ -223,8 +230,10 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
     }
   \end{columns}
   \medskip
-  \keybox[\footnotesize]{\textbf{Гипотеза:} согласование требований с разработчиком до генерации тестов
-  повысит долю корректных оракулов по сравнению с подготовкой требований только LLM.}
+  \keybox[\footnotesize]{\textbf{Гипотеза:} согласование требований с
+  разработчиком до генерации тестов
+  повысит долю корректных оракулов по сравнению с подготовкой требований только
+  LLM.}
   \smallskip
   {\scriptsize Также измерим время разработчика и стоимость запросов к LLM.}
   \note{\input{notes/s04}}
@@ -236,7 +245,8 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
 \begin{frame}
   \frametitle{Создать средство и оценить эффект согласования}
   \framesubtitle{Краткая цель и семь задач подписанного PPP}
-  \keybox[\footnotesize]{\textbf{Средство:} согласование требований и генерация тестов для Python.\\
+  \keybox[\footnotesize]{\textbf{Средство:} согласование требований и генерация
+  тестов для Python.\\
   \textbf{Оценка:} влияние подготовки требований на качество тестов и затраты.}
   \medskip
   \begin{columns}[T,onlytextwidth]
@@ -246,7 +256,8 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
       icon   = {list-check},
       title  = {Семь задач проекта},
       body   = {
-        \begin{tabular}{@{}L{0.12\linewidth}@{\hspace{2mm}}L{0.84\linewidth}@{}}
+        \begin{tabular}{@{}L{0.12\linewidth}@{\hspace{2mm}}L{0.84\linewidth}@{%
+        }}
           \hl{1}   & Обзор и метрики \\[1.5mm]
           \hl{2–3} & Модель требований и архитектура \\[1.5mm]
           \hl{4–5} & Согласование, пересмотр, тесты, отчёт \\[1.5mm]
@@ -268,7 +279,8 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
     }
   \end{columns}
   \medskip
-  {\scriptsize Требования сохраняют источник, версию решения и связанные тесты.}
+  {\scriptsize Требования сохраняют источник, версию решения и связанные
+  тесты.}
   \note{\input{notes/s05}}
 \end{frame}
 
@@ -286,7 +298,8 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
       (0.2,-20) rectangle (139.8,-70);
       \node[architectureactor] (developer) at (28,-4) {Разработчик};
       \node[architectureactor] (llm) at (112,-4) {LLM};
-      \node[fill=white,inner sep=1mm,font=\fontsize{8}{9.6}\selectfont\bfseries,
+      \node[fill=white,inner
+      sep=1mm,font=\fontsize{8}{9.6}\selectfont\bfseries,
       text=pmain] at (80,-20) {Наше средство};
 
       % Компоненты используют общие данные, а не образуют цепочку шагов.
@@ -311,7 +324,8 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
         body = {pytest; API со схемой:\\Schemathesis}
       }
 
-      % Разработчик задаёт контекст и принимает решения; получает вопросы и отчёт.
+      % Разработчик задаёт контекст и принимает решения; получает вопросы и
+      % отчёт.
       \draw[architecturelink] (22,-8) -- (22,-24);
       \node[architecturelabel,anchor=east,text width=18mm,align=right]
       at (20,-14) {Задача, код,\\решения};
@@ -419,10 +433,13 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
     }
   \end{columns}
   \medskip
-  \keybox[\footnotesize]{\textbf{Общий генератор тестов:} одна модель, настройки и лимит.}
+  \keybox[\footnotesize]{\textbf{Общий генератор тестов:} одна модель,
+  настройки и лимит.}
   \smallskip
-  {\footnotesize\textbf{C и D:} разработчик получает одинаковую карточку сведений.\par
-  \scriptsize В ней – ожидаемое поведение и ссылки на задачу, документацию и обсуждения.}
+  {\footnotesize\textbf{C и D:} разработчик получает одинаковую карточку
+  сведений.\par
+  \scriptsize В ней – ожидаемое поведение и ссылки на задачу, документацию и
+  обсуждения.}
   \medskip
   \begin{columns}[T,onlytextwidth]
     \column{0.32\linewidth}
@@ -435,7 +452,8 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
     {\footnotesize\hl{12 основных задач}}\par
     {\scriptsize Одни и те же для A–D}
   \end{columns}
-  \src{Набор задач: \href{https://swtbench.com/}{Mündler N. et al. SWT-Bench. NeurIPS 2024.}}
+  \src{Набор задач: \href{https://swtbench.com/}{Mündler N. et al. SWT-Bench.
+  NeurIPS 2024.}}
   \note{\input{notes/s07}}
 \end{frame}
 
@@ -536,8 +554,10 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
   \end{columns}
   \softdivider
   \medskip
-  \keybox[\footnotesize]{\textbf{Границы выводов:} 12 задач и один участник – автор работы.\par
-  Мои ответы могут быть точнее, чем у разработчика, который впервые видит задачу.}
+  \keybox[\footnotesize]{\textbf{Границы выводов:} 12 задач и один участник –
+  автор работы.\par
+  Мои ответы могут быть точнее, чем у разработчика, который впервые видит
+  задачу.}
   \medskip
   {\footnotesize\textbf{Расходы на LLM}}\par\smallskip
   {\footnotesize На 3 пилотных задачах измерю стоимость запросов\par
@@ -584,7 +604,8 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
 % ============================================================
 \begin{frame}
   \frametitle{Ожидаемые результаты}
-  \framesubtitle{Программное средство и ответ на вопрос: помогает ли согласование?}
+  \framesubtitle{Программное средство и ответ на вопрос: помогает ли
+  согласование?}
   \begin{columns}[T,onlytextwidth]
     \column{0.49\linewidth}
     \slidecard{
@@ -616,11 +637,14 @@ CC BY 4.0, https://fontawesome.com; vector outlines recolored in HSE CMYK colors
     }
   \end{columns}
   \medskip
-  \keybox[\footnotesize]{\textbf{Материалы оценки:} 3 пилотные + 12 основных задач,
+  \keybox[\footnotesize]{\textbf{Материалы оценки:} 3 пилотные + 12 основных
+  задач,
   карточки сведений и эталонные требования.}
   \medskip
-  {\footnotesize\textbf{Если улучшения не будет, это тоже результат.}}\par\smallskip
-  {\scriptsize Код, документация и материалы воспроизведения. Выводы ограничены выбранными задачами.}
+  {\footnotesize\textbf{Если улучшения не будет, это тоже
+  результат.}}\par\smallskip
+  {\scriptsize Код, документация и материалы воспроизведения. Выводы ограничены
+  выбранными задачами.}
   \note{\input{notes/s11}}
 \end{frame}
 

@@ -18,7 +18,8 @@
 
 %%% Работа с русским языком и шрифтами
 \usepackage[english,russian]{babel}   % загружает пакет многоязыковой вёрстки
-\usepackage[no-math]{fontspec}      % подготавливает загрузку шрифтов Open Type, True Type и др.
+\usepackage[no-math]{fontspec}%
+% подготавливает загрузку шрифтов Open Type, True Type и др.
 	\setsansfont{HSE Sans} 
 	\setmonofont{Courier New}
 \usepackage{mathspec}
@@ -40,7 +41,8 @@
 %%% Информация об авторе и выступлении
 \title[Заголовок]{Заголовок презентации (если длинный, то в две-три строки)} 
 \subtitle{Подзаголовок презентации}
-\author[Имя автора]{Имя автора \\ \smallskip \scriptsize author@hse.ru\\\url{http://hse.ru/staff/author/}}
+\author[Имя автора]{Имя автора \\ \smallskip \scriptsize
+author@hse.ru\\\url{http://hse.ru/staff/author/}}
 \institute{Название подразделения одну, две или три строки}
 \date{\today}
 
@@ -134,7 +136,8 @@
 \begin{frame}
 \frametitle{Блоки}
 	\begin{theorem}[Пифагора]
-		Если $a$ и $b$ "--- длины катетов прямоугольного треугольника, а~$c$ "--- длина гипотенузы, то $a^2+b^2=c^2$.
+		Если $a$ и $b$ "--- длины катетов прямоугольного треугольника, а~$c$ "---
+		длина гипотенузы, то $a^2+b^2=c^2$.
 	\end{theorem}
 
 	\begin{alertblock}{Блок с красным заголовком}

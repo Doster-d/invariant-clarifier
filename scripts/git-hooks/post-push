@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -u
+is_github_url() {
+    [[ "$1" =~ ^([^/@]+@)?github\.com([/:]|$) ||
+        "$1" =~ ^[[:alpha:]][[:alnum:]+.-]*://([^/@]+@)?github\.com([/:]|$) ]]
+}
+
+if [[ ${1:-} == --background-sync ]]; then
+    shift
+    git_dir=$(git rev-parse --git-common-dir 2> /dev/null) || exit 0
+    log_file="$git_dir/gitlab-sync.log"
+    {
+        printf 'GitLab sync started.\n'
+        git push --no-verify "$@"
+        status=$?
+        printf 'GitLab sync finished with status %s.\n' "$status"
+    } >> "$log_file" 2>&1
+    exit 0
+fi
+
+remote=${1:-}
+remote_url=${2:-}
+gitlab_remote=${GITLAB_REMOTE:-gitlab}
+
+# Sync only pushes that target GitHub. Skip the GitLab push to prevent recursion.
+if [[ "$remote" == "$gitlab_remote" ]] || ! is_github_url "$remote_url"; then
+    exit 0
+fi
+
+if ! git remote get-url "$gitlab_remote" > /dev/null 2>&1; then
+    printf 'GitLab sync skipped: remote %q is not configured.\n' "$gitlab_remote" >&2
+    exit 0
+fi
+
+refspecs=()
+while read -r local_ref _ remote_ref _; do
+    [[ -n "$remote_ref" ]] || continue
+    if [[ "$local_ref" == '(delete)' ]]; then
+        refspecs+=( "+:$remote_ref" )
+    else
+        refspecs+=( "+$local_ref:$remote_ref" )
+    fi
+done
+
+if ((${#refspecs[@]} == 0)); then
+    exit 0
+fi
+
+nohup "$0" --background-sync "$gitlab_remote" "${refspecs[@]}" \
+    > /dev/null 2>&1 &
+
+
+printf 'GitLab sync scheduled in the background.\n' >&2
+exit 0
