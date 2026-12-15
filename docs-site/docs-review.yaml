@@ -1,0 +1,78 @@
+pages:
+  index.md:
+    status: draft
+    evidence: ["Содержание сверено с README.md, ROADMAP.md и архитектурными материалами; Zensical build и браузерная проверка не выполнялись."]
+  introduction/index.md:
+    status: draft
+    evidence: ["Содержание сверено с README.md и docs/README.md; рендер не проверен."]
+  introduction/functional-overview.md:
+    status: draft
+    evidence: ["Содержание сверено с docs/research/problem.md, ROADMAP.md и SRS; рендер не проверен."]
+  introduction/technology-overview.md:
+    status: draft
+    evidence: ["Содержание сверено с pyproject.toml и SAD; совместимость Python 3.14 не проверена."]
+  introduction/glossary.md:
+    status: draft
+    evidence: ["Термины сверены с SRS, SAD и контрактом первого инкремента."]
+  introduction/license.md:
+    status: draft
+    evidence: ["Содержание сверено с LICENSE, THIRD_PARTY_NOTICES.md и архитектурными заметками."]
+  quickstart/index.md:
+    status: draft
+    evidence: ["Команды сверены с CONTRIBUTING.md; запуск не выполнялся на этой странице."]
+  quickstart/first-run.md:
+    status: draft
+    evidence: ["Команды сверены с CONTRIBUTING.md и README.md; отдельный smoke-run не выполнялся."]
+  installation/index.md:
+    status: draft
+    evidence: ["Содержание сверено с docs/SETUP.md."]
+  installation/requirements.md:
+    status: draft
+    evidence: ["Версии сверены с pyproject.toml, README.md и архитектурным документом."]
+  installation/install.md:
+    status: draft
+    evidence: ["Команды сверены с CONTRIBUTING.md и docs/SETUP.md."]
+  architecture/index.md:
+    status: draft
+    evidence: ["Содержание сверено с docs/architecture/SAD.md."]
+  architecture/overview.md:
+    status: draft
+    evidence: ["Диаграмма сверена с SAD; Zensical rendering не проверен."]
+  development/index.md:
+    status: draft
+    evidence: ["Ссылки сверены с навигацией docs-site."]
+  development/getting-started.md:
+    status: draft
+    evidence: ["Команды сверены с CONTRIBUTING.md и docs/QUALITY_GATES.md."]
+  development/testing.md:
+    status: draft
+    evidence: ["Reqstool IDs и проверки сверены с реестрами и локальными командами."]
+  security/index.md:
+    status: draft
+    evidence: ["Содержание сверено с SAD и docs/research/experiment-protocol.md."]
+  security/overview.md:
+    status: draft
+    evidence: ["Ограничения сверены с SAD и протоколом эксперимента."]
+  troubleshooting/index.md:
+    status: draft
+    evidence: ["Ссылки сверены с навигацией docs-site."]
+  troubleshooting/common.md:
+    status: draft
+    evidence: ["Состояния сверены с текущим репозиторием и pyproject.toml."]
+  project-status/index.md:
+    status: draft
+    evidence: ["Содержание сверено с ROADMAP.md и артефактами КТ-01."]
+  project-status/kt-01.md:
+    status: draft
+    evidence: ["Список артефактов сверен с текущими файлами и результатами SpecMgr/Reqstool/OpenSpec."]
+  project-status/lifecycle.md:
+    status: draft
+    evidence: ["Жизненные циклы сверены с SAD."]
+  contracts/index.md:
+    status: draft
+    evidence: ["Ссылки сверены с контрактом первого инкремента."]
+  contracts/first-increment.md:
+    status: draft
+    evidence: ["Содержание сверено с docs/architecture/first-increment-contract.md и контрольным сценарием."]
+unknown: {}
+unplanned: {}

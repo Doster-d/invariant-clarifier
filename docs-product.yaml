@@ -1,0 +1,87 @@
+product: Invariant Clarifier
+version: '0.1.0'
+language: ru
+site_name: Invariant Clarifier
+repo_url: https://github.com/Doster-d/invariant-clarifier
+unreleased: true
+profiles: [service]
+capabilities:
+  licensing:
+    state: present
+    evidence: [LICENSE, THIRD_PARTY_NOTICES.md]
+  python:
+    state: present
+    evidence: [pyproject.toml, src/invariant_clarification]
+  public-code-api:
+    state: unknown
+    reason: Публичный прикладной API еще не определен; текущий пакет содержит только каркас.
+  domain-workflow:
+    state: unknown
+    reason: Жизненные циклы определены в архитектуре, но код ядра еще не реализован.
+  data-schema:
+    state: unknown
+    reason: JSON Schema предусмотрена архитектурой, но контракты продукта еще не реализованы.
+  sql:
+    state: unknown
+    reason: SQLite принято в целевой архитектуре, но текущий код не создает базу данных.
+  filesystem:
+    state: unknown
+    reason: Рабочий проект использует файлы, но правила хранения состояния еще не реализованы.
+  mcp-server:
+    state: unknown
+    reason: MCP-сервер входит в P1, но текущий репозиторий содержит только конфигурацию внешних MCP-инструментов.
+  mcp-client:
+    state: unknown
+    reason: MCP-клиент входит в целевую архитектуру, но прикладной клиент еще не реализован.
+  tui:
+    state: unknown
+    reason: TUI входит в P1, но прикладной TUI еще не реализован.
+  llm:
+    state: unknown
+    reason: LLM-операции определены в архитектуре, но адаптер и рабочий сценарий еще не реализованы.
+  external-integration:
+    state: unknown
+    reason: Интеграции SpecMgr, Reqstool и OpenSpec определены как целевые границы, но прикладной оркестратор еще не реализован.
+  self-hosted:
+    state: unknown
+    reason: Локальный сервис выбран целевой архитектурой, но способ запуска сервиса еще не реализован.
+  container:
+    state: absent
+    evidence: ["В репозитории отсутствуют Dockerfile и compose-файлы текущей ревизии"]
+  cli:
+    state: absent
+    evidence: ["В pyproject.toml отсутствуют console scripts текущей ревизии"]
+  rest:
+    state: absent
+    evidence: ["В текущем исходном коде отсутствуют HTTP-маршруты REST"]
+  web-ui:
+    state: absent
+    evidence: ["В текущем репозитории отсутствует web frontend"]
+extra_sections:
+  - id: project-status
+    title: Состояние проекта
+    type: landing
+    summary: Что реализовано, что запланировано и что требует проверки
+    pages:
+      - id: kt-01
+        title: Контрольная точка КТ-01
+        type: checklist
+        summary: Артефакты, доказательства и открытые проверки
+        profiles: [service]
+      - id: lifecycle
+        title: Жизненные циклы
+        type: states
+        summary: Целевые состояния проекта, изменения и свойства
+        profiles: [service]
+  - id: contracts
+    title: Контракты
+    type: landing
+    summary: Контракт первого инкремента и формат наблюдений
+    pages:
+      - id: first-increment
+        title: Первый инкремент
+        type: format
+        summary: Наблюдения, вердикты и операции ядра
+        profiles: [service]
+exclude:
+  architecture/decisions: Архитектурные решения хранятся в SpecMgr и SAD до отдельной публикации.

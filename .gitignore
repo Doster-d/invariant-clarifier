@@ -40,3 +40,6 @@ docs/presentation/build/
 .DS_Store
 Thumbs.db
 .vscode/*.log
+
+# Generated documentation planning state
+docs-site/.docs-state/

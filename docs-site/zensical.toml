@@ -1,0 +1,54 @@
+[project]
+site_name = "Invariant Clarifier"
+docs_dir = "docs"
+site_dir = "site"
+strict = true
+extra_css = ["assets/stylesheets/docs.css"]
+
+[project.theme]
+variant = "modern"
+language = "ru"
+font = false
+features = [
+  "navigation.tabs", "navigation.sections", "navigation.indexes",
+  "navigation.top", "navigation.path", "navigation.footer",
+  "content.code.copy", "content.tabs.link", "search.highlight", "toc.follow",
+]
+
+[[project.theme.palette]]
+scheme = "default"
+toggle.icon = "material/weather-night"
+toggle.name = "Темная тема"
+
+[[project.theme.palette]]
+scheme = "slate"
+toggle.icon = "material/weather-sunny"
+toggle.name = "Светлая тема"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+def_list = {}
+tables = {}
+footnotes = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.keys = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.tabbed.alternate_style = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+
+[project.plugins.literate-nav]
+nav_file = "SUMMARY.md"
+
+[project.plugins.glightbox]
+auto = true
+
+[project.plugins.autorefs]

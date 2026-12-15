@@ -1,0 +1,36 @@
+# Навигация (генерируется из docs-outline.yaml; редактируй outline)
+
+- [Главная](index.md)
+- Введение
+    - [Введение](introduction/index.md)
+    - [Функциональный обзор](introduction/functional-overview.md)
+    - [Технологический обзор](introduction/technology-overview.md)
+    - [Терминология](introduction/glossary.md)
+    - [Лицензии](introduction/license.md)
+- Быстрый старт
+    - [Быстрый старт](quickstart/index.md)
+    - [Первый запуск](quickstart/first-run.md)
+- Установка
+    - [Установка](installation/index.md)
+    - [Системные требования](installation/requirements.md)
+    - [Установка](installation/install.md)
+- Архитектура
+    - [Архитектура](architecture/index.md)
+    - [Архитектурный обзор](architecture/overview.md)
+- Разработка
+    - [Разработка](development/index.md)
+    - [Начало разработки](development/getting-started.md)
+    - [Тестирование](development/testing.md)
+- Безопасность
+    - [Безопасность](security/index.md)
+    - [Модель безопасности](security/overview.md)
+- Устранение неисправностей
+    - [Устранение неисправностей](troubleshooting/index.md)
+    - [Диагностика](troubleshooting/common.md)
+- Состояние проекта
+    - [Состояние проекта](project-status/index.md)
+    - [Контрольная точка КТ-01](project-status/kt-01.md)
+    - [Жизненные циклы](project-status/lifecycle.md)
+- Контракты
+    - [Контракты](contracts/index.md)
+    - [Первый инкремент](contracts/first-increment.md)

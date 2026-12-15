@@ -100,7 +100,7 @@ sort_by_size = true
 
 [tool.rumdl]
 respect-gitignore = true
-exclude = ["docs/presentation/examples/**", ".venv/**", "dist/**"]
+exclude = ["docs/presentation/examples/**", "docs-site/docs/SUMMARY.md", ".venv/**", "dist/**"]
 
 [tool.rumdl.MD013]
 line-length = 100

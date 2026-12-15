@@ -1,0 +1,112 @@
+product: Invariant Clarifier
+version: 0.1.0
+language: ru
+site_name: Invariant Clarifier
+repo_url: https://github.com/Doster-d/invariant-clarifier
+unreleased: true
+sections:
+- id: introduction
+  title: Введение
+  type: landing
+  summary: Назначение, область применения и ограничения
+  pages:
+  - id: functional-overview
+    title: Функциональный обзор
+    type: overview
+    summary: Задачи, функции, пользователи и ограничения
+  - id: technology-overview
+    title: Технологический обзор
+    type: tech-overview
+    summary: Стек и зависимости
+  - id: glossary
+    title: Терминология
+    type: glossary
+    summary: Термины предметной области
+  - id: license
+    title: Лицензии
+    type: policy
+    summary: Условия использования и зависимости
+- id: quickstart
+  title: Быстрый старт
+  type: landing
+  summary: Первый проверяемый результат
+  pages:
+  - id: first-run
+    title: Первый запуск
+    type: quickstart
+    summary: Минимальный рабочий сценарий
+- id: installation
+  title: Установка
+  type: landing
+  summary: Требования, получение и запуск продукта
+  pages:
+  - id: requirements
+    title: Системные требования
+    type: install
+    summary: Поддерживаемые версии и зависимости
+  - id: install
+    title: Установка
+    type: install
+    summary: Способы получения и проверки работоспособности
+- id: architecture
+  title: Архитектура
+  type: landing
+  summary: Компоненты, зависимости и решения
+  pages:
+  - id: overview
+    title: Архитектурный обзор
+    type: architecture
+    summary: Контекст, компоненты, интерфейсы
+- id: development
+  title: Разработка
+  type: landing
+  summary: Сборка, тесты, изменение и расширение
+  pages:
+  - id: getting-started
+    title: Начало разработки
+    type: developer-guide
+    summary: Сборка, окружение, отладка и тесты
+  - id: testing
+    title: Тестирование
+    type: test-guide
+    summary: Типы тестов, запуск, fixtures и критерии
+- id: security
+  title: Безопасность
+  type: landing
+  summary: Границы доверия, доступ и защита данных
+  pages:
+  - id: overview
+    title: Модель безопасности
+    type: policy
+    summary: Активы, границы доверия и ограничения
+- id: troubleshooting
+  title: Устранение неисправностей
+  type: landing
+  summary: Симптомы, причины, проверяемые решения
+  pages:
+  - id: common
+    title: Диагностика
+    type: troubleshooting
+    summary: Подтвержденные проблемы и способы проверки
+- id: project-status
+  title: Состояние проекта
+  type: landing
+  summary: Что реализовано, что запланировано и что требует проверки
+  pages:
+  - id: kt-01
+    title: Контрольная точка КТ-01
+    type: checklist
+    summary: Артефакты, доказательства и открытые проверки
+  - id: lifecycle
+    title: Жизненные циклы
+    type: states
+    summary: Целевые состояния проекта, изменения и свойства
+- id: contracts
+  title: Контракты
+  type: landing
+  summary: Контракт первого инкремента и формат наблюдений
+  pages:
+  - id: first-increment
+    title: Первый инкремент
+    type: format
+    summary: Наблюдения, вердикты и операции ядра
