@@ -100,6 +100,7 @@ check_local() {
         run cz check --rev-range HEAD
     fi
     run pytest
+    spec_check
 }
 
 audit() {
@@ -109,6 +110,25 @@ audit() {
     run pip-audit --disable-pip --no-deps \
         --requirement .cache/audit-requirements.txt --progress-spinner off
 }
+
+spec_check() {
+    command -v openspec > /dev/null 2>&1 || {
+        echo 'OpenSpec CLI is required for spec-check.' >&2
+        return 1
+    }
+    command -v reqstool > /dev/null 2>&1 || {
+        echo 'reqstool CLI is required for spec-check. Run uv tool install --python 3.13 reqstool==1.1.0.' >&2
+        return 1
+    }
+    if [[ "$(reqstool -V | head -n1)" != "1.1.0" ]]; then
+        echo 'spec-check requires reqstool 1.1.0.' >&2
+        return 1
+    fi
+    openspec validate --all --strict --no-interactive
+    reqstool validate --strict local -p docs/reqstool
+    reqstool validate --strict local -p docs/reqstool/core
+}
+
 
 find_xelatex() {
     if command -v xelatex > /dev/null; then
@@ -302,6 +322,7 @@ case "${1:-help}" in
     typecheck) run ty check ;;
     test) run pytest ;;
     check-local) check_local ;;
+    spec-check) spec_check ;;
     check) check_local; audit ;;
     audit) audit ;;
     presentation) presentation ;;
@@ -311,7 +332,7 @@ case "${1:-help}" in
     editor-document) editor_document ;;
     doctor) doctor ;;
     help)
-        echo '       check-local check audit presentation ppp epp srs plan sync-gitlab docs-check zotero-sync doctor'
+        echo '       check-local check spec-check audit presentation ppp epp srs plan sync-gitlab docs-check zotero-sync doctor'
         echo 'Usage: make <task> OR bash scripts/project.sh <task>'
         ;;
     *) echo "Unknown task: $1" >&2; exit 2 ;;

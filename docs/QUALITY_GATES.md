@@ -1,8 +1,9 @@
 # Проверки качества
 
-Основные команды: `make check-local` и `make check`. Среда проверок: Linux (Ubuntu 24.04 в CI, WSL
-или контейнер локально). Без Make: `bash scripts/project.sh check`. Версии Python-инструментов
-закреплены в `pyproject.toml`, полное дерево в `uv.lock`.
+Основные команды: `make check-local`, `make spec-check` и `make check`. Среда проверок: Linux
+(Ubuntu 24.04 в CI, WSL или контейнер локально). Без Make: `bash scripts/project.sh check`.
+Версии инструментов приложения закреплены в `pyproject.toml` и `uv.lock`; версии OpenSpec,
+reqstool и SpecMgr закреплены в setup-командах и конфигурации MCP.
 
 ## Выбранные инструменты
 
@@ -24,12 +25,23 @@
 | detect-secrets                    | Потенциальные ключи и пароли в текстовых файлах                | Commit, push, CI              |
 | pytest                            | Автоматические тесты                                           | Push, CI                      |
 | pip-audit                         | Известные уязвимости зафиксированных зависимостей, включая dev | Полный check, CI, еженедельно |
+| OpenSpec  | Строгая проверка спецификаций и изменений | Push, CI |
+| reqstool  | Строгая проверка связности требований и наличия SVC | Push, CI |
 
 Ruff, ty, deptry, rumdl, ShellCheck и check-jsonschema выбраны из
 [Dev Quality Gates](https://github.com/mokevnin/dev-quality-gates). Vulture рекомендован в каталоге
 как дополнение к Ruff. Безопасность на этом этапе обеспечивают Python-инструменты detect-secrets и
 pip-audit: они устанавливаются вместе с остальными инструментами через uv. Это отличие от
 рекомендованных в каталоге Betterleaks и OSV-Scanner, которым нужны отдельные бинарные установки.
+
+`make spec-check` проверяет `openspec/` командой `openspec validate --all --strict` и
+проверяет системный и `core` каталоги reqstool командой `reqstool validate --strict`. SpecMgr
+установлен для MCP работы с системными спецификациями, но пока не используется как gate: каталог
+`.specmgr/` ещё не содержит артефактов.
+
+Начальный реестр требований и SVC пуст. Поэтому `make spec-check` сейчас подтверждает
+корректность схем и связей. После добавления требований `reqstool validate` проверит наличие
+SVC у требований, но не статус реализации и тестов. Отдельный status gate пока не настроен.
 
 ## Настройки и ограничения
 

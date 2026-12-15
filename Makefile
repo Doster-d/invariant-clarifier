@@ -6,7 +6,7 @@ else
 BASH ?= bash
 endif
 
-TASKS := help setup install hooks extensions lint format typecheck test check-local check audit \
+TASKS := help setup install hooks extensions lint format typecheck test check-local check spec-check audit \
          presentation ppp epp srs plan sync-gitlab docs-check zotero-sync editor-document doctor
 .PHONY: $(TASKS)
 

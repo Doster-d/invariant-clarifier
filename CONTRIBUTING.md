@@ -55,6 +55,7 @@ make check
 | `make typecheck`    | Проверка типов ty                                      |
 | `make test`         | pytest                                                 |
 | `make check-local`  | Все локальные проверки без сетевого аудита             |
+| `make spec-check`   | Строгая проверка OpenSpec и связности reqstool         |
 | `make audit`        | Уязвимости зафиксированных зависимостей                |
 | `make presentation` | Два прохода XeLaTeX                                    |
 | `make ppp`          | Сборка краткого PPP                                    |

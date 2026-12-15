@@ -86,4 +86,27 @@ make check
 Git Bash запускает Windows-версии инструментов. Для локального прогона именно в Linux можно
 использовать WSL или контейнер. Окружения `.venv` для Windows и Linux должны быть раздельными.
 
+## Инструменты спецификаций
+
+Для локальной работы с требованиями и изменениями установите закреплённые версии:
+
+```bash
+archive="${TMPDIR:-/tmp}/openspec-linux-x64.tar.gz"
+curl -fsSL --retry 3 -o "$archive" \
+  'https://github.com/Fission-AI/OpenSpec/releases/download/v2.4.1/openspec-linux-x64.tar.gz'
+checksum='2eda46e7945b2cd046012e51077884f9f70d769ffc11caba5b29b408c2e2a1c0' # pragma: allowlist secret
+printf '%s  %s\n' "$checksum" "$archive" |
+  sha256sum --check
+mkdir -p "$HOME/.local/bin"
+tar -xzf "$archive" -C "$HOME/.local/bin" openspec
+chmod 0755 "$HOME/.local/bin/openspec"
+uv tool install --python 3.13 reqstool==1.1.0
+uv tool install 'biz-dfch-specmgr[cli,mcp]==0.40.0'
+make spec-check
+```
+
+OpenSpec and reqstool-ai public skills are in `.agents/skills/`. Project configuration is in
+`.reqstool-ai.yaml` and `openspec/config.yaml`. The project MCP entries use pinned package
+versions and are in `.mcp.json`.
+
 Рабочие команды, зависимости и правила разработки – в [CONTRIBUTING.md](../CONTRIBUTING.md).
