@@ -12,6 +12,12 @@ imports:
 filters:
   invariant-clarification:
     requirement_ids:
-      includes: []
+      includes:
+        - CORE_0001
+        - CORE_0002
+        - CORE_0003
+        - CORE_0004
+        - CORE_0005
+        - CORE_0006
 
 requirements: []

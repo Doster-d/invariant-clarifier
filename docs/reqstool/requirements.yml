@@ -6,4 +6,40 @@ metadata:
   title: Invariant Clarifier
   url: https://github.com/Doster-d/invariant-clarifier
 
-requirements: []
+requirements:
+  - id: CORE_0001
+    title: Evaluate oracle candidates
+    significance: shall
+    description: The system shall evaluate an oracle candidate against a JSON-compatible observation and return P, F, U, NA, or ERROR.
+    categories: [functional-suitability]
+    revision: "0.1.0"
+  - id: CORE_0002
+    title: Select distinguishing observations
+    significance: shall
+    description: The system shall select a distinguishing observation from a finite evaluated set by the maximum positive min(P, F) score and a deterministic tie-break.
+    categories: [functional-suitability]
+    revision: "0.1.0"
+  - id: CORE_0003
+    title: Apply clarification decisions
+    significance: shall
+    description: The system shall apply an accepted, rejected, or deferred clarification answer to the active oracle candidate set without treating U, NA, or ERROR as semantic opposition.
+    categories: [functional-suitability]
+    revision: "0.1.0"
+  - id: CORE_0004
+    title: Approve a general rule
+    significance: shall
+    description: The system shall approve a general rule as a separate operation with its source, scope, property revision, and decision basis.
+    categories: [functional-suitability, maintainability]
+    revision: "0.1.0"
+  - id: CORE_0005
+    title: Persist clarification state
+    significance: shall
+    description: The system shall persist clarification sessions, questions, decisions, candidate references, source references, and property revisions for later restoration.
+    categories: [reliability, maintainability]
+    revision: "0.1.0"
+  - id: CORE_0006
+    title: Preserve the common oracle result format
+    significance: shall
+    description: The system shall use a common oracle result format for modes A through D with observation schema, CEL oracle, applicability, data sufficiency, pytest wrapper, and run metadata.
+    categories: [functional-suitability, compatibility]
+    revision: "0.1.0"

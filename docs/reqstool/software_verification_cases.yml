@@ -1,3 +1,57 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/reqstool/reqstool-client/main/src/reqstool/resources/schemas/v1/software_verification_cases.schema.json
 
-cases: []
+cases:
+  - id: SVC_CORE_0001
+    requirement_ids: ["CORE_0001"]
+    title: Evaluate all oracle verdicts
+    verification: automated-test
+    description: |
+      GIVEN a candidate oracle and a JSON-compatible observation
+      WHEN the candidate is evaluated
+      THEN the result is one of P, F, U, NA, or ERROR with diagnostics
+    revision: "0.1.0"
+  - id: SVC_CORE_0002
+    requirement_ids: ["CORE_0002"]
+    title: Select the highest-scoring distinguishing observation
+    verification: automated-test
+    description: |
+      GIVEN active candidates and a finite set of observations
+      WHEN all observations are evaluated
+      THEN the observation with the highest positive min(P, F) score is selected and ties use the deterministic explanation rule
+    revision: "0.1.0"
+  - id: SVC_CORE_0003
+    requirement_ids: ["CORE_0003"]
+    title: Apply clarification answers
+    verification: automated-test
+    description: |
+      GIVEN an active question and candidate verdicts
+      WHEN the user accepts, rejects, or defers the observation
+      THEN only contradictory candidates are excluded and the deferred state remains open
+    revision: "0.1.0"
+  - id: SVC_CORE_0004
+    requirement_ids: ["CORE_0004"]
+    title: Approve the general rule separately
+    verification: automated-test
+    description: |
+      GIVEN a resolved candidate set
+      WHEN the general rule is approved
+      THEN the system stores the rule, property revision, scope, source, and decision basis as a separate decision
+    revision: "0.1.0"
+  - id: SVC_CORE_0005
+    requirement_ids: ["CORE_0005"]
+    title: Restore persisted clarification state
+    verification: automated-test
+    description: |
+      GIVEN a persisted clarification session
+      WHEN the service starts again
+      THEN the session, questions, decisions, candidate references, sources, and revisions are available without loss
+    revision: "0.1.0"
+  - id: SVC_CORE_0006
+    requirement_ids: ["CORE_0006"]
+    title: Preserve the common oracle result format
+    verification: automated-test
+    description: |
+      GIVEN a generated result from modes A through D
+      WHEN the result is validated
+      THEN it contains the common observation, oracle, applicability, sufficiency, wrapper, and run metadata fields
+    revision: "0.1.0"
