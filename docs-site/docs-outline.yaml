@@ -91,16 +91,12 @@ sections:
 - id: project-status
   title: Состояние проекта
   type: landing
-  summary: Что реализовано, что запланировано и что требует проверки
+  summary: Что реализовано и какие состояния поддерживаются
   pages:
-  - id: kt-01
-    title: Контрольная точка КТ-01
-    type: checklist
-    summary: Артефакты, доказательства и открытые проверки
   - id: lifecycle
     title: Жизненные циклы
     type: states
-    summary: Целевые состояния проекта, изменения и свойства
+    summary: Целевая модель состояний проекта, изменений и свойств
 - id: contracts
   title: Контракты
   type: landing

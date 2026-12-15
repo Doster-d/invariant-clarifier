@@ -29,7 +29,6 @@
     - [Диагностика](troubleshooting/common.md)
 - Состояние проекта
     - [Состояние проекта](project-status/index.md)
-    - [Контрольная точка КТ-01](project-status/kt-01.md)
     - [Жизненные циклы](project-status/lifecycle.md)
 - Контракты
     - [Контракты](contracts/index.md)

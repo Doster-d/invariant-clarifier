@@ -61,10 +61,7 @@ pages:
     evidence: ["Состояния сверены с текущим репозиторием и pyproject.toml."]
   project-status/index.md:
     status: draft
-    evidence: ["Содержание сверено с ROADMAP.md и артефактами КТ-01."]
-  project-status/kt-01.md:
-    status: draft
-    evidence: ["Список артефактов сверен с текущими файлами и результатами SpecMgr/Reqstool/OpenSpec."]
+    evidence: ["Содержание сверено с ROADMAP.md и SAD."]
   project-status/lifecycle.md:
     status: draft
     evidence: ["Жизненные циклы сверены с SAD."]
