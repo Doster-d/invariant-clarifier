@@ -44,8 +44,7 @@
 
 - [x] 5.1 Prepare ready-to-paste response drafts for Issues #2-#7 with completed work, evidence,
   remaining checks, and next actions.
-- [x] 5.2 Keep external Issue publication and milestone status changes outside this repository
-  change.
+- [x] 5.2 Keep external Issue publication and status changes outside this repository.
 
 ## 6. Verification and atomic commits
 
