@@ -39,7 +39,9 @@ Invariant Clarifier должен выявлять такие расхожден�
 
 Изолированный каркас сайта находится в [`docs-site/`](../docs-site/). Он не
 включает общий каталог `docs/` и `docs/internal`. Конфигурация Zensical находится
-в `docs-site/zensical.toml`. Публикация в GitHub Pages пока не настроена.
+в `docs-site/zensical.toml`. Workflow `.github/workflows/docs-pages.yml` собирает
+и публикует только `docs-site/site` через GitHub Pages. Первый deployment и URL
+требуют проверки после push.
 
 ## Разработка
 

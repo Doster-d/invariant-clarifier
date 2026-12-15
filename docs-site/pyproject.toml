@@ -1,0 +1,11 @@
+[project]
+name = "invariant-clarifier-docs"
+version = "0.1.0"
+description = "Documentation build environment for Invariant Clarifier"
+requires-python = ">=3.12"
+dependencies = [
+  "zensical==0.1.5",
+]
+
+[tool.uv]
+package = false
