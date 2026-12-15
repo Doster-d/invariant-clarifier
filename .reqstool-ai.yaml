@@ -1,0 +1,12 @@
+# reqstool-ai configuration
+#
+# The system-level requirements and verification cases are the source of truth.
+urn: invariant-clarification
+revision: "0.1.0"
+system:
+  path: docs/reqstool
+modules:
+  core:
+    path: docs/reqstool/core
+    req_prefix: CORE_
+    svc_prefix: SVC_CORE_

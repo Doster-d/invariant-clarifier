@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/reqstool/reqstool-client/main/src/reqstool/resources/schemas/v1/requirements.schema.json
+
+metadata:
+  urn: invariant-clarification-core
+  variant: microservice
+  title: Invariant Clarifier core module
+
+imports:
+  local:
+    - path: ..
+
+filters:
+  invariant-clarification:
+    requirement_ids:
+      includes: []
+
+requirements: []

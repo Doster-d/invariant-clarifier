@@ -37,3 +37,19 @@ Copyright 2016 The Inter Project Authors. Проект: <https://github.com/rsms
 об авторстве, файл `LICENSE.txt` и векторные PDF для XeLaTeX. В PDF изменены только формат
 и цвет заливки на CMYK-цвета темы ВШЭ; геометрия пиктограмм сохранена. Авторство и лицензия
 также записаны в метаданных PDF. Лицензия MIT репозитория на эти материалы не распространяется.
+
+## OpenSpec project skills
+
+Source: [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec), release 2.4.1.
+The project-scoped skills under `.agents/skills/openspec` and
+`.agents/skills/openspec-*` are distributed under the MIT license stated in their front matter.
+
+## reqstool-ai integration skills
+
+Source: [reqstool/reqstool-ai](https://github.com/reqstool/reqstool-ai), commit
+`294929494297b15939054689d20ebacb870fda50`. The files under `.agents/skills/reqstool-*` are
+distributed under the Apache License 2.0. The source license is available in the upstream
+repository.
+
+The hook at `openspec/openspecui.hooks.ts` is based on the same Apache-licensed source and
+contains a project-specific command pin and environment allowlist.

@@ -1,0 +1,42 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+rules:
+  specs:
+    - "reqstool is the source of truth: do not duplicate requirement text or GIVEN/WHEN/THEN scenarios; use only the fixed placeholder steps below"
+    - "Follow the reqstool-openspec conventions for requirement and SVC references"
+    - "Use ### Requirement: <ID> with 'The system SHALL implement <ID>.'"
+    - "Use #### Scenario: <SVC_ID> with the steps '- **WHEN** <SVC_ID> is run' and '- **THEN** it passes'"
+    - "Use IDs only. Do not include reqstool file paths or copied descriptions."
+    - "Validate with: openspec validate --all --strict"
+
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
