@@ -7,7 +7,10 @@ requires-python = ">=3.12"
 authors = [{ name = "Дмитрий Алексеев" }]
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
-dependencies = []
+dependencies = [
+    "cel-expr-python==0.1.4",
+    "reqstool-python-decorators==0.0.9",
+]
 
 [project.urls]
 Repository = "https://github.com/Doster-d/invariant-clarifier"
