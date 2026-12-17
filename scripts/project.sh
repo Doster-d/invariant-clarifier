@@ -84,6 +84,15 @@ lint() {
     run shellcheck scripts/project.sh
 }
 
+test_with_coverage() {
+    run coverage run --source=src/invariant_clarification -m pytest
+    run coverage report
+}
+
+docs_api() {
+    run python scripts/generate_api_reference.py
+}
+
 check_local() {
     uv lock --check
     # Include untracked files as well as the index. NUL delimiters preserve spaces.
@@ -99,7 +108,7 @@ check_local() {
     if git rev-parse --verify HEAD > /dev/null 2>&1; then
         run cz check --rev-range HEAD
     fi
-    run pytest
+    test_with_coverage
     spec_check
 }
 
@@ -320,7 +329,8 @@ case "${1:-help}" in
         run rumdl fmt .
         ;;
     typecheck) run ty check ;;
-    test) run pytest ;;
+    test) test_with_coverage ;;
+    docs-api) docs_api ;;
     check-local) check_local ;;
     spec-check) spec_check ;;
     check) check_local; audit ;;

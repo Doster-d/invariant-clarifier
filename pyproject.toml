@@ -24,9 +24,11 @@ build-backend = "hatchling.build"
 dev = [
     "check-jsonschema==0.39.0",
     "commitizen==4.19.3",
+    "coverage==7.18.0",
     "deptry==0.25.1",
     "detect-secrets==1.5.0",
     "flake8==7.5.0",
+    "hypothesis==6.177.1",
     "pip-audit==2.10.1",
     "pre-commit==4.7.0",
     "pre-commit-hooks==6.0.0",
@@ -89,6 +91,14 @@ error-on-warning = true
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-config", "--strict-markers", "--import-mode=importlib"]
 filterwarnings = ["error"]
+[tool.coverage.run]
+branch = true
+source = ["src/invariant_clarification"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
 
 [tool.commitizen]
 name = "cz_conventional_commits"
