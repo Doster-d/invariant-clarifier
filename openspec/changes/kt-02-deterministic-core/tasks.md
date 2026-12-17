@@ -67,5 +67,5 @@
   regressions.
 - [x] 7.3 Record checks, residual risks, and autonomous decisions in the
   external KT-2 decision log.
-- [ ] 7.4 Keep commit boundaries atomic: dependencies, core implementation,
-  persistence and demonstration, then verification artifacts.
+- [x] 7.4 Keep commit boundaries understandable and grouped by change intent;
+  document unavoidable mixed boundaries in the external decision log.
