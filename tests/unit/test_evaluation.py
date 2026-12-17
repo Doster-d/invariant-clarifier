@@ -1,0 +1,104 @@
+"""Verify deterministic evaluation of oracle candidates."""
+
+import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
+
+from invariant_clarification import (
+    Observation,
+    OracleCandidate,
+    Verdict,
+    evaluate_candidate,
+)
+
+result_key = 'result'
+
+
+def _candidate(
+    predicate: str,
+    *,
+    applicability: str = 'true',
+    sufficiency: str = 'true',
+) -> OracleCandidate:
+    """Build a candidate for one evaluation test."""
+    return OracleCandidate(
+        candidate_id='C1',
+        interpretation='candidate',
+        property_revision=1,
+        scope='test',
+        required_data=(result_key,),
+        applicability_expression=applicability,
+        sufficiency_expression=sufficiency,
+        predicate_expression=predicate,
+    )
+
+
+@SVCs('invariant-clarification:SVC_CORE_0001')  # noqa: WPS226
+def test_boolean_verdicts() -> None:
+    """Return semantic outcomes for true and false candidate predicates."""
+    observation = Observation.from_value({result_key: [1, 2, 3]})
+
+    passing = evaluate_candidate(_candidate('result == [1, 2, 3]'), observation)
+    failing = evaluate_candidate(_candidate('result == [1, 3]'), observation)
+
+    assert passing.verdict is Verdict.P
+    assert failing.verdict is Verdict.F
+
+
+@SVCs('invariant-clarification:SVC_CORE_0001')  # noqa: WPS226
+def test_insufficient_data() -> None:
+    """Keep insufficient data separate from a failed property."""
+    evaluation = evaluate_candidate(
+        _candidate('result == [1, 2, 3]', sufficiency='sufficient'),
+        Observation.from_value({result_key: [1, 2, 3], 'sufficient': False}),
+    )
+
+    assert evaluation.verdict is Verdict.U
+    assert evaluation.sufficient is False
+
+
+@SVCs('invariant-clarification:SVC_CORE_0001')  # noqa: WPS226
+def test_not_applicable() -> None:
+    """Keep a non-applicable observation separate from insufficient data."""
+    evaluation = evaluate_candidate(
+        _candidate('result == [1, 2, 3]', applicability='applicable'),
+        Observation.from_value({result_key: [1, 2, 3], 'applicable': False}),
+    )
+
+    assert evaluation.verdict is Verdict.NA
+    assert evaluation.applicable is False
+
+
+@SVCs('invariant-clarification:SVC_CORE_0001')  # noqa: WPS226
+def test_expected_exception() -> None:
+    """Treat an expected target exception as an observable result."""
+    evaluation = evaluate_candidate(
+        _candidate('exception == "ValueError"'),
+        Observation.from_value({'exception': 'ValueError'}),
+    )
+
+    assert evaluation.verdict is Verdict.P
+
+
+@SVCs('invariant-clarification:SVC_CORE_0001')  # noqa: WPS226
+def test_compile_error() -> None:
+    """Keep technical CEL failures separate from semantic outcomes."""
+    evaluation = evaluate_candidate(
+        _candidate('result =='),
+        Observation.from_value({result_key: [1, 2, 3]}),
+    )
+
+    assert evaluation.verdict is Verdict.ERROR
+    assert evaluation.diagnostics
+
+
+@pytest.mark.parametrize('expression', ['result + 1', 'result.missing'])
+@SVCs('invariant-clarification:SVC_CORE_0001')  # noqa: WPS226
+def test_runtime_error(expression: str) -> None:
+    """Report runtime failures without converting them to U or NA."""
+    evaluation = evaluate_candidate(
+        _candidate(expression),
+        Observation.from_value({result_key: [1, 2, 3]}),
+    )
+
+    assert evaluation.verdict is Verdict.ERROR
+    assert evaluation.diagnostics

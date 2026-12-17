@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 _sanitize = runpy.run_path(
-    str(Path(__file__).resolve().parents[1] / 'scripts/zotero_bibliography.py'),
+    str(Path(__file__).resolve().parents[2] / 'scripts/zotero_bibliography.py'),
 )['public_bibliography']
 
 
