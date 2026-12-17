@@ -1,4 +1,5 @@
 """Cover invalid boundaries and error classifications."""
+# flake8: noqa: WPS202
 
 from typing import cast
 
@@ -13,6 +14,7 @@ from invariant_clarification.domain.enums import (
 )
 from invariant_clarification.domain.errors import InvalidObservationError
 from invariant_clarification.domain.evaluation import Evaluation
+from invariant_clarification.domain.frozen import frozen_sequence
 from invariant_clarification.domain.observation import Observation
 from invariant_clarification.oracle.evaluator import evaluate_candidate
 from invariant_clarification.session import ClarificationSession
@@ -21,6 +23,7 @@ INVALID_ROOT = cast(dict[str, object], cast(object, None))
 CANDIDATE_ID = 'C1'
 INPUT_KEY = 'input'
 RULE_TEXT = 'rule'
+RESULT_KEY = 'result'
 SCOPE_TEXT = 'scope'
 TRUE_EXPRESSION = 'true'
 _INVALID_JSON_VALUES = (
@@ -37,7 +40,16 @@ _INVALID_JSON_VALUES = (
 def test_observation_rejects_invalid_json_values(bad_value: object) -> None:
     """Reject values outside the JSON observation contract."""
     with pytest.raises(InvalidObservationError, match='JSON-compatible'):
-        Observation.from_value({'result': bad_value})
+        Observation.from_value({RESULT_KEY: bad_value})
+
+
+def test_observation_accepts_immutable_sequences() -> None:
+    """Accept immutable sequences at the JSON observation boundary."""
+    observation = Observation.from_value(
+        {RESULT_KEY: frozen_sequence((1, 2))},
+    )
+
+    assert observation.to_dict() == {RESULT_KEY: [1, 2]}
 
 
 def test_observation_requires_an_object() -> None:
@@ -136,7 +148,7 @@ def test_cel_precondition_errors() -> None:
         interpretation=RULE_TEXT,
         property_revision=1,
         scope=SCOPE_TEXT,
-        required_data=(INPUT_KEY, 'result'),
+        required_data=(INPUT_KEY, RESULT_KEY),
         applicability_expression='result ==',
         sufficiency_expression=TRUE_EXPRESSION,
         predicate_expression=TRUE_EXPRESSION,
@@ -146,7 +158,7 @@ def test_cel_precondition_errors() -> None:
         interpretation=RULE_TEXT,
         property_revision=1,
         scope=SCOPE_TEXT,
-        required_data=(INPUT_KEY, 'result'),
+        required_data=(INPUT_KEY, RESULT_KEY),
         applicability_expression=TRUE_EXPRESSION,
         sufficiency_expression='result ==',
         predicate_expression=TRUE_EXPRESSION,

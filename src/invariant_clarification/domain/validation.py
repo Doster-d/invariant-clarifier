@@ -43,8 +43,11 @@ def json_value(candidate: object, path: str = '$') -> JsonValue:
         return candidate
     if isinstance(candidate, Mapping):
         return json_mapping(cast(Mapping[object, object], candidate), path)
-    if isinstance(candidate, (list, tuple)):
-        return json_list(candidate, path)
+    if isinstance(candidate, Sequence) and not isinstance(
+        candidate,
+        (str, bytes, bytearray),
+    ):
+        return json_list(cast(Sequence[object], candidate), path)
     return fail(InvalidObservationError, 'JSON-compatible')
 
 
