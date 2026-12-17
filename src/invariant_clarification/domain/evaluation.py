@@ -17,6 +17,7 @@ from invariant_clarification.domain.validation import (
 )
 
 RUN_METADATA_KEY = 'run_metadata'
+_DIAGNOSTICS_KEY = 'diagnostics'
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,12 +30,20 @@ class Evaluation:
     applicable: bool | None = None
     sufficient: bool | None = None
 
+    def __post_init__(self) -> None:
+        """Normalize diagnostics to an immutable tuple."""
+        object.__setattr__(
+            self,
+            _DIAGNOSTICS_KEY,
+            string_tuple(self.diagnostics, _DIAGNOSTICS_KEY, allow_empty=True),
+        )
+
     def to_dict(self) -> JsonObject:
         """Serialize an evaluation."""
         return {
             'candidate_id': self.candidate_id,
             'verdict': self.verdict.value,
-            'diagnostics': list(self.diagnostics),
+            _DIAGNOSTICS_KEY: list(self.diagnostics),
             'applicable': self.applicable,
             'sufficient': self.sufficient,
         }
@@ -46,7 +55,11 @@ class Evaluation:
         verdict_value = source.get('verdict')
         if not isinstance(verdict_value, str):
             fail(TypeError, 'verdict string required')
-        diagnostics = string_tuple(source.get('diagnostics', []), 'diagnostics')
+        diagnostics = string_tuple(
+            source.get(_DIAGNOSTICS_KEY, []),
+            _DIAGNOSTICS_KEY,
+            allow_empty=True,
+        )
         applicable = source.get('applicable')
         sufficient = source.get('sufficient')
         if applicable is not None and not isinstance(applicable, bool):

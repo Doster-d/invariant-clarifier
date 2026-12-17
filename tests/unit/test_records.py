@@ -1,4 +1,7 @@
 """Cover session record serialization and validation boundaries."""
+# flake8: noqa: WPS202
+
+from typing import cast
 
 import pytest
 
@@ -15,12 +18,14 @@ from invariant_clarification.session.records import (
 
 _OBSERVATION = Observation.from_value({'result': [1, 2, 3]})
 _EVALUATION = Evaluation(candidate_id='C1', verdict=Verdict.P)
+_QUESTION_ID = 'q1'
+_OWNER_SOURCE = 'owner'
 
 
 def test_question_round_trip() -> None:
     """Restore a distinguishing question from its serialized form."""
     question = DistinguishingQuestion(
-        question_id='q1',
+        question_id=_QUESTION_ID,
         observation=_OBSERVATION,
         evaluations=(_EVALUATION,),
         score=1,
@@ -41,13 +46,52 @@ def test_evaluated_observation_round_trip() -> None:
 def test_decision_round_trip() -> None:
     """Restore a clarification decision from its serialized form."""
     decision = ClarificationDecision(
-        question_id='q1',
+        question_id=_QUESTION_ID,
         answer=ClarificationAnswer.ACCEPT,
-        source='owner',
+        source=_OWNER_SOURCE,
         basis='observation',
         excluded_candidate_ids=('C2',),
     )
     assert ClarificationDecision.from_dict(decision.to_dict()) == decision
+
+
+def test_evaluation_copies_diagnostics() -> None:
+    """Keep caller-owned diagnostics outside the frozen record."""
+    diagnostics = ['detail']
+    evaluation = Evaluation(
+        candidate_id='C1',
+        verdict=Verdict.P,
+        diagnostics=cast(tuple[str, ...], diagnostics),
+    )
+
+    diagnostics.append('changed')
+
+    assert evaluation.diagnostics == ('detail',)
+
+
+def test_records_copy_nested_collections() -> None:
+    """Keep caller-owned record collections outside frozen records."""
+    evaluations = [_EVALUATION]
+    question = DistinguishingQuestion(
+        question_id=_QUESTION_ID,
+        observation=_OBSERVATION,
+        evaluations=cast(tuple[Evaluation, ...], evaluations),
+        score=1,
+    )
+    excluded_candidate_ids = ['C2']
+    decision = ClarificationDecision(
+        question_id=_QUESTION_ID,
+        answer=ClarificationAnswer.ACCEPT,
+        source=_OWNER_SOURCE,
+        basis='observation',
+        excluded_candidate_ids=cast(tuple[str, ...], excluded_candidate_ids),
+    )
+
+    evaluations.clear()
+    excluded_candidate_ids.append('C3')
+
+    assert question.evaluations == (_EVALUATION,)
+    assert decision.excluded_candidate_ids == ('C2',)
 
 
 def test_approved_rule_round_trip() -> None:
@@ -57,9 +101,9 @@ def test_approved_rule_round_trip() -> None:
         rule='keep one value',
         property_revision=2,
         scope='list operation',
-        source='owner',
+        source=_OWNER_SOURCE,
         basis='accepted observation',
-        question_id='q1',
+        question_id=_QUESTION_ID,
         observation=_OBSERVATION,
     )
     assert ApprovedRule.from_dict(approval.to_dict()) == approval
@@ -88,7 +132,7 @@ def test_records_reject_invalid_text_and_revision() -> None:
             {
                 'answer': ClarificationAnswer.ACCEPT.value,
                 'question_id': '',
-                'source': 'owner',
+                'source': _OWNER_SOURCE,
                 'basis': 'basis',
                 'excluded_candidate_ids': [],
             },

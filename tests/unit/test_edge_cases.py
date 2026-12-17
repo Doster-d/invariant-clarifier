@@ -23,12 +23,17 @@ INPUT_KEY = 'input'
 RULE_TEXT = 'rule'
 SCOPE_TEXT = 'scope'
 TRUE_EXPRESSION = 'true'
-
-
-@pytest.mark.parametrize(
-    'bad_value',
-    [{1: 'non-string key'}, float('nan'), float('inf'), object(), b'bytes'],
+_INVALID_JSON_VALUES = (
+    {1: 'non-string key'},
+    float('nan'),
+    float('inf'),
+    object(),
+    b'bytes',
+    bytearray(b'bytes'),
 )
+
+
+@pytest.mark.parametrize('bad_value', _INVALID_JSON_VALUES)
 def test_observation_rejects_invalid_json_values(bad_value: object) -> None:
     """Reject values outside the JSON observation contract."""
     with pytest.raises(InvalidObservationError, match='JSON-compatible'):
@@ -61,6 +66,22 @@ def test_evaluation_rejects_bad_fields() -> None:
                 'sufficient': 'yes',
             },
         )
+
+
+def test_session_copies_candidate_sequence() -> None:
+    """Keep caller-owned candidate collections outside session state."""
+    candidate = make_candidate(CANDIDATE_ID, RULE_TEXT, 'result == [1]')
+    candidates = [candidate]
+    session = ClarificationSession(
+        project_id='demo',
+        session_id='session-1',
+        property_spec=make_property(),
+        candidates=cast(tuple[OracleCandidate, ...], candidates),
+    )
+
+    candidates.clear()
+
+    assert session.candidates == (candidate,)
 
 
 def test_session_requires_unique_candidates() -> None:

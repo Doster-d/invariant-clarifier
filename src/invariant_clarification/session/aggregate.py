@@ -1,7 +1,6 @@
 """Deterministic candidate selection and clarification session state."""
 
-from __future__ import annotations
-
+from collections.abc import Sequence
 from uuid import uuid4
 
 from invariant_clarification.domain.errors import fail
@@ -21,7 +20,7 @@ class ClarificationSession(SelectionMixin, SessionIdentity, SerializationMixin):
         project_id: str,
         session_id: str,
         property_spec: Property,
-        candidates: tuple[OracleCandidate, ...],
+        candidates: Sequence[OracleCandidate],
     ) -> None:
         """Create a new session at revision zero."""
         self._project_id = required_string(project_id, 'project_id')
@@ -32,7 +31,7 @@ class ClarificationSession(SelectionMixin, SessionIdentity, SerializationMixin):
         if len(set(candidate_ids)) != len(candidate_ids):
             fail(ValueError, 'unique candidate IDs required')
         self._property_spec = property_spec
-        self._candidates = candidates
+        self._candidates = tuple(candidates)
         self._revision = 0
         self._questions = ()
         self._evaluated_observations = ()

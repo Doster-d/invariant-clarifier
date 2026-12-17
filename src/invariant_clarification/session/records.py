@@ -11,6 +11,9 @@ from invariant_clarification.domain.evaluation import Evaluation
 from invariant_clarification.domain.observation import Observation
 from invariant_clarification.domain.types import JsonObject
 
+_EVALUATIONS_KEY = 'evaluations'
+_EXCLUDED_IDS_KEY = 'excluded_candidate_ids'
+
 
 def _text(candidate: object, name: str) -> str:
     if not isinstance(candidate, str):
@@ -20,12 +23,16 @@ def _text(candidate: object, name: str) -> str:
     return candidate
 
 
-def _text_tuple(candidate: object, name: str) -> tuple[str, ...]:
-    if not isinstance(candidate, list) or not all(
-        isinstance(entry, str) for entry in candidate
+def _typed_tuple(
+    candidate: object,
+    name: str,
+    item_type: type[object],
+) -> tuple[object, ...]:
+    if not isinstance(candidate, (list, tuple)) or not all(
+        isinstance(entry, item_type) for entry in candidate
     ):
-        fail(TypeError, f'{name} string list required')
-    return tuple(cast(tuple[str, ...], candidate))
+        fail(TypeError, f'{name} sequence required')
+    return tuple(cast(tuple[object, ...], candidate))
 
 
 def as_object(candidate: object) -> JsonObject:
@@ -45,12 +52,23 @@ class DistinguishingQuestion:
     score: int
     open: bool = True
 
+    def __post_init__(self) -> None:
+        """Normalize evaluations to an immutable tuple."""
+        object.__setattr__(
+            self,
+            _EVALUATIONS_KEY,
+            cast(
+                tuple[Evaluation, ...],
+                _typed_tuple(self.evaluations, _EVALUATIONS_KEY, Evaluation),
+            ),
+        )
+
     def to_dict(self) -> JsonObject:
         """Serialize the question."""
         return {
             'question_id': self.question_id,  # noqa: WPS226
             'observation': self.observation.to_dict(),  # noqa: WPS226
-            'evaluations': [entry.to_dict() for entry in self.evaluations],  # noqa: WPS226
+            _EVALUATIONS_KEY: [entry.to_dict() for entry in self.evaluations],
             'score': self.score,  # noqa: WPS226
             'open': self.open,
         }
@@ -58,9 +76,9 @@ class DistinguishingQuestion:
     @classmethod
     def from_dict(cls, source: JsonObject) -> DistinguishingQuestion:
         """Restore a question from serialized data."""
-        entries = source.get('evaluations')
+        entries = source.get(_EVALUATIONS_KEY)
         if not isinstance(entries, list):
-            fail(TypeError, 'evaluations list required')
+            fail(TypeError, f'{_EVALUATIONS_KEY} list required')
         open_value = source.get('open')
         if not isinstance(open_value, bool):
             fail(TypeError, 'open boolean required')
@@ -86,21 +104,32 @@ class EvaluatedObservation:
     evaluations: tuple[Evaluation, ...]
     score: int
 
+    def __post_init__(self) -> None:
+        """Normalize evaluations to an immutable tuple."""
+        object.__setattr__(
+            self,
+            _EVALUATIONS_KEY,
+            cast(
+                tuple[Evaluation, ...],
+                _typed_tuple(self.evaluations, _EVALUATIONS_KEY, Evaluation),
+            ),
+        )
+
     def to_dict(self) -> JsonObject:
         """Serialize the evaluated observation."""
         return {
             'observation': self.observation.to_dict(),
-            'evaluations': [entry.to_dict() for entry in self.evaluations],
+            _EVALUATIONS_KEY: [entry.to_dict() for entry in self.evaluations],
             'score': self.score,
         }
 
     @classmethod
     def from_dict(cls, source: JsonObject) -> EvaluatedObservation:
         """Restore an evaluated observation."""
-        entries = source.get('evaluations')
+        entries = source.get(_EVALUATIONS_KEY)
         score = source.get('score')
         if not isinstance(entries, list):
-            fail(TypeError, 'evaluations list required')
+            fail(TypeError, f'{_EVALUATIONS_KEY} list required')
         if not isinstance(score, int) or isinstance(score, bool) or score < 0:
             fail(ValueError, 'non-negative score required')
         return cls(
@@ -122,6 +151,17 @@ class ClarificationDecision:
     basis: str
     excluded_candidate_ids: tuple[str, ...]
 
+    def __post_init__(self) -> None:
+        """Normalize excluded candidate IDs to an immutable tuple."""
+        object.__setattr__(
+            self,
+            _EXCLUDED_IDS_KEY,
+            cast(
+                tuple[str, ...],
+                _typed_tuple(self.excluded_candidate_ids, _EXCLUDED_IDS_KEY, str),
+            ),
+        )
+
     def to_dict(self) -> JsonObject:
         """Serialize the decision."""
         return {
@@ -129,7 +169,7 @@ class ClarificationDecision:
             'answer': self.answer.value,
             'source': self.source,  # noqa: WPS226
             'basis': self.basis,  # noqa: WPS226
-            'excluded_candidate_ids': list(self.excluded_candidate_ids),
+            _EXCLUDED_IDS_KEY: list(self.excluded_candidate_ids),
         }
 
     @classmethod
@@ -143,9 +183,13 @@ class ClarificationDecision:
             answer=ClarificationAnswer(answer),
             source=_text(source.get('source'), 'source'),
             basis=_text(source.get('basis'), 'basis'),
-            excluded_candidate_ids=_text_tuple(
-                source.get('excluded_candidate_ids'),
-                'excluded_candidate_ids',
+            excluded_candidate_ids=cast(
+                tuple[str, ...],
+                _typed_tuple(
+                    source.get(_EXCLUDED_IDS_KEY),
+                    _EXCLUDED_IDS_KEY,
+                    str,
+                ),
             ),
         )
 

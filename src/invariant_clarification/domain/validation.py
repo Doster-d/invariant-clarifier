@@ -43,8 +43,8 @@ def json_value(candidate: object, path: str = '$') -> JsonValue:
         return candidate
     if isinstance(candidate, Mapping):
         return json_mapping(cast(Mapping[object, object], candidate), path)
-    if isinstance(candidate, Sequence) and not isinstance(candidate, (str, bytes)):
-        return json_list(cast(Sequence[object], candidate), path)
+    if isinstance(candidate, (list, tuple)):
+        return json_list(candidate, path)
     return fail(InvalidObservationError, 'JSON-compatible')
 
 
@@ -56,12 +56,19 @@ def json_object(candidate: object, name: str) -> JsonObject:
     return normalized
 
 
-def string_tuple(candidate: object, name: str) -> tuple[str, ...]:
-    """Validate a non-empty string sequence."""
+def string_tuple(
+    candidate: object,
+    name: str,
+    *,
+    allow_empty: bool = False,
+) -> tuple[str, ...]:
+    """Validate a string sequence."""
     if not isinstance(candidate, (list, tuple)):
         fail(TypeError, f'{name} string sequence required')
     entries = tuple(cast(tuple[object, ...], tuple(candidate)))
-    if not all(isinstance(entry, str) and entry for entry in entries):
+    if (not allow_empty and not entries) or not all(
+        isinstance(entry, str) and entry for entry in entries
+    ):
         fail(ValueError, f'{name} non-empty strings required')
     return cast(tuple[str, ...], entries)
 
