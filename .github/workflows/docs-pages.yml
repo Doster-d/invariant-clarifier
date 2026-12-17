@@ -7,11 +7,15 @@ on:
     paths:
       - .github/workflows/docs-pages.yml
       - docs-product.yaml
+      - scripts/generate_api_reference.py
+      - src/**
       - docs-site/**
   pull_request:
     paths:
       - .github/workflows/docs-pages.yml
       - docs-product.yaml
+      - scripts/generate_api_reference.py
+      - src/**
       - docs-site/**
   workflow_dispatch:
 
@@ -46,6 +50,9 @@ jobs:
 
       - name: Check documentation secrets
         run: uv run --locked detect-secrets scan docs-site/docs --all-files
+
+      - name: Generate API reference
+        run: uv run --locked python scripts/generate_api_reference.py
 
       - name: Install documentation dependencies
         working-directory: docs-site

@@ -70,6 +70,11 @@ sections:
     title: Тестирование
     type: test-guide
     summary: Типы тестов, запуск, fixtures и критерии
+  - id: api-reference
+    title: Справочник API
+    type: developer-reference
+    summary: Docstring публичного Python API
+    generated: true
 - id: security
   title: Безопасность
   type: landing

@@ -92,9 +92,10 @@ basis, then appends a new property revision and an approval record.
 
 Use SQLite from the standard library through a private `SessionStore`. Store
 complete serialized session snapshots in append-only revision rows keyed by
-session ID and revision. Saving the same revision is idempotent and never
-replaces an existing row. Loading returns the highest stored revision. The
-domain session owns revision increments; the store does not expose table
+session ID and revision. Saving an identical snapshot at the same revision is
+idempotent and never replaces an existing row. A divergent snapshot at the
+same revision raises a persistence conflict. Loading returns the highest stored
+revision. The domain session owns revision increments; the store does not expose
 names.
 
 ### Traceability

@@ -21,6 +21,7 @@
     - [Разработка](development/index.md)
     - [Начало разработки](development/getting-started.md)
     - [Тестирование](development/testing.md)
+    - [Справочник API](development/api-reference.md)
 - Безопасность
     - [Безопасность](security/index.md)
     - [Модель безопасности](security/overview.md)
