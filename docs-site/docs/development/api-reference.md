@@ -181,7 +181,7 @@ Normalize and validate a JSON object.
 
 ### `function string_tuple`
 
-Validate a non-empty string sequence.
+Validate a string sequence.
 
 ### `function required_string`
 
