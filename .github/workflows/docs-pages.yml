@@ -7,14 +7,18 @@ on:
     paths:
       - .github/workflows/docs-pages.yml
       - docs-product.yaml
-      - scripts/generate_api_reference.py
+      - scripts/generate_docs_navigation.py
+      - pyproject.toml
+      - uv.lock
       - src/**
       - docs-site/**
   pull_request:
     paths:
       - .github/workflows/docs-pages.yml
       - docs-product.yaml
-      - scripts/generate_api_reference.py
+      - scripts/generate_docs_navigation.py
+      - pyproject.toml
+      - uv.lock
       - src/**
       - docs-site/**
   workflow_dispatch:
@@ -45,14 +49,18 @@ jobs:
           version: '0.13.1'
           enable-cache: true
 
+      - name: Install root tooling
+        run: uv sync --locked
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
 
       - name: Check documentation secrets
         run: uv run --locked detect-secrets scan docs-site/docs --all-files
 
-      - name: Generate API reference
-        run: uv run --locked python scripts/generate_api_reference.py
+      - name: Check generated navigation
+        run: uv run --locked python scripts/generate_docs_navigation.py --check
+
 
       - name: Install documentation dependencies
         working-directory: docs-site

@@ -12,7 +12,12 @@ from invariant_clarification.session.serialization import SerializationMixin
 
 
 class ClarificationSession(SelectionMixin, SessionIdentity, SerializationMixin):
-    """Hold one deterministic clarification session."""
+    """Hold the mutable state of one clarification session.
+
+    The session starts at revision zero with no questions, decisions, or
+    approvals. Public properties expose immutable record collections, while
+    selection, answer, and approval methods advance the session state.
+    """
 
     def __init__(
         self,
@@ -22,7 +27,18 @@ class ClarificationSession(SelectionMixin, SessionIdentity, SerializationMixin):
         property_spec: Property,
         candidates: Sequence[OracleCandidate],
     ) -> None:
-        """Create a new session at revision zero."""
+        """Create a session at revision zero.
+
+        Args:
+            project_id: Identifier of the project being clarified.
+            session_id: Identifier of this session.
+            property_spec: Versioned property under clarification.
+            candidates: Non-empty sequence of candidate interpretations.
+
+        Raises:
+            ValueError: If an identifier is empty, the candidate sequence is
+                empty, or candidate IDs are not unique.
+        """
         self._project_id = required_string(project_id, 'project_id')
         self._session_id = required_string(session_id, 'session_id')
         if not candidates:
@@ -42,5 +58,5 @@ class ClarificationSession(SelectionMixin, SessionIdentity, SerializationMixin):
 
 
 def new_session_id() -> str:
-    """Return a unique session identifier for callers without one."""
+    """Generate a random UUID string for a new session."""
     return str(uuid4())

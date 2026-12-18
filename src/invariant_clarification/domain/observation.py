@@ -13,7 +13,11 @@ from invariant_clarification.domain.validation import json_object
 
 @dataclass(frozen=True, slots=True)
 class Observation:
-    """A JSON-compatible input, output, or exception observation."""
+    """Represent one JSON-compatible input, output, or exception observation.
+
+    Args:
+        value: JSON object containing the observed data.
+    """
 
     value: JsonObject  # noqa: WPS110
 
@@ -23,14 +27,36 @@ class Observation:
 
     @classmethod
     def from_value(cls, source: Mapping[str, object]) -> Observation:
-        """Validate and wrap a JSON-compatible observation."""
+        """Validate and wrap a JSON-compatible observation.
+
+        Args:
+            source: Mapping containing the observed JSON data.
+
+        Returns:
+            An immutable observation.
+
+        Raises:
+            InvalidObservationError: If a nested value is not JSON-compatible.
+            TypeError: If the source is not a JSON object.
+        """
         return cls(value=cast(JsonObject, source))
 
     def to_dict(self) -> JsonObject:
-        """Return a recursively mutable copy of the observation."""
+        """Return an independent, recursively mutable copy of the observation."""
         return cast(JsonObject, mutable_json(self.value))
 
     @classmethod
     def from_dict(cls, source: Mapping[str, object]) -> Observation:
-        """Restore an observation from serialized data."""
+        """Restore an observation from a serialized mapping.
+
+        Args:
+            source: Mapping containing the serialized observation.
+
+        Returns:
+            An immutable observation.
+
+        Raises:
+            InvalidObservationError: If a nested value is not JSON-compatible.
+            TypeError: If the source is not a JSON object.
+        """
         return cls.from_value(source)

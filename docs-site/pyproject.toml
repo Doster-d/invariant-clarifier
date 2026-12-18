@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Documentation build environment for Invariant Clarifier"
 requires-python = ">=3.12"
 dependencies = [
+  "mkdocstrings-python==2.0.11",
   "zensical==0.1.5",
 ]
 

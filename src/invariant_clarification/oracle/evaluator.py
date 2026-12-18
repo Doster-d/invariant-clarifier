@@ -103,5 +103,19 @@ def evaluate_candidate(
     candidate: OracleCandidate,
     observation: Observation,
 ) -> Evaluation:
-    """Evaluate applicability, sufficiency, and the candidate predicate."""
+    """Evaluate one candidate through applicability, sufficiency, and predicate.
+
+    Applicability is evaluated first. A false applicability result returns
+    ``NA``. If the observation is applicable but insufficient, the result is
+    ``U``. Otherwise, the predicate determines ``P`` or ``F``. Expression
+    failures and non-boolean expression results return ``ERROR`` with a
+    diagnostic message.
+
+    Args:
+        candidate: Candidate expressions to evaluate.
+        observation: JSON-compatible observation supplied to those expressions.
+
+    Returns:
+        The candidate evaluation and any applicable diagnostics.
+    """
     return _outcome(candidate, observation)

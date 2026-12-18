@@ -22,7 +22,16 @@ _DIAGNOSTICS_KEY = 'diagnostics'
 
 @dataclass(frozen=True, slots=True)
 class Evaluation:
-    """The result of evaluating one candidate on one observation."""
+    """Record one candidate evaluation for one observation.
+
+    Args:
+        candidate_id: Identifier of the evaluated candidate.
+        verdict: Evaluation outcome, such as ``P``, ``F``, ``U``, ``NA``,
+            or ``ERROR``.
+        diagnostics: Error or diagnostic messages associated with the result.
+        applicable: Applicability result when it was evaluated.
+        sufficient: Data-sufficiency result when it was evaluated.
+    """
 
     candidate_id: str
     verdict: Verdict
@@ -39,7 +48,7 @@ class Evaluation:
         )
 
     def to_dict(self) -> JsonObject:
-        """Serialize an evaluation."""
+        """Return the evaluation as a JSON-compatible dictionary."""
         return {
             'candidate_id': self.candidate_id,
             'verdict': self.verdict.value,
@@ -50,7 +59,18 @@ class Evaluation:
 
     @classmethod
     def from_dict(cls, source: Mapping[str, object]) -> Evaluation:
-        """Restore an evaluation from serialized data."""
+        """Restore an evaluation from a serialized mapping.
+
+        Args:
+            source: Mapping containing the evaluation fields.
+
+        Returns:
+            A validated evaluation instance.
+
+        Raises:
+            TypeError: If a field has an invalid serialized type.
+            ValueError: If the verdict value is invalid.
+        """
         candidate_id = required_string(source.get('candidate_id'), 'candidate_id')
         verdict_value = source.get('verdict')
         if not isinstance(verdict_value, str):
@@ -77,7 +97,16 @@ class Evaluation:
 
 @dataclass(frozen=True, slots=True)
 class CommonOracleResult:
-    """The common result fields required for modes A through D."""
+    """Store fields shared by generated oracle results.
+
+    Args:
+        observation_schema: JSON object describing observation data.
+        cel_oracle: CEL expression or generated oracle text.
+        applicability: Applicability rule description.
+        data_sufficiency: Data-sufficiency rule description.
+        pytest_wrapper: Name or source of the pytest wrapper.
+        run_metadata: JSON object containing run metadata.
+    """
 
     observation_schema: JsonObject
     cel_oracle: str
@@ -107,7 +136,7 @@ class CommonOracleResult:
         required_string(self.pytest_wrapper, 'pytest_wrapper')  # noqa: WPS226
 
     def to_dict(self) -> JsonObject:
-        """Serialize the common result."""
+        """Return the common result as a JSON-compatible dictionary."""
         return cast(
             JsonObject,
             {
@@ -125,7 +154,18 @@ class CommonOracleResult:
         cls,
         source: Mapping[str, object],
     ) -> CommonOracleResult:
-        """Restore the common result from serialized data."""
+        """Restore a common result from a serialized mapping.
+
+        Args:
+            source: Mapping containing all common result fields.
+
+        Returns:
+            A validated common result instance.
+
+        Raises:
+            TypeError: If a field is not a mapping or string as required.
+            ValueError: If a required string is empty.
+        """
         return cls(
             observation_schema=json_object(
                 source.get('observation_schema'),

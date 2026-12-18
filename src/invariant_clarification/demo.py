@@ -34,7 +34,18 @@ def _candidate(
 
 @Requirements('invariant-clarification:CORE_0002')
 def duplicate_removal_session() -> tuple[ClarificationSession, DistinguishingQuestion]:
-    """Return the duplicate-removal session and its first question."""
+    """Build the duplicate-removal control session and first question.
+
+    Returns:
+        A tuple containing the session and its selected question.
+
+    Example:
+        >>> session, question = duplicate_removal_session()
+        >>> session.project_id
+        'kt-02-control-scenario'
+        >>> question.score
+        1
+    """
     property_spec = Property(
         property_id='deduplicate',
         revision=1,

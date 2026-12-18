@@ -36,7 +36,17 @@ def _typed_tuple(
 
 
 def as_object(candidate: object) -> JsonObject:
-    """Validate a serialized object."""
+    """Validate and return a serialized JSON object.
+
+    Args:
+        candidate: Value expected to be a dictionary.
+
+    Returns:
+        The same dictionary typed as a JSON object.
+
+    Raises:
+        TypeError: If ``candidate`` is not a dictionary.
+    """
     if not isinstance(candidate, dict):
         fail(TypeError, 'object required')
     return candidate
@@ -44,7 +54,15 @@ def as_object(candidate: object) -> JsonObject:
 
 @dataclass(frozen=True, slots=True)
 class DistinguishingQuestion:
-    """A question built from one observation with conflicting verdicts."""
+    """Store one selected observation and its candidate evaluations.
+
+    Args:
+        question_id: Stable identifier assigned to the question.
+        observation: Observation shown to the user.
+        evaluations: Candidate evaluations for the observation.
+        score: Positive/negative split score used for selection.
+        open: Whether the question still awaits an answer.
+    """
 
     question_id: str
     observation: Observation
@@ -64,7 +82,7 @@ class DistinguishingQuestion:
         )
 
     def to_dict(self) -> JsonObject:
-        """Serialize the question."""
+        """Return the question as a JSON-compatible dictionary."""
         return {
             'question_id': self.question_id,  # noqa: WPS226
             'observation': self.observation.to_dict(),  # noqa: WPS226
@@ -75,7 +93,18 @@ class DistinguishingQuestion:
 
     @classmethod
     def from_dict(cls, source: JsonObject) -> DistinguishingQuestion:
-        """Restore a question from serialized data."""
+        """Restore a question from a serialized JSON object.
+
+        Args:
+            source: Serialized question object.
+
+        Returns:
+            A validated distinguishing question.
+
+        Raises:
+            TypeError: If a serialized field has the wrong type.
+            ValueError: If the score is not positive or an enum is invalid.
+        """
         entries = source.get(_EVALUATIONS_KEY)
         if not isinstance(entries, list):
             fail(TypeError, f'{_EVALUATIONS_KEY} list required')
@@ -98,7 +127,13 @@ class DistinguishingQuestion:
 
 @dataclass(frozen=True, slots=True)
 class EvaluatedObservation:
-    """Store one evaluated observation from the finite selection set."""
+    """Store one finite-set observation and its candidate evaluations.
+
+    Args:
+        observation: Observation evaluated against the active candidates.
+        evaluations: Candidate evaluations for the observation.
+        score: Positive/negative split score for the evaluations.
+    """
 
     observation: Observation
     evaluations: tuple[Evaluation, ...]
@@ -116,7 +151,7 @@ class EvaluatedObservation:
         )
 
     def to_dict(self) -> JsonObject:
-        """Serialize the evaluated observation."""
+        """Return the evaluated observation as a JSON-compatible dictionary."""
         return {
             'observation': self.observation.to_dict(),
             _EVALUATIONS_KEY: [entry.to_dict() for entry in self.evaluations],
@@ -125,7 +160,18 @@ class EvaluatedObservation:
 
     @classmethod
     def from_dict(cls, source: JsonObject) -> EvaluatedObservation:
-        """Restore an evaluated observation."""
+        """Restore an evaluated observation from a serialized JSON object.
+
+        Args:
+            source: Serialized evaluated-observation object.
+
+        Returns:
+            A validated evaluated observation.
+
+        Raises:
+            TypeError: If a serialized field has the wrong type.
+            ValueError: If the score is negative.
+        """
         entries = source.get(_EVALUATIONS_KEY)
         score = source.get('score')
         if not isinstance(entries, list):
@@ -143,7 +189,15 @@ class EvaluatedObservation:
 
 @dataclass(frozen=True, slots=True)
 class ClarificationDecision:
-    """A recorded answer to a clarification question."""
+    """Record an answer to a clarification question.
+
+    Args:
+        question_id: Identifier of the answered question.
+        answer: Typed clarification response.
+        source: Authority or source for the answer.
+        basis: Reason for the answer.
+        excluded_candidate_ids: Candidate IDs excluded by the answer.
+    """
 
     question_id: str
     answer: ClarificationAnswer
@@ -163,7 +217,7 @@ class ClarificationDecision:
         )
 
     def to_dict(self) -> JsonObject:
-        """Serialize the decision."""
+        """Return the clarification decision as a JSON-compatible dictionary."""
         return {
             'question_id': self.question_id,  # noqa: WPS226
             'answer': self.answer.value,
@@ -174,7 +228,18 @@ class ClarificationDecision:
 
     @classmethod
     def from_dict(cls, source: JsonObject) -> ClarificationDecision:
-        """Restore a decision from serialized data."""
+        """Restore a clarification decision from a serialized JSON object.
+
+        Args:
+            source: Serialized decision object.
+
+        Returns:
+            A validated clarification decision.
+
+        Raises:
+            TypeError: If a serialized field has the wrong type.
+            ValueError: If the answer value is invalid.
+        """
         answer = source.get('answer')
         if not isinstance(answer, str):
             fail(TypeError, 'answer string required')
@@ -196,7 +261,18 @@ class ClarificationDecision:
 
 @dataclass(frozen=True, slots=True)
 class ApprovedRule:
-    """A separately approved rule revision."""
+    """Record an approved property rule revision.
+
+    Args:
+        candidate_id: Identifier of the approved candidate.
+        rule: Rule text taken from the candidate interpretation.
+        property_revision: Revision created by the approval.
+        scope: Scope recorded for the revision.
+        source: Authority or source for the approval.
+        basis: Reason for the approval.
+        question_id: Resolved question supporting the approval.
+        observation: Observation used to resolve the question.
+    """
 
     candidate_id: str
     rule: str
@@ -208,7 +284,7 @@ class ApprovedRule:
     observation: Observation
 
     def to_dict(self) -> JsonObject:
-        """Serialize the approval."""
+        """Return the approved rule as a JSON-compatible dictionary."""
         return {
             'candidate_id': self.candidate_id,
             'rule': self.rule,
@@ -222,7 +298,18 @@ class ApprovedRule:
 
     @classmethod
     def from_dict(cls, source: JsonObject) -> ApprovedRule:
-        """Restore an approval from serialized data."""
+        """Restore an approved rule from a serialized JSON object.
+
+        Args:
+            source: Serialized approved-rule object.
+
+        Returns:
+            A validated approved rule.
+
+        Raises:
+            TypeError: If the revision or serialized field types are invalid.
+            ValueError: If a required text field is empty.
+        """
         property_revision = source.get('property_revision')
         if not isinstance(property_revision, int) or isinstance(
             property_revision,

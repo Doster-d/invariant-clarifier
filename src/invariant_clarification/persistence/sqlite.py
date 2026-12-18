@@ -23,15 +23,32 @@ def _create_schema(connection: sqlite3.Connection) -> None:
 
 
 class SessionStore:
-    """Persist complete session snapshots without exposing schema details."""
+    """Persist complete clarification-session snapshots in SQLite.
+
+    Each ``save`` stores one session revision. Saving the same revision again
+    is idempotent when its snapshot is unchanged and raises a conflict when the
+    snapshot differs.
+    """
 
     def __init__(self, path: str | Path) -> None:
-        """Create a store backed by the given SQLite path."""
+        """Create a store backed by a SQLite database path.
+
+        Args:
+            path: Filesystem path for the SQLite database.
+        """
         self._path: str = str(path)
 
     @Requirements('invariant-clarification:CORE_0005')
     def save(self, session: ClarificationSession) -> None:
-        """Append a session revision unless it already exists."""
+        """Store a session revision unless it already exists.
+
+        Args:
+            session: Session snapshot to store.
+
+        Raises:
+            PersistenceConflictError: If the same revision has a different
+                serialized snapshot.
+        """
         snapshot = json.dumps(session.to_dict(), sort_keys=True)
         with sqlite3.connect(self._path) as connection:
             _create_schema(connection)
@@ -50,7 +67,17 @@ class SessionStore:
 
     @Requirements('invariant-clarification:CORE_0005')
     def load(self, session_id: str) -> ClarificationSession:
-        """Load the latest stored revision for a session."""
+        """Load the latest stored revision for a session.
+
+        Args:
+            session_id: Identifier of the session to restore.
+
+        Returns:
+            The session represented by the highest stored revision.
+
+        Raises:
+            KeyError: If no revision is stored for ``session_id``.
+        """
         with sqlite3.connect(self._path) as connection:
             _create_schema(connection)
             row = connection.execute(
@@ -66,7 +93,14 @@ class SessionStore:
         return ClarificationSession.from_dict(snapshot)
 
     def revisions(self, session_id: str) -> tuple[int, ...]:
-        """Return stored revisions in ascending order for diagnostics."""
+        """Return stored revisions for a session in ascending order.
+
+        Args:
+            session_id: Identifier of the session to inspect.
+
+        Returns:
+            Tuple of stored revision numbers.
+        """
         with sqlite3.connect(self._path) as connection:
             _create_schema(connection)
             rows = connection.execute(

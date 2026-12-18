@@ -30,7 +30,7 @@ make install
 | `tests/integration/`           | Интеграционные тесты                          |
 | `scripts/project.sh`           | Единые команды установки и проверок          |
 | `config/schemas/`              | Локальные схемы конфигурации              |
-| `docs/internal/`               | Приватный сабмодуль с подписанным PPP      |
+| `docs/`                       | Исследовательские и проектные документы      |
 | `docs/ppp/`                    | Краткий PPP в LaTeX                       |
 | `docs/epp/`                    | Итоговый отчет (EPP)                      |
 | `docs/tz/`                     | Техническое задание (SRS) и исходники схем |
@@ -38,8 +38,8 @@ make install
 | `docs/research/`              | Метод, протокол исследования и литература |
 | `docs/presentation/`           | Презентация и исходный шаблон HSE Beamer  |
 
-Для обычной разработки приватный сабмодуль не нужен. Если вам нужен подписанный PPP и у вас есть
-доступ, выполните `git submodule update --init -- docs/internal`.
+Для обычной разработки закрытые исходные материалы не нужны. Не изменяйте файлы, которые
+не относятся к текущей задаче.
 
 ## Рабочий цикл
 
@@ -57,12 +57,15 @@ make check
 | -------------------- | --------------------------------------------- |
 | `make lint`         | Ruff, полный WPS и ShellCheck                         |
 | `make typecheck`    | Проверка типов ty                                    |
-| `make test`         | Модульные, интеграционные тесты и покрытие >= 90%    |
-| `make check-local`  | Все локальные проверки без сетевого аудита           |
-| `make spec-check`   | Строгая проверка OpenSpec и связности reqstool       |
-| `make audit`        | Уязвимости зафиксированных зависимостей              |
-| `make presentation` | Два прохода XeLaTeX                                    |
-| `make ppp`          | Сборка краткого PPP                                    |
+| `make check-local`         | Все локальные проверки без сетевого аудита       |
+| `make test`               | Модульные, интеграционные тесты и покрытие >= 90% |
+| `make spec-check`          | Структурная проверка OpenSpec и Reqstool         |
+| `make spec-completeness`   | Полная Reqstool трассировка после реализации     |
+| `make docs-api`            | Сборка API через Zensical и mkdocstrings          |
+| `make docs-nav`            | Генерация навигации сайта из outline             |
+| `make docs-nav-check`      | Проверка актуальности навигации сайта           |
+| `make presentation`        | Два прохода XeLaTeX                              |
+| `make ppp`             | Сборка краткого PPP                         |
 | `make epp`          | Сборка итогового отчета (EPP)                          |
 | `make srs`          | Сборка технического задания и его рисунков             |
 | `make plan`         | Сборка индивидуального плана проекта                   |
@@ -139,7 +142,7 @@ uv add --dev package-name
 `docs/SETUP.md`, изменения проверок – в `docs/QUALITY_GATES.md`. Исходники
 [краткого PPP](docs/ppp/README.md), [итогового отчета (EPP)](docs/epp/README.md),
 [ТЗ](docs/tz/README.md), [плана](docs/plan/README.md) и [презентации](docs/presentation/README.md)
-не зависят от приватного сабмодуля. Сгенерированные PDF, окружение и кеши в Git не добавляются.
+не зависят от закрытых исходных материалов. Сгенерированные PDF, окружение и кеши в Git не добавляются.
 Ограничения на экспериментальные материалы описаны в
 [протоколе](docs/research/experiment-protocol.md).
 

@@ -89,12 +89,22 @@ test_with_coverage() {
     run coverage report
 }
 
-docs_api() {
-    run python scripts/generate_api_reference.py
+docs_api() (
+    cd docs-site
+    run zensical build --strict --config-file zensical.toml
+)
+
+docs_navigation() {
+    run python scripts/generate_docs_navigation.py
+}
+
+docs_navigation_check() {
+    run python scripts/generate_docs_navigation.py --check
 }
 
 check_local() {
     uv lock --check
+    docs_navigation_check
     # Include untracked files as well as the index. NUL delimiters preserve spaces.
     git -c core.quotePath=false ls-files --cached --others --exclude-standard -z |
         xargs -0 -r uv run --locked pre-commit run --hook-stage pre-commit --files
@@ -121,21 +131,11 @@ audit() {
 }
 
 spec_check() {
-    command -v openspec > /dev/null 2>&1 || {
-        echo 'OpenSpec CLI is required for spec-check.' >&2
-        return 1
-    }
-    command -v reqstool > /dev/null 2>&1 || {
-        echo 'reqstool CLI is required for spec-check. Run uv tool install --python 3.13 reqstool==1.1.0.' >&2
-        return 1
-    }
-    if [[ "$(reqstool -V | head -n1)" != "1.1.0" ]]; then
-        echo 'spec-check requires reqstool 1.1.0.' >&2
-        return 1
-    fi
-    openspec validate --all --strict --no-interactive
-    reqstool validate --strict local -p docs/reqstool
-    reqstool validate --strict local -p docs/reqstool/core
+    bash scripts/validate-spec-artifacts.sh
+}
+
+spec_completeness() {
+    bash scripts/validate-reqstool-completeness.sh
 }
 
 
@@ -331,8 +331,11 @@ case "${1:-help}" in
     typecheck) run ty check ;;
     test) test_with_coverage ;;
     docs-api) docs_api ;;
+    docs-nav) docs_navigation ;;
+    docs-nav-check) docs_navigation_check ;;
     check-local) check_local ;;
     spec-check) spec_check ;;
+    spec-completeness) spec_completeness ;;
     check) check_local; audit ;;
     audit) audit ;;
     presentation) presentation ;;
@@ -342,7 +345,7 @@ case "${1:-help}" in
     editor-document) editor_document ;;
     doctor) doctor ;;
     help)
-        echo '       check-local check spec-check audit presentation ppp epp srs plan sync-gitlab docs-check zotero-sync doctor'
+        echo '       check-local check spec-check spec-completeness docs-api docs-nav docs-nav-check audit presentation ppp epp srs plan sync-gitlab docs-check zotero-sync doctor'
         echo 'Usage: make <task> OR bash scripts/project.sh <task>'
         ;;
     *) echo "Unknown task: $1" >&2; exit 2 ;;

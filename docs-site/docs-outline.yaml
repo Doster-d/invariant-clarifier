@@ -72,9 +72,14 @@ sections:
     summary: Типы тестов, запуск, fixtures и критерии
   - id: api-reference
     title: Справочник API
-    type: developer-reference
-    summary: Docstring публичного Python API
-    generated: true
+    type: landing
+    summary: Автоматически собранный публичный Python API
+    pages:
+    - id: guide
+      title: Как читать справочник
+      type: api
+      summary: Группы модулей, сигнатуры и Google-style docstring
+      generated: false
 - id: security
   title: Безопасность
   type: landing

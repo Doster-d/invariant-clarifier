@@ -24,7 +24,7 @@ def _text(candidate: object, name: str) -> str:
 
 
 class ApprovalMixin:
-    """Approve a resolved candidate as a new property revision."""
+    """Provide the operation that approves a resolved candidate."""
 
     @Requirements('invariant-clarification:CORE_0004')
     def approve_rule(  # noqa: WPS210
@@ -36,7 +36,22 @@ class ApprovalMixin:
         basis: str,
         question_id: str,
     ) -> ApprovedRule:
-        """Approve a rule as a new property revision."""
+        """Approve an active candidate as the next property revision.
+
+        Args:
+            candidate_id: Identifier of the active candidate to approve.
+            scope: Scope recorded for the approved property revision.
+            source: Authority or source for the approval.
+            basis: Reason for the approval.
+            question_id: Resolved question supporting the approval.
+
+        Returns:
+            The recorded approved rule.
+
+        Raises:
+            ValueError: If the property, candidate, question, or approval data
+                is not in an approvable state.
+        """
         scope = _text(scope, 'scope')
         source = _text(source, 'source')
         basis = _text(basis, 'basis')

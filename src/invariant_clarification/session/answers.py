@@ -33,7 +33,7 @@ def _text(candidate: object, name: str) -> str:
 
 
 class AnswerMixin(ApprovalMixin):
-    """Apply answers and update candidate statuses."""
+    """Provide operations for applying clarification answers."""
 
     @Requirements('invariant-clarification:CORE_0003')
     def apply_answer(
@@ -45,7 +45,27 @@ class AnswerMixin(ApprovalMixin):
         basis: str = 'selected observation',
         proposed_candidate: OracleCandidate | None = None,
     ) -> ClarificationDecision:
-        """Apply one answer without treating non-semantic outcomes as opposition."""
+        """Apply one answer and update candidate and question state.
+
+        ``ACCEPT`` and ``REJECT`` close the question and exclude candidates
+        with the contradictory verdict. ``DEFER`` leaves the question open.
+        ``PROPOSE`` adds the supplied candidate without excluding candidates.
+
+        Args:
+            question_id: Identifier of the open question to answer.
+            answer: Typed clarification response.
+            source: Authority or source for the answer.
+            basis: Reason for the answer.
+            proposed_candidate: Candidate to add for a ``PROPOSE`` answer.
+
+        Returns:
+            The recorded clarification decision.
+
+        Raises:
+            CandidateConflictError: If the answer excludes every candidate.
+            TypeError: If ``answer`` is not a ``ClarificationAnswer``.
+            ValueError: If the question or answer data is invalid.
+        """
         if not isinstance(answer, ClarificationAnswer):
             fail(TypeError, 'answer type required')
         question = self._question(question_id)

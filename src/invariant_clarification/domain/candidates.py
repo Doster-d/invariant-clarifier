@@ -49,7 +49,16 @@ def _validate_candidate(model: OracleCandidate) -> None:  # noqa: WPS213
 
 @dataclass(frozen=True, slots=True)
 class Property:
-    """A versioned disputed property."""
+    """Describe a versioned property under clarification.
+
+    Args:
+        property_id: Stable identifier for the disputed property.
+        revision: Positive revision number for this property.
+        description: Human-readable property description.
+        scope: Scope in which the property applies.
+        required_data: Names of data fields required to evaluate the property.
+        status: Whether the property is open or approved.
+    """
 
     property_id: str
     revision: int
@@ -63,7 +72,7 @@ class Property:
         _validate_property(self)
 
     def to_dict(self) -> JsonObject:
-        """Serialize the property."""
+        """Return the property as a JSON-compatible dictionary."""
         return {
             property_names[0]: self.property_id,
             property_names[1]: self.revision,
@@ -75,7 +84,18 @@ class Property:
 
     @classmethod
     def from_dict(cls, source: Mapping[str, object]) -> Property:
-        """Restore a property from serialized data."""
+        """Restore a property from a serialized mapping.
+
+        Args:
+            source: Mapping containing the property fields.
+
+        Returns:
+            A validated property instance.
+
+        Raises:
+            TypeError: If a field has an invalid serialized type.
+            ValueError: If a required field or enum value is invalid.
+        """
         status = source.get(property_names[5], PropertyStatus.OPEN.value)
         if not isinstance(status, str):
             fail(TypeError, 'property status string required')
@@ -100,7 +120,19 @@ class Property:
 
 @dataclass(frozen=True, slots=True)
 class OracleCandidate:
-    """A candidate interpretation with CEL expressions."""
+    """Represent one interpretation of a property using CEL expressions.
+
+    Args:
+        candidate_id: Stable identifier for the candidate.
+        interpretation: Human-readable interpretation of the property.
+        property_revision: Revision of the property being interpreted.
+        scope: Scope in which the candidate applies.
+        required_data: Names of data fields required by the expressions.
+        applicability_expression: CEL expression that returns applicability.
+        sufficiency_expression: CEL expression that returns data sufficiency.
+        predicate_expression: CEL expression that returns the property result.
+        status: Candidate lifecycle status.
+    """
 
     candidate_id: str
     interpretation: str
@@ -117,11 +149,18 @@ class OracleCandidate:
         _validate_candidate(self)
 
     def with_status(self, status: CandidateStatus) -> OracleCandidate:
-        """Return a copy with a new lifecycle status."""
+        """Return a copy with the requested lifecycle status.
+
+        Args:
+            status: Lifecycle status for the returned candidate.
+
+        Returns:
+            A candidate with the same fields and the new status.
+        """
         return replace(self, status=status)
 
     def to_dict(self) -> JsonObject:
-        """Serialize the candidate."""
+        """Return the candidate as a JSON-compatible dictionary."""
         return {
             candidate_names[0]: self.candidate_id,
             candidate_names[1]: self.interpretation,
@@ -136,7 +175,18 @@ class OracleCandidate:
 
     @classmethod
     def from_dict(cls, source: Mapping[str, object]) -> OracleCandidate:
-        """Restore a candidate from serialized data."""
+        """Restore a candidate from a serialized mapping.
+
+        Args:
+            source: Mapping containing all candidate fields.
+
+        Returns:
+            A validated candidate instance.
+
+        Raises:
+            TypeError: If a field has an invalid serialized type.
+            ValueError: If a required field or enum value is invalid.
+        """
         status = source.get(candidate_names[8])
         if not isinstance(status, str):
             fail(TypeError, 'status string required')

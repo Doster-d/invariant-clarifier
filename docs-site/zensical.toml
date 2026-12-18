@@ -47,8 +47,30 @@ pymdownx.superfences.custom_fences = [
 
 [project.plugins.literate-nav]
 nav_file = "SUMMARY.md"
+tab_length = 2
 
 [project.plugins.glightbox]
 auto = true
 
 [project.plugins.autorefs]
+
+[project.plugins.mkdocstrings]
+default_handler = "python"
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["../src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "google"
+docstring_section_style = "table"
+show_source = false
+show_root_heading = true
+show_signature_annotations = true
+separate_signature = true
+
+[project.plugins.api-autonav]
+modules = ["../src/invariant_clarification"]
+api_root_uri = "development/api-reference"
+nav_section_title = "Справочник API"
+exclude_private = true
+show_full_namespace = false
