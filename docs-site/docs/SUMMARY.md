@@ -21,6 +21,7 @@
   - [Разработка](development/index.md)
   - [Начало разработки](development/getting-started.md)
   - [Тестирование](development/testing.md)
+  - [Ручной протокол приемки](development/manual-acceptance.md)
   - Справочник API
     - [Справочник API](development/api-reference/index.md)
     - [Как читать справочник](development/api-reference/guide.md)

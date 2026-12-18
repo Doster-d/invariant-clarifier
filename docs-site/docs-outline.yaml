@@ -70,6 +70,10 @@ sections:
     title: Тестирование
     type: test-guide
     summary: Типы тестов, запуск, fixtures и критерии
+  - id: manual-acceptance
+    title: Ручной протокол приемки
+    type: test-guide
+    summary: Полный сценарий через Streamable HTTP и TUI
   - id: api-reference
     title: Справочник API
     type: landing
