@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from types import MappingProxyType
+from typing import Any
 
 from cel_expr_python import cel
 from reqstool_python_decorators.decorators.decorators import Requirements
 
 from invariant_clarification.domain.enums import Verdict
+from invariant_clarification.domain.errors import fail
 from invariant_clarification.domain.evaluation import Evaluation
 from invariant_clarification.models import Observation, OracleCandidate
 
@@ -21,11 +23,20 @@ _VARIABLES = MappingProxyType(
         'sufficient': cel.Type.DYN,
     }
 )
+SUPPORTED_VARIABLES = frozenset(_VARIABLES)
 _ENV = cel.NewEnv(variables=_VARIABLES)
 
 
-def _evaluate(expression: str, observation: Mapping[str, object]) -> object:
+def _compile_boolean(expression: str) -> Any:
+    """Compile one expression and require a boolean static return type."""
     compiled = _ENV.compile(expression)
+    if compiled.return_type() != cel.Type.BOOL:
+        fail(TypeError, 'BOOL required')
+    return compiled
+
+
+def _evaluate(expression: str, observation: Mapping[str, object]) -> object:
+    compiled = _compile_boolean(expression)
     return compiled.eval(data=observation).plain_value()
 
 
@@ -49,6 +60,31 @@ def _error(candidate_id: str, message: str) -> Evaluation:
         verdict=Verdict.ERROR,
         diagnostics=(message,),
     )
+
+
+def validate_candidate_expressions(candidate: OracleCandidate) -> tuple[str, ...]:
+    """Compile every candidate expression and return technical diagnostics.
+
+    Args:
+        candidate: Candidate whose three CEL expressions are checked.
+
+    Returns:
+        Diagnostics for syntax or non-boolean static return types.
+
+    Raises:
+        AttributeError: If ``candidate`` does not expose candidate expressions.
+    """
+    diagnostics: list[str] = []
+    for label, expression in (
+        ('applicability', candidate.applicability_expression),
+        ('sufficiency', candidate.sufficiency_expression),
+        ('predicate', candidate.predicate_expression),
+    ):
+        try:
+            _compile_boolean(expression)
+        except Exception as error:
+            diagnostics.append(f'{label}: {error}')
+    return tuple(diagnostics)
 
 
 def _outcome(  # noqa: WPS212

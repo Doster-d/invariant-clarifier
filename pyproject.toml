@@ -9,9 +9,14 @@ license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dependencies = [
     "cel-expr-python==0.1.4",
+    "fastmcp>=3.0",
+    "pydantic>=2.0",
     "reqstool-python-decorators==0.0.9",
+    "textual>=0.50",
 ]
 
+[project.scripts]
+invariant-clarifier = "invariant_clarification.cli:main"
 [project.urls]
 Repository = "https://github.com/Doster-d/invariant-clarifier"
 Issues = "https://github.com/Doster-d/invariant-clarifier/issues"
@@ -33,6 +38,7 @@ dev = [
     "pre-commit==4.7.0",
     "pre-commit-hooks==6.0.0",
     "pytest==9.2.0",
+    "pyyaml==6.0.3",
     "ruff==0.17.5",
     "rumdl==0.3.4",
     "shellcheck-py==0.11.0.1",

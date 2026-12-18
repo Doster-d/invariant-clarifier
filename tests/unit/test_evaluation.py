@@ -1,5 +1,6 @@
 """Verify deterministic evaluation of oracle candidates."""
 
+# flake8: noqa: WPS202
 import pytest
 from reqstool_python_decorators.decorators.decorators import SVCs
 
@@ -9,6 +10,26 @@ from invariant_clarification import (
     Verdict,
     evaluate_candidate,
 )
+from invariant_clarification.oracle.evaluator import validate_candidate_expressions
+
+
+def test_validation_rejects_non_boolean_branch() -> None:
+    """Reject a numeric expression during independent CEL validation."""
+    diagnostics = validate_candidate_expressions(
+        _candidate('result > 0', applicability='false', sufficiency='1'),
+    )
+
+    assert any(message.startswith('sufficiency:') for message in diagnostics)
+
+
+def test_validation_accepts_numeric_comparison() -> None:
+    """Accept comparisons because CEL reports their boolean return type."""
+    diagnostics = validate_candidate_expressions(
+        _candidate('result > 0'),
+    )
+
+    assert diagnostics == ()
+
 
 result_key = 'result'
 
@@ -48,7 +69,7 @@ def test_boolean_verdicts() -> None:
 def test_insufficient_data() -> None:
     """Keep insufficient data separate from a failed property."""
     evaluation = evaluate_candidate(
-        _candidate('result == [1, 2, 3]', sufficiency='sufficient'),
+        _candidate('result == [1, 2, 3]', sufficiency='sufficient == true'),
         Observation.from_value({result_key: [1, 2, 3], 'sufficient': False}),
     )
 
@@ -60,7 +81,7 @@ def test_insufficient_data() -> None:
 def test_not_applicable() -> None:
     """Keep a non-applicable observation separate from insufficient data."""
     evaluation = evaluate_candidate(
-        _candidate('result == [1, 2, 3]', applicability='applicable'),
+        _candidate('result == [1, 2, 3]', applicability='applicable == true'),
         Observation.from_value({result_key: [1, 2, 3], 'applicable': False}),
     )
 

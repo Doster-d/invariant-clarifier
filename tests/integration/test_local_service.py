@@ -62,7 +62,7 @@ def test_service_completes_and_restores_traceable_g2_flow(
     assert opened.verification_set.svc_ids == ['SVC_CORE_APP_0001']
     assert opened.verification_set.candidate is not None
     assert opened.verification_set.candidate.predicate_expression != 'true'
-    assert not opened.readiness.ready
+    assert opened.artifact_results[0].status == 'blocked'
 
     question_id = opened.current_question.question_id
     answered = service.apply_answer(
@@ -116,6 +116,7 @@ def test_service_completes_and_restores_traceable_g2_flow(
     assert recorded.authorization.requirement_revisions[0].revision == (
         recorded.verification_set.revision
     )
+    assert recorded.artifact_results[0].status == 'ready'
     assert {artifact.kind for artifact in recorded.artifact_results} >= {
         'verification_set_revision',
         'requirement',

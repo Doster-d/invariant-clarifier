@@ -334,7 +334,7 @@ class LocalVerificationService:
                 'project_id': session.project_id,
                 'session_id': session.session_id,
                 'source_verification_set_revision': verification_set.revision,
-                'status': 'ready',
+                'status': 'ready' if readiness.ready else 'blocked',
                 'revision': session.revision,
                 'payload': verification_snapshot,
                 'artifact': verification_snapshot,

@@ -263,6 +263,7 @@ docs_check() {
     build_latexmk ppp -g -Werror
     build_latexmk presentation -g -Werror
     build_latexmk plan -g -Werror
+    build_latexmk srs -g -Werror
 }
 
 editor_document() {

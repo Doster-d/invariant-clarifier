@@ -1,7 +1,8 @@
 # Проверки качества
 
-Основные команды: `make check-local`, `make spec-check` и `make check`. Среда проверок: Linux
-(Ubuntu 24.04 в CI, WSL или контейнер локально). Без Make: `bash scripts/project.sh check`.
+Основные команды: `make check-local`, `make spec-check`, `make spec-completeness` и `make check`.
+Среда проверок: Linux (Ubuntu 24.04 в CI, WSL или контейнер локально). Без Make:
+`bash scripts/project.sh check`.
 Версии инструментов приложения закреплены в `pyproject.toml` и `uv.lock`; версии OpenSpec,
 reqstool и SpecMgr закреплены в setup-командах и конфигурации MCP.
 
@@ -22,12 +23,14 @@ reqstool и SpecMgr закреплены в setup-командах и конфи
 | check-jsonschema                  | Схемы расширений VS Code и GitHub Actions                      | Push, CI                      |
 | ShellCheck                        | Корректность Bash-команд проекта                               | Commit, push, CI              |
 | pre-commit-hooks                  | Синтаксис JSON/YAML/TOML, конфликты, пробелы и конец файла     | Commit, push, CI              |
+| specification artifact hook       | OpenSpec strict validation и структура Reqstool                | Edit, commit, push, CI        |
 | detect-secrets                    | Потенциальные ключи и пароли в текстовых файлах                | Commit, push, CI              |
-| pytest                            | Модульные и интеграционные тесты                         | Push, CI                      |
-| coverage.py                       | Покрытие ветвей с минимальным уровнем 90%                | Push, CI                      |
-| Hypothesis                        | Генерация свойств для JSON и жизненного цикла            | Push, CI                      |
-| OpenSpec  | Строгая проверка спецификаций и изменений | Push, CI |
-| reqstool  | Строгая проверка связности требований и наличия SVC | Push, CI |
+| pytest                            | Модульные и интеграционные тесты                              | Push, CI                      |
+| coverage.py                       | Покрытие ветвей с минимальным уровнем 90%                      | Push, CI                      |
+| Hypothesis                          | Генерация свойств для JSON и жизненного цикла         | Push, CI                      |
+| Documentation navigation generator  | SUMMARY.md из docs-outline.yaml с двумя пробелами     | Edit, commit, CI              |
+| OpenSpec                            | Строгая проверка спецификаций и изменений             | Edit, commit, push, CI        |
+| reqstool                            | Проверка структуры требований и SVC                   | Edit, commit, push, CI        |
 
 Ruff, ty, deptry, rumdl, ShellCheck и check-jsonschema выбраны из
 [Dev Quality Gates](https://github.com/mokevnin/dev-quality-gates). Vulture рекомендован в каталоге
@@ -35,12 +38,14 @@ Ruff, ty, deptry, rumdl, ShellCheck и check-jsonschema выбраны из
 pip-audit: они устанавливаются вместе с остальными инструментами через uv. Это отличие от
 рекомендованных в каталоге Betterleaks и OSV-Scanner, которым нужны отдельные бинарные установки.
 
-`make spec-check` проверяет `openspec/` командой `openspec validate --all --strict` и
-проверяет системный и `core` каталоги reqstool командой `reqstool validate --strict`. Reqstool
-содержит шесть требований `CORE_0001`–`CORE_0006` и шесть SVC. Текущий статус:
-`reqstool status --check-all-reqs-met local -p docs/reqstool/core` показывает 6/6 выполненных
-требований и тестов.
-SpecMgr пока не является отдельным gate.
+`make spec-check` запускает `scripts/validate-spec-artifacts.sh`. Скрипт проверяет
+`openspec/` командой `openspec validate --all --strict` и системный и `core` каталоги reqstool
+командой `reqstool validate` без `--strict`. Это проверяет структуру и связи артефактов, но не
+требует ручных MVR для еще не реализованных manual-test SVC.
+`make spec-completeness` запускает `scripts/validate-reqstool-completeness.sh` и требует полный
+статус всех требований и SVC. Запускайте его после реализации и фактического ручного прогона.
+Сейчас baseline содержит шесть требований `CORE_0001`–`CORE_0006`; feature requirements добавляются
+в том же SSOT с префиксом `CORE_APP_`.
 
 ## Настройки и ограничения
 
@@ -70,17 +75,26 @@ detect-secrets проверяет текстовые файлы, а не всю 
 
 ## Уровни запуска
 
-`pre-commit` выполняет быстрые проверки изменяемых файлов. Проверки не исправляют Python
-автоматически; `make format` запускает безопасные исправления Ruff и форматирование. Утилиты
-пробелов и конца файла в хуках могут исправить файл, после чего его нужно снова добавить в Git.
+`pre-commit` выполняет быстрые проверки изменяемых файлов. Для изменений в `openspec/` и
+`docs/reqstool/` он запускает общий `scripts/validate-spec-artifacts.sh`. OMP после `edit` или
+`write` для этих каталогов использует тот же скрипт через `.omp/hooks/post/`. Post-hook является
+уведомляющим и не откатывает уже выполненное изменение; блокирующими остаются pre-commit и CI.
+Утилиты пробелов и конца файла в хуках могут исправить файл, после чего его нужно снова добавить в
+Git.
 
-`pre-push` выполняет `check-local` для всего проекта, включая неотслеживаемые файлы. `check`
-добавляет сетевой аудит зависимостей. Любой ненулевой код останавливает команду. CI запускает тот же
-`check`; хуки можно обойти, поэтому они не заменяют CI.
+`pre-push` выполняет `check-local` для всего проекта. `check` добавляет сетевой аудит зависимостей.
+`spec-completeness` не входит в обычный pre-push gate, потому что planned manual-test SVC требуют
+реальных MVR. CI запускает `make spec-check` отдельно и затем `make check`; хуки можно обойти, поэтому
+они не заменяют CI.
 
-GitHub Actions запускает `make check` на Ubuntu 24.04 при push, pull request, ручном запуске и
-еженедельно. Actions закреплены по полным SHA. Успешный запуск не подтверждает сборку документов:
-workflow не запускает `make docs-check`.
+GitHub Actions запускает `make spec-check`, `make check` и отдельную job `make docs-check` на Ubuntu
+24.04 при push, pull request, ручном запуске и еженедельно. Actions закреплены по полным SHA.
+TeX toolchain и Mermaid CLI устанавливаются в job документов. Успешный запуск проверяет сборку сайта
+и LaTeX-документов.
+
+`make docs-nav` собирает `docs-site/docs/SUMMARY.md` из `docs-site/docs-outline.yaml`. Генератор
+использует два пробела на уровень. `make docs-nav-check` завершается ошибкой при устаревшей
+навигации. Workflow Pages выполняет эту проверку до сборки Zensical.
 
 `make test` и `make check-local` запускают модульные и интеграционные тесты через coverage.py.
 Порог покрытия ветвей равен 90%. Hypothesis добавляет ограниченные генеративные примеры для
@@ -91,10 +105,11 @@ workflow не запускает `make docs-check`.
 `make docs-check` запускается отдельно от `make check`: ему нужны инструменты и шрифты из
 [инструкции по установке](SETUP.md). Он проверяет локальные ссылки и якоря в корневой документации и
 в `docs/`, проверяет публичный экспорт библиографии и собирает краткий PPP, итоговый отчёт (EPP),
-презентацию и индивидуальный план. Неразрешенные ссылки и цитаты LaTeX считаются ошибками после
-завершения сборки. Готовые PDF остаются в каталогах `build/` соответствующих документов.
+презентацию, индивидуальный план и техническое задание. Неразрешенные ссылки и цитаты LaTeX
+считаются ошибками после завершения сборки. Готовые PDF остаются в каталогах `build/` соответствующих
+документов.
 
-Проверка не обращается к внешним сайтам и не читает приватный подмодуль `docs/internal/`.
+Проверка не обращается к внешним сайтам и не читает закрытые исходные материалы.
 
 ## Что пока не подключено
 

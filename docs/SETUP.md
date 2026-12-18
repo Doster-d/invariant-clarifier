@@ -28,8 +28,10 @@ Tinos. Для индивидуального плана нужен Tinos для 
 На Ubuntu зависимости TeX и замену шрифтов можно установить так:
 
 ```bash
-sudo apt-get install -y latexmk biber texlive-xetex texlive-latex-extra \
-  texlive-bibtex-extra texlive-lang-cyrillic fonts-croscore fonts-crosextra-carlito fonts-dejavu-mono
+sudo apt-get install -y latexmk biber plantuml librsvg2-bin nodejs npm \
+  texlive-xetex texlive-latex-extra texlive-bibtex-extra texlive-lang-cyrillic \
+  fonts-croscore fonts-crosextra-carlito fonts-dejavu-mono
+npm install --global @mermaid-js/mermaid-cli@11.15.0
 ```
 
 Сборка из корня репозитория:
@@ -50,7 +52,11 @@ make docs-check
   [руководство по EPP](epp/README.md).
 - Техническое задание: `docs/tz/build/SRS_Alekseev_DA.pdf`.
 - Индивидуальный план: `docs/plan/build/Individual_Project_Plan_Alekseev_DA.pdf`.
-- `make docs-check`: проверка локальных ссылок и библиографии, сборка PPP, EPP, презентации и плана.
+`make docs-check` проверяет локальные ссылки и библиографию, а также собирает PPP, EPP, презентацию,
+план и техническое задание.
+
+Workflow `quality.yml` автоматически устанавливает TeX toolchain и Mermaid CLI, затем выполняет
+`make docs-check` в отдельной job. Ошибка сборки любого документа блокирует проверку workflow.
 
 Необязательная синхронизация текущей ветки с GitLab:
 
@@ -129,6 +135,9 @@ uv tool install --python 3.13 reqstool==1.1.0
 uv tool install 'biz-dfch-specmgr[cli,mcp]==0.40.0'
 make spec-check
 ```
+
+`make spec-check` проверяет структуру OpenSpec и Reqstool. `make spec-completeness` требует полного
+статуса требований и SVC и запускается после реализации и фактического ручного прогона.
 
 OpenSpec and reqstool-ai public skills are in `.agents/skills/`. Project configuration is in
 `.reqstool-ai.yaml` and `openspec/config.yaml`. The project MCP entries use pinned package
