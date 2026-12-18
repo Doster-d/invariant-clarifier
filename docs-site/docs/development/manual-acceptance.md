@@ -40,7 +40,8 @@ uv run --locked invariant-clarifier tui \
 7. Выполните подготовленные проверки проекта.
 8. Передайте их через MCP tool `record_prepared_checks`.
    Укажите реальные идентификаторы change, basis и check.
-9. Используйте поля проверки из этого примера:
+9. Используйте поля проверки из этого примера.
+   Значения scope, requirement и SVC берите из `get_state` и результата проверки.
 
    ```json
    {
