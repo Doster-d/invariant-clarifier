@@ -48,6 +48,9 @@ jobs:
           uv tool install --python 3.13 reqstool==1.1.0
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/reqstool" -V
+      - name: Validate OpenSpec and Reqstool artifacts
+        shell: bash
+        run: make spec-check
       - name: Run quality gates
         shell: bash
         run: make check

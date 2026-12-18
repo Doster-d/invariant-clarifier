@@ -41,6 +41,12 @@ repos:
         entry: uv run --locked check-merge-conflict
         language: system
         types: [text]
+      - id: spec-artifacts
+        name: Validate OpenSpec and Reqstool artifacts
+        entry: bash scripts/validate-spec-artifacts.sh
+        language: system
+        pass_filenames: false
+        files: ^(?:openspec/|docs/reqstool/)
       - id: ruff
         name: Ruff lint
         entry: uv run --locked ruff check
