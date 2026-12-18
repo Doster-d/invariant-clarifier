@@ -40,10 +40,29 @@ uv run --locked invariant-clarifier tui \
 7. Выполните подготовленные проверки проекта.
 8. Передайте их через MCP tool `record_prepared_checks`.
    Укажите реальные идентификаторы change, basis и check.
-9. Убедитесь, что TUI показывает G2 authorization и revision всех связанных артефактов.
-10. Перезапустите сервис и TUI с той же базой.
-11. Убедитесь, что решение, approval, readiness и artifact revisions восстановлены.
-12. Повторите один запрос с устаревшей revision и убедитесь, что сервис показывает конфликт.
+9. Используйте поля проверки из этого примера:
+
+   ```json
+   {
+     "check_id": "id-from-the-check-run",
+     "change_id": "id-from-the-openspec-change",
+     "scope": "duplicate-removal",
+     "requirement_id": "invariant-clarification:CORE_APP_0004",
+     "revision": 1,
+     "svc_ids": ["SVC_CORE_APP_0004"],
+     "passed": true
+   }
+   ```
+
+   Передайте также `change_id`, `basis_id` и, если состояние изменилось,
+   `expected_revision` самого MCP tool.
+10. Если хотя бы одна проверка имеет `passed: false`, ожидайте отказ операции
+    и сохранение заблокированного readiness.
+11. Убедитесь, что TUI показывает G2 authorization и revision артефактов.
+12. Перезапустите сервис и TUI с той же базой.
+13. Убедитесь, что решение, approval, readiness и artifact revisions восстановлены.
+14. Повторите один запрос с устаревшей revision и убедитесь, что сервис показывает
+    конфликт.
 
 Не устанавливайте `passed: true` без результата фактической проверки.
 Если проверка не выполнена, оставьте readiness заблокированным.

@@ -87,10 +87,11 @@ Git.
 реальных MVR. CI запускает `make spec-check` отдельно и затем `make check`; хуки можно обойти, поэтому
 они не заменяют CI.
 
-GitHub Actions запускает `make spec-check`, `make check` и отдельную job `make docs-check` на Ubuntu
-24.04 при push, pull request, ручном запуске и еженедельно. Actions закреплены по полным SHA.
-TeX toolchain и Mermaid CLI устанавливаются в job документов. Успешный запуск проверяет сборку сайта
-и LaTeX-документов.
+GitHub Actions запускает `make spec-check`, `make check` и отдельную job
+`make docs-check` на Ubuntu 24.04 при push, pull request, ручном запуске и
+еженедельно. Actions закреплены по полным SHA. Job документов проверяет LaTeX
+и связанные исходные материалы. Workflow Pages отдельно проверяет навигацию,
+секреты и собирает сайт Zensical.
 
 `make docs-nav` собирает `docs-site/docs/SUMMARY.md` из `docs-site/docs-outline.yaml`. Генератор
 использует два пробела на уровень. `make docs-nav-check` завершается ошибкой при устаревшей
