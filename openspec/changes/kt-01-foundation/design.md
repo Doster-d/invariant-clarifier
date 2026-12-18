@@ -8,7 +8,7 @@ architecture notes define the target architecture and the first increment. The c
 project remains configured for Python 3.12; the architecture decision for Python 3.14 is a target
 for a later compatibility change, not evidence that the environment has already been migrated.
 
-The repository has a user-owned change in the `docs/internal` submodule. This change must remain
+The repository has a user-owned change outside the public documentation tree. This change must remain
 outside the KT-01 commits.
 
 ## Goals / Non-Goals
@@ -20,8 +20,7 @@ outside the KT-01 commits.
   table names.
 - Preserve the distinction between normative requirements, architecture decisions, current
   repository facts, and planned implementation.
-- Publish only a safe documentation staging tree that excludes the existing `docs/internal`
-  submodule and unrelated LaTeX/PDF materials.
+- Publish only a safe documentation staging tree that excludes private and unrelated research materials.
 - Prepare issue responses that report evidence and unresolved checks without claiming completion
   prematurely.
 
@@ -77,9 +76,9 @@ G1/G2 readiness checks.
 ### Product documentation staging
 
 The public documentation site uses `docs-site/` as its `docs_dir`, not the repository-wide `docs/`
-directory. This prevents accidental publication of `docs/internal`, PDFs, LaTeX sources, and private
-or unrelated research materials. The first site is an architecture and developer baseline. GitHub
-Pages publication remains a later infrastructure task.
+directory. This prevents accidental publication of PDFs, LaTeX sources, and unrelated research
+materials. The first site is an architecture and developer baseline. GitHub Pages publication
+remains a later infrastructure task.
 
 ## Risks / Trade-offs
 

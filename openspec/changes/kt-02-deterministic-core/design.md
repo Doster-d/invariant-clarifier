@@ -2,117 +2,78 @@
 
 ## Context
 
-The package currently contains only its initializer and packaging tests.
-The KT-01 contract defines one-operation JSON-compatible observations, three
-CEL expressions for applicability, data sufficiency, and the disputed
-property, five outcomes, finite observation selection, clarification
-responses, separate rule approval, and minimal state restoration.
-
-The repository runs Python 3.12 with uv. The architecture names CEL, SQLite,
-and reqstool annotations, but none of the runtime packages is currently
-declared. The existing user change in `docs/internal` remains outside this
-work.
+The core is the deterministic domain boundary for later service and client
+features. It accepts one-operation JSON observations, evaluates CEL expressions,
+compares interpretations, records clarification decisions, approves a rule
+revision, and restores state from SQLite snapshots.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- Expose a small typed Python API for the complete KT-2 core slice.
-- Keep technical evaluation errors separate from semantic outcomes.
-- Make selection and tie-breaking deterministic for the same ordered inputs.
-- Preserve old session revisions while allowing restoration of the latest
-  revision.
-- Produce reqstool annotations on implementation and test functions.
-- Keep the public API independent of SQLite table names and dependency-specific
-  CEL objects.
+- Keep models independent from CEL objects and SQLite table names.
+- Return typed semantic verdicts and technical diagnostics.
+- Make comparison deterministic for the same ordered inputs.
+- Preserve decisions, sources, approvals, and revisions through restoration.
+- Provide a stable result format and traceability annotations.
 
 **Non-Goals:**
 
-- LLM, MCP, TUI, OMP, SpecMgr, Reqstool service calls, and external project
-  access.
-- General Python execution, arbitrary CEL extensions, shrinking, or automatic
-  observation generation.
-- Full specification revision graphs, impact analysis, G1/G2 integration, or
-  target-project pytest generation.
-- Python 3.14 migration or cross-platform native CEL packaging work.
+- Local service lifecycle or MCP transport.
+- Textual UI or external OMP integration.
+- Requirement-to-property or ATDD wrapper generation.
+- Artifact updates and completeness gates.
+- Arbitrary Python execution or unrestricted CEL extensions.
 
 ## Decisions
 
-### Approach options
+### CEL boundary
 
-1. Use a third-party CEL runtime directly in the domain API. This gives real
-   CEL semantics but couples callers to a native extension.
-2. Implement a small expression parser that accepts only the control-scenario
-   syntax. This avoids a native dependency but risks silently defining a
-   non-CEL language.
-3. Hide the CEL runtime behind a narrow evaluator adapter and keep the domain
-   models independent. This preserves CEL semantics and limits the dependency
-   boundary.
-
-Choose option 3. The first implementation uses
-`cel-expr-python==0.1.4` behind an adapter. A compatibility probe confirmed
-
-evaluation of `result == [1, 2, 3]` on Python 3.12. The adapter exposes only
-compile and evaluate operations and maps compile or runtime failures to
-`ERROR`.
+Keep the CEL runtime behind a narrow evaluator adapter. The domain model does
+not expose dependency-specific CEL objects. Compilation and runtime failures
+become ERROR diagnostics.
 
 ### Domain model
 
-Use frozen dataclasses and enums from the standard library. The model validates
-JSON-compatible observations at the boundary. `Property`, `OracleCandidate`,
-`Observation`, `Evaluation`, `DistinguishingQuestion`,
-`ClarificationDecision`, `ApprovedRule`, and `CommonOracleResult` are
-serializable without exposing storage details.
+Use immutable typed records for properties, candidates, observations,
+evaluations, questions, decisions, approvals, and common results. Validate JSON
+values at the boundary and return mutable copies only for serialization.
 
-A candidate has independent CEL expressions for applicability, data
-sufficiency, and the property predicate. Evaluation runs them in that order.
-`false` applicability returns `NA`; false sufficiency returns `U`; a boolean
-predicate returns `P` or `F`; invalid types and exceptions return `ERROR` with
-diagnostics.
+### Evaluation order
 
-### Selection
+Evaluate applicability, then data sufficiency, then the candidate predicate.
+False applicability produces NA. False sufficiency produces U. A boolean
+predicate produces P or F. Invalid results and technical failures produce ERROR.
 
-Evaluate every active candidate against every ordered observation. A candidate
-set is distinguishing only when one observation has at least one `P` and at
-least one `F`. Score the observation with
-`min(count(P), count(F))`. Select the greatest positive score. Break equal
-scores by a stable JSON complexity key and then the original observation
-index. `U`, `NA`, and `ERROR` do not contribute to either semantic group.
+### Interpretation comparison
+
+Evaluate each active candidate on every supplied observation. Score an
+observation by `min(count(P), count(F))`. Choose the greatest positive score.
+Break ties with a stable JSON complexity key and original input order. U, NA,
+and ERROR do not form semantic opposition.
 
 ### Clarification lifecycle
 
-The session stores active, excluded, and selected candidate states. Accept
-excludes only candidates with `F`; reject excludes only candidates with `P`;
-defer excludes none and keeps the question open; propose adds a new candidate
-without approving it. Excluding every active candidate raises a conflict.
-Approval is a separate operation that requires non-empty scope, source, and
-basis, then appends a new property revision and an approval record.
+Accept excludes F candidates. Reject excludes P candidates. Defer keeps the
+question open. Propose adds a candidate without approving it. Excluding every
+active candidate raises a conflict. Rule approval remains separate.
 
 ### Persistence
 
-Use SQLite from the standard library through a private `SessionStore`. Store
-complete serialized session snapshots in append-only revision rows keyed by
-session ID and revision. Saving an identical snapshot at the same revision is
-idempotent and never replaces an existing row. A divergent snapshot at the
-same revision raises a persistence conflict. Loading returns the highest stored
-revision. The domain session owns revision increments; the store does not expose
-names.
+Use append-only SQLite snapshots keyed by session ID and revision. Identical
+same-revision snapshots are idempotent. Divergent snapshots raise a conflict.
+The domain session owns revision changes.
 
-### Traceability
+### Evidence boundary
 
-Add `reqstool-python-decorators==0.0.9` as a runtime dependency because
-annotated implementation functions import the decorators at module load time.
-Annotate the direct implementation functions with `@Requirements` and focused
-tests with `@SVCs`. Keep the existing reqstool YAML unchanged.
+Research evidence about distinguishing examples, testability, human-in-the-loop
+oracles, and oracle evaluation is used only within the limits recorded in the
+project evidence matrix. It does not prove correctness for arbitrary agent
+work.
 
 ## Risks / Trade-offs
 
-- `cel-expr-python` is a native package. The current Linux CI lane is the
-  verified target; other platforms remain an explicit compatibility risk.
-- The first increment accepts only JSON-compatible data and a fixed set of
-  CEL variables. Broader CEL types require a later contract change.
-- Full snapshot rows simplify restoration and audit history but may cost more
-  storage than event-only records. The first increment prioritizes correctness
-  and inspectability.
-- A test can prove the core contract without proving an external agent will
-  honor the state. Agent integration remains outside this change.
+- The core supports JSON observations and a bounded CEL subset only.
+- Artifact and readiness semantics require later application features.
+- SQLite snapshots favor restoration and inspection over compact event storage.
+- Native CEL portability remains a separate compatibility risk.

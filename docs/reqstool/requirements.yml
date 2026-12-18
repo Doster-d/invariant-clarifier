@@ -43,3 +43,173 @@ requirements:
     description: The system shall use a common oracle result format for modes A through D with observation schema, CEL oracle, applicability, data sufficiency, pytest wrapper, and run metadata.
     categories: [functional-suitability, compatibility]
     revision: "0.1.0"
+  - id: CORE_APP_0001
+    title: Generate executable properties and ATDD checks
+    significance: shall
+    description: The system shall transform an accepted requirement into executable properties, CEL oracles, and ATDD checks and reject incomplete or technically invalid sets.
+    categories: [functional-suitability, maintainability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0001.1
+    title: Generate a property and CEL oracle
+    significance: shall
+    description: The system shall transform an accepted requirement into a property with applicability, data-sufficiency, and CEL predicate expressions.
+    references:
+      requirement_ids: ["CORE_APP_0001"]
+    categories: [functional-suitability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0001.2
+    title: Generate an ATDD verification wrapper
+    significance: shall
+    description: The system shall generate an ATDD verification wrapper that executes the property oracle on a target observation and preserves requirement and SVC traceability.
+    references:
+      requirement_ids: ["CORE_APP_0001"]
+    categories: [functional-suitability, maintainability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0001.3
+    title: Gate incomplete or technically invalid verification sets
+    significance: shall
+    description: The system shall block implementation when a verification set is incomplete, an oracle is not technically ready, or a required wrapper cannot execute.
+    references:
+      requirement_ids: ["CORE_APP_0001"]
+    categories: [functional-suitability, reliability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0001.4
+    title: Create authorization for a prepared OpenSpec change
+    significance: shall
+    description: The system shall create an implementation authorization record only after validating the OpenSpec Change scope, requirement revisions, decision basis, and prepared checks.
+    references:
+      requirement_ids: ["CORE_APP_0001"]
+    categories: [functional-suitability, maintainability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0002
+    title: Run and compare requirement interpretations
+    significance: shall
+    description: The system shall execute candidate oracles on observations, compare interpretations, and support clarification of the disputed requirement.
+    categories: [functional-suitability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0002.1
+    title: Execute candidate oracles on observations
+    significance: shall
+    description: The system shall execute candidate oracles on return, expected-exception, and observation-error cases and produce P, F, U, NA, or ERROR with diagnostics.
+    references:
+      requirement_ids: ["CORE_APP_0002"]
+    categories: [functional-suitability, reliability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0002.2
+    title: Compare interpretations and select distinguishing observations
+    significance: shall
+    description: The system shall compare candidate verdicts and select a deterministic observation that maximizes the positive P/F distinction without treating U, NA, or ERROR as opposition.
+    references:
+      requirement_ids: ["CORE_APP_0002"]
+    categories: [functional-suitability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0002.3
+    title: Apply clarification lifecycle decisions
+    significance: shall
+    description: The system shall apply accept, reject, defer, and propose decisions, preserve their source and basis, and reject a decision that excludes every active candidate.
+    references:
+      requirement_ids: ["CORE_APP_0002"]
+    categories: [functional-suitability, maintainability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0003
+    title: Persist project state, revisions, and related artifacts
+    significance: shall
+    description: The system shall persist project sessions and revisions, restore them after restart, and update related project artifacts with traceable revisions.
+    categories: [reliability, maintainability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0003.1
+    title: Persist state and revision history
+    significance: shall
+    description: The system shall persist questions, decisions, candidates, sources, approvals, and property revisions without losing prior accepted decisions.
+    references:
+      requirement_ids: ["CORE_APP_0003"]
+    categories: [reliability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0003.2
+    title: Restore state after reconnect or restart
+    significance: shall
+    description: The system shall restore the latest project state and revision history after a client reconnects or the local service restarts.
+    references:
+      requirement_ids: ["CORE_APP_0003"]
+    categories: [reliability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0003.3
+    title: Update related project artifacts
+    significance: shall
+    description: The system shall update related requirement, verification, change, and decision artifacts only through traceable revisions after the corresponding property set is ready.
+    references:
+      requirement_ids: ["CORE_APP_0003"]
+    categories: [maintainability, reliability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0004
+    title: Expose the local service through unified clients
+    significance: shall
+    description: The system shall expose the state-owning local service through one MCP application API and a Textual client without direct client writes to SQLite.
+    categories: [functional-suitability, interaction-capability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0004.1
+    title: Own project state through a local service
+    significance: shall
+    description: The local service shall own project state, transitions, persistence, and revision checks for one project.
+    references:
+      requirement_ids: ["CORE_APP_0004"]
+    categories: [functional-suitability, maintainability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0004.2
+    title: Expose the unified MCP application API
+    significance: shall
+    description: The local service shall expose clarification and artifact operations through one MCP application API over Streamable HTTP.
+    references:
+      requirement_ids: ["CORE_APP_0004"]
+    categories: [functional-suitability, compatibility]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0004.3
+    title: Operate clarification through a Textual client
+    significance: shall
+    description: The system shall provide a Textual client that displays candidates, observations, verdicts, questions, decisions, readiness, and artifact results through the MCP application API.
+    references:
+      requirement_ids: ["CORE_APP_0004"]
+    categories: [interaction-capability, functional-suitability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: CORE_APP_0005
+    title: Complete the duplicate-removal acceptance flow
+    significance: shall
+    description: The system shall support a human-verifiable duplicate-removal flow from candidate inspection through clarification, rule approval, persistence, reconnect, and artifact revision.
+    categories: [functional-suitability, interaction-capability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"

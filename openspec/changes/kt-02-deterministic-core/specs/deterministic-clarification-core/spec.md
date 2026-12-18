@@ -2,8 +2,8 @@
 
 ## Purpose
 
-This capability provides a deterministic, no-LLM clarification loop for one
- disputed property and preserves the resulting state for later restoration.
+This capability provides typed deterministic evaluation, comparison, clarification,
+approval, persistence, and common result validation.
 
 ## ADDED Requirements
 

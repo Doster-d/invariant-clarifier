@@ -55,3 +55,203 @@ cases:
       WHEN the result is validated
       THEN it contains the common observation, oracle, applicability, sufficiency, wrapper, and run metadata fields
     revision: "0.1.0"
+  - id: SVC_CORE_APP_0001
+    requirement_ids: ["CORE_APP_0001"]
+    title: Generate an executable property and ATDD verification set
+    verification: automated-test
+    description: |
+      GIVEN an accepted requirement and its traceability records
+      WHEN the system prepares a property, oracle, ATDD wrapper, and readiness result
+      THEN the generated set is executable only when complete and technically ready
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0001.1
+    requirement_ids: ["CORE_APP_0001.1"]
+    title: Generate a property and CEL oracle
+    verification: automated-test
+    description: |
+      GIVEN an accepted requirement
+      WHEN the property set is generated
+      THEN it contains applicability, data-sufficiency, and CEL predicate expressions
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0001.2
+    requirement_ids: ["CORE_APP_0001.2"]
+    title: Generate an ATDD verification wrapper
+    verification: automated-test
+    description: |
+      GIVEN a property and linked requirement and SVC records
+      WHEN the ATDD wrapper is generated and executed on a target observation
+      THEN the wrapper returns a traceable verification result
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0001.3
+    requirement_ids: ["CORE_APP_0001.3"]
+    title: Gate incomplete or technically invalid verification sets
+    verification: automated-test
+    description: |
+      GIVEN an incomplete or technically invalid verification set
+      WHEN implementation readiness is requested
+      THEN the system blocks the transition and reports the missing or invalid condition
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0001.4
+    requirement_ids: ["CORE_APP_0001.4"]
+    title: Create authorization for a prepared OpenSpec change
+    verification: automated-test
+    description: |
+      GIVEN a prepared OpenSpec change and a verification set
+      WHEN implementation authorization is requested and scope, revisions, basis, and checks are valid
+      THEN the system creates a G2 authorization record bound to those inputs
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0002
+    requirement_ids: ["CORE_APP_0002"]
+    title: Run and compare requirement interpretations
+    verification: automated-test
+    description: |
+      GIVEN active candidate interpretations and observations
+      WHEN the system executes and compares the candidate oracles
+      THEN it returns the verdicts, a deterministic distinguishing result, and clarification state
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0002.1
+    requirement_ids: ["CORE_APP_0002.1"]
+    title: Execute candidate oracles on observations
+    verification: automated-test
+    description: |
+      GIVEN return, expected-exception, and observation-error cases
+      WHEN candidate oracles are executed
+      THEN the system returns P, F, U, NA, or ERROR with diagnostics
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0002.2
+    requirement_ids: ["CORE_APP_0002.2"]
+    title: Compare interpretations and select a distinguishing observation
+    verification: automated-test
+    description: |
+      GIVEN candidate verdicts for a finite observation set
+      WHEN the system compares the interpretations
+      THEN it selects the highest positive P/F distinction with deterministic tie-breaking
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0002.3
+    requirement_ids: ["CORE_APP_0002.3"]
+    title: Apply clarification lifecycle decisions
+    verification: automated-test
+    description: |
+      GIVEN an active clarification question
+      WHEN a user accepts, rejects, defers, or proposes an interpretation
+      THEN the system updates candidates, preserves source and basis, and rejects all-candidates conflicts
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0003
+    requirement_ids: ["CORE_APP_0003"]
+    title: Persist state, revisions, and related artifacts
+    verification: automated-test
+    description: |
+      GIVEN a ready property set and a project session
+      WHEN the system saves a revision and updates related artifacts
+      THEN the revision and artifact links remain available after restart
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0003.1
+    requirement_ids: ["CORE_APP_0003.1"]
+    title: Persist state and revision history
+    verification: automated-test
+    description: |
+      GIVEN questions, decisions, candidates, sources, approvals, and property revisions
+      WHEN the project state is saved repeatedly
+      THEN prior accepted decisions and append-only revisions remain available
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0003.2
+    requirement_ids: ["CORE_APP_0003.2"]
+    title: Restore state after reconnect or restart
+    verification: automated-test
+    description: |
+      GIVEN a saved project session
+      WHEN the client reconnects or the local service restarts
+      THEN the latest state and revision history are restored without loss
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0003.3
+    requirement_ids: ["CORE_APP_0003.3"]
+    title: Update related project artifacts
+    verification: automated-test
+    description: |
+      GIVEN a technically ready property set and linked project artifacts
+      WHEN the system commits an approved revision
+      THEN related requirement, verification, change, and decision artifacts are updated with traceable links
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0004
+    requirement_ids: ["CORE_APP_0004"]
+    title: Expose the local service through unified clients
+    verification: automated-test
+    description: |
+      GIVEN one project and a running local service
+      WHEN clients invoke application operations
+      THEN the service owns state and exposes validated responses without direct SQLite writes
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0004.1
+    requirement_ids: ["CORE_APP_0004.1"]
+    title: Own project state through a local service
+    verification: automated-test
+    description: |
+      GIVEN a project session
+      WHEN a client changes clarification state
+      THEN the local service validates and persists the transition
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0004.2
+    requirement_ids: ["CORE_APP_0004.2"]
+    title: Expose the unified MCP application API
+    verification: automated-test
+    description: |
+      GIVEN a running local service
+      WHEN a client invokes an application operation over Streamable HTTP
+      THEN the service returns a validated response through the unified MCP application API
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0004.3
+    requirement_ids: ["CORE_APP_0004.3"]
+    title: Operate clarification through a Textual client
+    verification: manual-test
+    description: |
+      GIVEN a running local service and a duplicate-removal project
+      WHEN a user operates the Textual client
+      THEN the client displays candidates, observations, verdicts, questions, decisions, readiness, and artifact results
+    instructions: "Start the service and Textual client, complete the visible clarification flow, and record each screen result."
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0005
+    requirement_ids: ["CORE_APP_0005"]
+    title: Complete the duplicate-removal acceptance flow
+    verification: manual-test
+    description: |
+      GIVEN the local service, Textual client, and duplicate-removal scenario
+      WHEN a user inspects candidates, accepts or rejects an observation, defers a question, proposes a candidate, approves a rule, restarts the service, and reconnects
+      THEN the final screen shows the approved rule, restored state, and related artifact revision
+    instructions: "Follow the external manual acceptance protocol and record the visible result for each operation."
+    lifecycle:
+      state: draft
+    revision: "0.1.0"

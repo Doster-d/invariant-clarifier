@@ -19,5 +19,23 @@ filters:
         - CORE_0004
         - CORE_0005
         - CORE_0006
+        - CORE_APP_0001
+        - CORE_APP_0001.1
+        - CORE_APP_0001.2
+        - CORE_APP_0001.3
+        - CORE_APP_0001.4
+        - CORE_APP_0002
+        - CORE_APP_0002.1
+        - CORE_APP_0002.2
+        - CORE_APP_0002.3
+        - CORE_APP_0003
+        - CORE_APP_0003.1
+        - CORE_APP_0003.2
+        - CORE_APP_0003.3
+        - CORE_APP_0004
+        - CORE_APP_0004.1
+        - CORE_APP_0004.2
+        - CORE_APP_0004.3
+        - CORE_APP_0005
 
 requirements: []

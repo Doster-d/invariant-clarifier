@@ -37,11 +37,11 @@ Invariant Clarifier должен выявлять такие расхожден�
 
 ## Сайт документации продукта
 
-Изолированный каркас сайта находится в [`docs-site/`](../docs-site/). Он не
-включает общий каталог `docs/` и `docs/internal`. Конфигурация Zensical находится
-в `docs-site/zensical.toml`. Workflow `.github/workflows/docs-pages.yml` собирает
-и публикует только `docs-site/site` через GitHub Pages. Первый deployment и URL
-требуют проверки после push.
+Изолированный каркас сайта находится в [`docs-site/`](../docs-site/). Он
+не включает исследовательские материалы и закрытые исходные документы.
+Конфигурация Zensical находится в `docs-site/zensical.toml`. Workflow
+`.github/workflows/docs-pages.yml` собирает и публикует только `docs-site/site`
+через GitHub Pages. Первый deployment и URL требуют проверки после push.
 
 ## Разработка
 
