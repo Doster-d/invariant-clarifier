@@ -53,17 +53,17 @@ uv run --locked invariant-clarifier tui \
 7. Выполните подготовленные проверки проекта.
 8. Передайте их через MCP tool `record_prepared_checks`.
    Укажите реальные идентификаторы change, basis и check.
-9. Используйте поля проверки из этого примера.
-   Значения scope, requirement и SVC берите из `get_state` и результата проверки.
+9. Используйте поля проверки из этого примера для текущего demo-состояния.
+   Если `get_state` возвращает другие значения, замените их на значения ответа.
 
    ```json
    {
-     "check_id": "id-from-the-check-run",
-     "change_id": "id-from-the-openspec-change",
-     "scope": "duplicate-removal",
-     "requirement_id": "invariant-clarification:CORE_APP_0004",
-     "revision": 1,
-     "svc_ids": ["SVC_CORE_APP_0004"],
+     "check_id": "<id-from-the-check-run>",
+     "change_id": "<id-from-the-openspec-change>",
+     "scope": "one list operation",
+     "requirement_id": "CORE_APP_0001",
+     "revision": 2,
+     "svc_ids": ["SVC_CORE_APP_0001"],
      "passed": true
    }
    ```
