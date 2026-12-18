@@ -1,0 +1,1140 @@
+"""State-owning service operations and the unified MCP application API."""
+# flake8: noqa: WPS204, WPS211, WPS214, WPS226, WPS430, WPS602
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, cast
+
+from fastmcp import FastMCP
+from reqstool_python_decorators.decorators.decorators import Requirements
+
+from invariant_clarification import (
+    AtddVerificationWrapper,
+    DecisionBasisEvidence,
+    GeneratedVerificationSet,
+    ImplementationAuthorization,
+    OpenSpecChangeEvidence,
+    PreparedCheckEvidence,
+    RequirementRevision,
+    assess_readiness,
+    authorize_implementation,
+    generate_verification_set,
+)
+from invariant_clarification.demo import duplicate_removal_session
+from invariant_clarification.domain.candidates import OracleCandidate, Property
+from invariant_clarification.domain.enums import ClarificationAnswer, PropertyStatus
+from invariant_clarification.domain.errors import PersistenceConflictError, fail
+from invariant_clarification.persistence.sqlite import SessionStore
+from invariant_clarification.service.artifacts import (
+    ArtifactRecord,
+    ArtifactRepository,
+    SQLiteArtifactRepository,
+)
+from invariant_clarification.service.models import (
+    ReadinessDiagnosticResponse,
+    ReadinessResponse,
+    StateResponse,
+)
+from invariant_clarification.session import ClarificationSession
+
+_DEFAULT_PROJECT_ID = 'kt-02-control-scenario'
+_DEFAULT_SESSION_ID = 'kt-02-demo'
+
+
+class LocalVerificationService:
+    """Own one project's clarification session and its SQLite snapshots."""
+
+    def __init__(
+        self,
+        database_path: str | Path,
+        artifact_repository: ArtifactRepository | None = None,
+    ) -> None:
+        """Create a service backed by private SQLite databases."""
+        self._store = SessionStore(database_path)
+        self._artifact_repository = artifact_repository or SQLiteArtifactRepository(
+            database_path
+        )
+        self._session: ClarificationSession | None = None
+        self._verification_set: GeneratedVerificationSet | None = None
+        self._authorization: ImplementationAuthorization | None = None
+        self._change_evidence: OpenSpecChangeEvidence | None = None
+        self._basis_evidence: DecisionBasisEvidence | None = None
+        self._prepared_checks: tuple[PreparedCheckEvidence, ...] = ()
+        self._managed_artifacts: tuple[ArtifactRecord, ...] = ()
+
+    @Requirements(
+        'invariant-clarification:CORE_APP_0004',
+        'invariant-clarification:CORE_APP_0004.1',
+    )
+    def open_project(
+        self,
+        project_id: str = _DEFAULT_PROJECT_ID,
+        session_id: str | None = None,
+    ) -> StateResponse:
+        """Open an existing project or create its duplicate-removal session."""
+        if session_id is not None:
+            resolved_session_id = session_id
+        elif project_id == _DEFAULT_PROJECT_ID:
+            resolved_session_id = _DEFAULT_SESSION_ID
+        else:
+            resolved_session_id = f'{project_id}-duplicate-removal'
+        try:
+            session = self._store.load(resolved_session_id)
+        except KeyError:
+            session, _ = duplicate_removal_session()
+            snapshot = session.to_dict()
+            snapshot['project_id'] = project_id
+            snapshot['session_id'] = resolved_session_id
+            session = ClarificationSession.from_dict(snapshot)
+            self._session = session
+            self._verification_set = self._build_verification_set(session)
+            self._authorization = self._build_authorization_if_ready(
+                session,
+                self._verification_set,
+            )
+            self._store.save_snapshot(session, self._artifact_state())
+        if session.project_id != project_id:
+            fail(ValueError, 'project does not match stored session')
+        self._session = session
+        self._restore_or_create_artifacts(session)
+        return self._state_response()
+
+    @Requirements('invariant-clarification:CORE_APP_0004.1')
+    def get_state(self) -> StateResponse:
+        """Return the complete current project state."""
+        return self._state_response()
+
+    @Requirements(
+        'invariant-clarification:CORE_APP_0004.1',
+        'invariant-clarification:CORE_APP_0005',
+    )
+    def apply_answer(  # noqa: PLR0913
+        self,
+        answer: ClarificationAnswer | str,
+        expected_revision: int,
+        question_id: str | None = None,
+        *,
+        source: str = 'user',
+        basis: str = 'selected observation',
+        proposed_candidate: Mapping[str, object] | None = None,
+    ) -> StateResponse:
+        """Apply one answer after checking the client's expected revision."""
+        session = self._require_session()
+        self._check_revision(session, expected_revision)
+        resolved_question_id = question_id or self._question_id(session)
+        resolved_answer = (
+            answer
+            if isinstance(answer, ClarificationAnswer)
+            else ClarificationAnswer(answer)
+        )
+        working = ClarificationSession.from_dict(session.to_dict())
+        candidate = (
+            None
+            if proposed_candidate is None
+            else OracleCandidate.from_dict(proposed_candidate)
+        )
+        working.apply_answer(
+            resolved_question_id,
+            resolved_answer,
+            source=source,
+            basis=basis,
+            proposed_candidate=candidate,
+        )
+        verification_set = self._build_verification_set(working)
+        authorization = self._build_authorization_if_ready(
+            working,
+            verification_set,
+        )
+        self._store.save_snapshot(
+            working,
+            self._artifact_state(verification_set, authorization),
+        )
+        self._session = working
+        self._verification_set = verification_set
+        self._authorization = authorization
+        return self._state_response()
+
+    @Requirements(
+        'invariant-clarification:CORE_APP_0004.1',
+        'invariant-clarification:CORE_APP_0005',
+    )
+    def approve_rule(  # noqa: PLR0913, PLR0917
+        self,
+        candidate_id: str,
+        expected_revision: int,
+        scope: str,
+        source: str,
+        basis: str,
+        question_id: str | None = None,
+    ) -> StateResponse:
+        """Approve a candidate rule after checking the expected revision."""
+        session = self._require_session()
+        self._check_revision(session, expected_revision)
+        resolved_question_id = question_id or self._last_decision_question_id(session)
+        working = ClarificationSession.from_dict(session.to_dict())
+        working.approve_rule(
+            candidate_id=candidate_id,
+            scope=scope,
+            source=source,
+            basis=basis,
+            question_id=resolved_question_id,
+        )
+        verification_set = self._build_verification_set(working)
+        authorization = self._build_authorization_if_ready(
+            working,
+            verification_set,
+        )
+        managed_artifacts = self._managed_artifacts
+        if authorization is not None:
+            managed_artifacts = self._apply_artifact_revision(
+                working,
+                verification_set,
+                authorization,
+            )
+        self._store.save_snapshot(
+            working,
+            self._artifact_state(verification_set, authorization),
+        )
+        self._session = working
+        self._verification_set = verification_set
+        self._authorization = authorization
+        self._managed_artifacts = managed_artifacts
+        return self._state_response()
+
+    @Requirements('invariant-clarification:CORE_APP_0005')
+    def record_prepared_checks(
+        self,
+        checks: Sequence[Mapping[str, object]],
+        *,
+        change_id: str,
+        basis_id: str,
+        expected_revision: int | None = None,
+    ) -> StateResponse:
+        """Record external check evidence and authorize G2 when it passes."""
+        session = self._require_session()
+        if expected_revision is not None:
+            self._check_revision(session, expected_revision)
+        verification_set = self._require_verification_set()
+        if not checks or isinstance(checks, (str, bytes, bytearray)):
+            fail(ValueError, 'prepared checks required')
+        typed_checks = tuple(
+            self._prepared_check_from_mapping(check) for check in checks
+        )
+        requirement = verification_set.requirement_revision
+        change = OpenSpecChangeEvidence(
+            change_id=change_id,
+            scope=requirement.scope,
+            requirement_id=requirement.requirement_id,
+            revision=requirement.revision,
+            svc_ids=requirement.svc_ids,
+        )
+        basis = DecisionBasisEvidence(
+            basis_id=basis_id,
+            scope=requirement.scope,
+            requirement_id=requirement.requirement_id,
+            revision=requirement.revision,
+            svc_ids=requirement.svc_ids,
+        )
+        self._validate_prepared_checks(typed_checks, change, requirement)
+        working = ClarificationSession.from_dict(session.to_dict())
+        working._advance_revision()  # noqa: SLF001
+        next_verification_set = self._build_verification_set(working)
+        authorization = self._build_authorization_if_ready(
+            working,
+            next_verification_set,
+            change=change,
+            basis=basis,
+            checks=typed_checks,
+        )
+        managed_artifacts = self._managed_artifacts
+        if authorization is not None:
+            self._apply_artifact_revision(
+                working,
+                next_verification_set,
+                authorization,
+            )
+            managed_artifacts = self._artifact_repository.load_latest(
+                project_id=working.project_id,
+                session_id=working.session_id,
+            )
+        self._store.save_snapshot(
+            working,
+            self._artifact_state(
+                next_verification_set,
+                authorization,
+                change=change,
+                basis=basis,
+                prepared_checks=typed_checks,
+            ),
+        )
+        self._session = working
+        self._verification_set = next_verification_set
+        self._authorization = authorization
+        self._change_evidence = change
+        self._basis_evidence = basis
+        self._prepared_checks = typed_checks
+        self._managed_artifacts = managed_artifacts
+        return self._state_response()
+
+    @Requirements('invariant-clarification:CORE_APP_0004.1')
+    def check_readiness(self) -> ReadinessResponse:
+        """Return verification, clarification, and G2 readiness diagnostics."""
+        session = self._require_session()
+        verification_set = self._require_verification_set()
+        diagnostics: list[ReadinessDiagnosticResponse] = []
+        technical = assess_readiness(verification_set)
+        diagnostics.extend(
+            ReadinessDiagnosticResponse(
+                code=f'verification_{entry.code.lower()}',
+                message=entry.message,
+            )
+            for entry in technical.diagnostics
+        )
+        if session.current_question is not None:
+            diagnostics.append(
+                ReadinessDiagnosticResponse(
+                    code='open_question',
+                    message='Resolve the current clarification question.',
+                ),
+            )
+        if session.property_spec.status is not PropertyStatus.APPROVED:
+            diagnostics.append(
+                ReadinessDiagnosticResponse(
+                    code='rule_not_approved',
+                    message='Approve one candidate rule.',
+                ),
+            )
+        if self._authorization is None:
+            diagnostics.append(
+                ReadinessDiagnosticResponse(
+                    code='g2_not_authorized',
+                    message='Create a traceable G2 implementation authorization.',
+                ),
+            )
+        return ReadinessResponse(ready=not diagnostics, diagnostics=diagnostics)
+
+    def _state_response(self) -> StateResponse:
+        session = self._require_session()
+        readiness = self.check_readiness()
+        snapshot = session.to_dict()
+        verification_set = self._require_verification_set()
+        verification_snapshot = self._verification_set_dict(verification_set)
+        authorization_snapshot = self._authorization_dict(self._authorization)
+        artifact_results = [
+            {
+                'artifact_id': f'{verification_set.requirement_id}:verification-set',
+                'revision_id': (
+                    f'{verification_set.requirement_id}:verification-set:'
+                    f'{session.revision}'
+                ),
+                'kind': 'verification_set_revision',
+                'project_id': session.project_id,
+                'session_id': session.session_id,
+                'source_verification_set_revision': verification_set.revision,
+                'status': 'ready',
+                'revision': session.revision,
+                'payload': verification_snapshot,
+                'artifact': verification_snapshot,
+            },
+            *[
+                {
+                    'artifact_id': approval['candidate_id'],
+                    'revision_id': f'{approval["candidate_id"]}:{session.revision}',
+                    'kind': 'approved_rule',
+                    'project_id': session.project_id,
+                    'session_id': session.session_id,
+                    'source_verification_set_revision': verification_set.revision,
+                    'status': 'committed',
+                    'revision': session.revision,
+                    'payload': approval,
+                    'artifact': approval,
+                }
+                for approval in cast(list[dict[str, Any]], snapshot['approvals'])
+            ],
+            *[self._artifact_result(record) for record in self._managed_artifacts],
+        ]
+        if authorization_snapshot is not None:
+            artifact_results.append(
+                {
+                    'artifact_id': f'{session.session_id}:authorization',
+                    'revision_id': (
+                        f'{session.session_id}:authorization:{session.revision}'
+                    ),
+                    'kind': 'g2_authorization',
+                    'project_id': session.project_id,
+                    'session_id': session.session_id,
+                    'source_verification_set_revision': verification_set.revision,
+                    'status': 'authorized',
+                    'revision': session.revision,
+                    'payload': authorization_snapshot,
+                    'artifact': authorization_snapshot,
+                },
+            )
+        return StateResponse.model_validate(
+            {
+                'project_id': session.project_id,
+                'session_id': session.session_id,
+                'project_revision': session.revision,
+                'session_revision': session.revision,
+                'artifact_revision': session.revision,
+                'property_spec': snapshot['property_spec'],
+                'candidates': snapshot['candidates'],
+                'current_question': self._current_question(
+                    cast(dict[str, Any], snapshot),
+                ),
+                'observations': snapshot['evaluated_observations'],
+                'evaluated_observations': snapshot['evaluated_observations'],
+                'decisions': snapshot['decisions'],
+                'readiness': readiness,
+                'artifact_results': artifact_results,
+                'source_references': snapshot['source_references'],
+                'verification_set': verification_snapshot,
+                'authorization': authorization_snapshot,
+            },
+        )
+
+    @staticmethod
+    def _artifact_result(record: ArtifactRecord) -> dict[str, object]:
+        """Convert an adapter record to the public response shape."""
+        payload = dict(record.payload)
+        return {
+            'artifact_id': record.artifact_id,
+            'revision_id': record.revision_id,
+            'kind': record.kind,
+            'project_id': record.project_id,
+            'session_id': record.session_id,
+            'source_verification_set_revision': (
+                record.source_verification_set_revision
+            ),
+            'status': record.status,
+            'revision': record.revision,
+            'payload': payload,
+            'artifact': payload,
+        }
+
+    def _apply_artifact_revision(
+        self,
+        session: ClarificationSession,
+        verification_set: GeneratedVerificationSet,
+        authorization: ImplementationAuthorization | None,
+    ) -> tuple[ArtifactRecord, ...]:
+        """Commit all managed G2 artifacts through the repository adapter."""
+        if authorization is None:
+            fail(RuntimeError, 'G2 authorization required before artifact operation')
+        requirement = verification_set.requirement_revision
+        expected_revision = (
+            0 if not self._managed_artifacts else self._managed_artifacts[0].revision
+        )
+        artifacts = {
+            'requirement': {
+                'artifact_id': requirement.requirement_id,
+                'status': 'committed',
+                'payload': self._requirement_dict(requirement),
+            },
+            'verification': {
+                'artifact_id': f'{verification_set.requirement_id}:verification',
+                'status': 'committed',
+                'payload': self._verification_set_dict(verification_set),
+            },
+            'change': {
+                'artifact_id': authorization.change.change_id,
+                'status': 'committed',
+                'payload': {
+                    'change_id': authorization.change.change_id,
+                    'scope': authorization.change.scope,
+                    'requirement_id': authorization.change.requirement_id,
+                    'revision': authorization.change.revision,
+                    'svc_ids': list(authorization.change.svc_ids),
+                },
+            },
+            'decision': {
+                'artifact_id': authorization.basis.basis_id,
+                'status': 'committed',
+                'payload': {
+                    'basis_id': authorization.basis.basis_id,
+                    'scope': authorization.basis.scope,
+                    'requirement_id': authorization.basis.requirement_id,
+                    'revision': authorization.basis.revision,
+                    'svc_ids': list(authorization.basis.svc_ids),
+                },
+            },
+            'authorization': {
+                'artifact_id': f'{session.session_id}:authorization',
+                'status': 'authorized',
+                'payload': self._authorization_dict(authorization),
+            },
+        }
+        return self._artifact_repository.apply_revision(
+            project_id=session.project_id,
+            session_id=session.session_id,
+            revision=session.revision,
+            expected_revision=expected_revision,
+            source_verification_set_revision=verification_set.revision,
+            artifacts=artifacts,
+        )
+
+    def _build_verification_set(
+        self,
+        session: ClarificationSession,
+    ) -> GeneratedVerificationSet:
+        """Generate artifacts from the selected duplicate-removal candidate."""
+        selected_ids = {approval.candidate_id for approval in session.approvals}
+        selected = next(
+            (
+                candidate
+                for candidate in session.candidates
+                if candidate.candidate_id in selected_ids
+            ),
+            next(
+                (
+                    candidate
+                    for candidate in session.candidates
+                    if candidate.candidate_id == 'C2'
+                    and candidate.status.value == 'active'
+                ),
+                session.candidates[0],
+            ),
+        )
+        requirement = RequirementRevision(
+            requirement_id='CORE_APP_0001',
+            revision=session.property_spec.revision,
+            description=session.property_spec.description,
+            scope=session.property_spec.scope,
+            required_data=session.property_spec.required_data,
+            svc_ids=('SVC_CORE_APP_0001',),
+            interpretation=selected.interpretation,
+            applicability_expression=selected.applicability_expression,
+            sufficiency_expression=selected.sufficiency_expression,
+            predicate_expression=selected.predicate_expression,
+        )
+        verification_set = generate_verification_set(requirement)
+        if session.property_spec.status is PropertyStatus.APPROVED:
+            property_model = replace(
+                verification_set.property,
+                status=PropertyStatus.APPROVED,
+            )
+            generated_candidate = replace(
+                verification_set.candidate,
+                status=selected.status,
+            )
+            wrapper = AtddVerificationWrapper(
+                requirement_id=verification_set.requirement_id,
+                svc_ids=verification_set.svc_ids,
+                generated_set_revision=verification_set.revision,
+                candidate=generated_candidate,
+            )
+            verification_set = replace(
+                verification_set,
+                property=property_model,
+                candidate=generated_candidate,
+                wrapper=wrapper,
+            )
+        return verification_set
+
+    @staticmethod
+    def _prepared_check_from_mapping(
+        source: Mapping[str, object],
+    ) -> PreparedCheckEvidence:
+        """Parse one external prepared-check record."""
+        if not isinstance(source, Mapping):
+            fail(TypeError, 'prepared check mapping required')
+        return PreparedCheckEvidence(
+            check_id=cast(str, source.get('check_id')),
+            change_id=cast(str, source.get('change_id')),
+            scope=cast(str, source.get('scope')),
+            requirement_id=cast(str, source.get('requirement_id')),
+            revision=cast(int, source.get('revision')),
+            svc_ids=tuple(
+                cast(Sequence[str], source.get('svc_ids')),
+            ),
+            passed=cast(bool, source.get('passed')),
+        )
+
+    @staticmethod
+    def _validate_prepared_checks(
+        checks: Sequence[PreparedCheckEvidence],
+        change: OpenSpecChangeEvidence,
+        requirement: RequirementRevision,
+    ) -> None:
+        """Validate external checks against the current traceability scope."""
+        expected = (
+            requirement.requirement_id,
+            requirement.revision,
+            requirement.svc_ids,
+        )
+        for check in checks:
+            if (
+                check.change_id != change.change_id
+                or check.scope != requirement.scope
+                or (check.requirement_id, check.revision, check.svc_ids) != expected
+            ):
+                fail(ValueError, 'prepared check evidence does not match scope')
+
+    def _build_authorization_if_ready(
+        self,
+        session: ClarificationSession | None = None,
+        verification_set: GeneratedVerificationSet | None = None,
+        *,
+        change: OpenSpecChangeEvidence | None = None,
+        basis: DecisionBasisEvidence | None = None,
+        checks: Sequence[PreparedCheckEvidence] | None = None,
+    ) -> ImplementationAuthorization | None:
+        """Create G2 only from externally supplied passed evidence."""
+        session = session or self._require_session()
+        verification_set = verification_set or self._require_verification_set()
+        if session.property_spec.status is not PropertyStatus.APPROVED:
+            return None
+        if session.current_question is not None or not session.approvals:
+            return None
+        change = change or self._change_evidence
+        basis = basis or self._basis_evidence
+        checks = tuple(checks) if checks is not None else self._prepared_checks
+        if change is None or basis is None or not checks:
+            return None
+        if any(not check.passed for check in checks):
+            return None
+        try:
+            return authorize_implementation(
+                change=change,
+                basis=basis,
+                requirement_revisions=(verification_set.requirement_revision,),
+                prepared_checks=checks,
+                verification_set=verification_set,
+            )
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _change_dict(
+        change: OpenSpecChangeEvidence | None,
+    ) -> dict[str, object] | None:
+        """Serialize external change evidence."""
+        if change is None:
+            return None
+        return {
+            'change_id': change.change_id,
+            'scope': change.scope,
+            'requirement_id': change.requirement_id,
+            'revision': change.revision,
+            'svc_ids': list(change.svc_ids),
+        }
+
+    @staticmethod
+    def _basis_dict(
+        basis: DecisionBasisEvidence | None,
+    ) -> dict[str, object] | None:
+        """Serialize external decision basis evidence."""
+        if basis is None:
+            return None
+        return {
+            'basis_id': basis.basis_id,
+            'scope': basis.scope,
+            'requirement_id': basis.requirement_id,
+            'revision': basis.revision,
+            'svc_ids': list(basis.svc_ids),
+        }
+
+    @staticmethod
+    def _check_dict(check: PreparedCheckEvidence) -> dict[str, object]:
+        """Serialize one external prepared check."""
+        return {
+            'check_id': check.check_id,
+            'change_id': check.change_id,
+            'scope': check.scope,
+            'requirement_id': check.requirement_id,
+            'revision': check.revision,
+            'svc_ids': list(check.svc_ids),
+            'passed': check.passed,
+        }
+
+    def _artifact_state(
+        self,
+        verification_set: GeneratedVerificationSet | None = None,
+        authorization: ImplementationAuthorization | None = None,
+        *,
+        change: OpenSpecChangeEvidence | None = None,
+        basis: DecisionBasisEvidence | None = None,
+        prepared_checks: Sequence[PreparedCheckEvidence] | None = None,
+    ) -> dict[str, object]:
+        """Build the persisted artifact snapshot for the current session."""
+        if verification_set is None:
+            verification_set = self._require_verification_set()
+            authorization = self._authorization
+        if change is None:
+            change = self._change_evidence
+        if basis is None:
+            basis = self._basis_evidence
+        if prepared_checks is None:
+            prepared_checks = self._prepared_checks
+        return {
+            'verification_set': self._verification_set_dict(verification_set),
+            'authorization': self._authorization_dict(authorization),
+            'change': self._change_dict(change),
+            'basis': self._basis_dict(basis),
+            'prepared_checks': [self._check_dict(check) for check in prepared_checks],
+        }
+
+    def _restore_artifacts(self, snapshot: dict[str, object]) -> None:
+        """Restore artifacts and revalidate authorization evidence."""
+        verification = snapshot.get('verification_set')
+        if not isinstance(verification, dict):
+            fail(TypeError, 'verification set artifact required')
+        verification_set = self._verification_set_from_dict(verification)
+        change = None
+        basis = None
+        checks: tuple[PreparedCheckEvidence, ...] = ()
+        try:
+            change_source = snapshot.get('change')
+            basis_source = snapshot.get('basis')
+            checks_source = snapshot.get('prepared_checks')
+            if (
+                isinstance(change_source, dict)
+                and isinstance(basis_source, dict)
+                and isinstance(checks_source, list)
+            ):
+                change = OpenSpecChangeEvidence(
+                    change_id=change_source['change_id'],
+                    scope=change_source['scope'],
+                    requirement_id=change_source['requirement_id'],
+                    revision=change_source['revision'],
+                    svc_ids=tuple(change_source['svc_ids']),
+                )
+                basis = DecisionBasisEvidence(
+                    basis_id=basis_source['basis_id'],
+                    scope=basis_source['scope'],
+                    requirement_id=basis_source['requirement_id'],
+                    revision=basis_source['revision'],
+                    svc_ids=tuple(basis_source['svc_ids']),
+                )
+                checks = tuple(
+                    self._prepared_check_from_mapping(check) for check in checks_source
+                )
+                self._validate_prepared_checks(
+                    checks,
+                    change,
+                    verification_set.requirement_revision,
+                )
+        except (KeyError, TypeError, ValueError):
+            change = None
+            basis = None
+            checks = ()
+        authorization = None
+        authorization_source = snapshot.get('authorization')
+        if (
+            isinstance(authorization_source, dict)
+            and change is not None
+            and basis is not None
+            and checks
+        ):
+            try:
+                restored = self._authorization_from_dict(authorization_source)
+                authorization = self._revalidate_authorization(
+                    restored,
+                    verification_set,
+                )
+            except (TypeError, ValueError):
+                authorization = None
+        self._verification_set = verification_set
+        self._change_evidence = change
+        self._basis_evidence = basis
+        self._prepared_checks = checks
+        self._authorization = authorization
+
+    @staticmethod
+    def _requirement_dict(
+        requirement: RequirementRevision,
+    ) -> dict[str, Any]:
+        return {
+            'requirement_id': requirement.requirement_id,
+            'revision': requirement.revision,
+            'description': requirement.description,
+            'scope': requirement.scope,
+            'required_data': list(requirement.required_data),
+            'svc_ids': list(requirement.svc_ids),
+            'interpretation': requirement.interpretation,
+            'applicability_expression': requirement.applicability_expression,
+            'sufficiency_expression': requirement.sufficiency_expression,
+            'predicate_expression': requirement.predicate_expression,
+        }
+
+    @staticmethod
+    def _requirement_from_dict(
+        source: dict[str, Any],
+    ) -> RequirementRevision:
+        return RequirementRevision(
+            requirement_id=source['requirement_id'],
+            revision=source['revision'],
+            description=source['description'],
+            scope=source['scope'],
+            required_data=tuple(source['required_data']),
+            svc_ids=tuple(source['svc_ids']),
+            interpretation=source.get('interpretation'),
+            applicability_expression=source.get('applicability_expression'),
+            sufficiency_expression=source.get('sufficiency_expression'),
+            predicate_expression=source.get('predicate_expression'),
+        )
+
+    @classmethod
+    def _verification_set_dict(
+        cls,
+        verification_set: GeneratedVerificationSet,
+    ) -> dict[str, Any]:
+        wrapper = verification_set.wrapper
+        return {
+            'requirement_id': verification_set.requirement_id,
+            'requirement_revision': cls._requirement_dict(
+                verification_set.requirement_revision,
+            ),
+            'revision': verification_set.revision,
+            'property': (
+                None
+                if verification_set.property is None
+                else verification_set.property.to_dict()
+            ),
+            'candidate': (
+                None
+                if verification_set.candidate is None
+                else verification_set.candidate.to_dict()
+            ),
+            'wrapper': (
+                None
+                if wrapper is None
+                else {
+                    'requirement_id': wrapper.requirement_id,
+                    'svc_ids': list(wrapper.svc_ids),
+                    'generated_set_revision': wrapper.generated_set_revision,
+                    'candidate': wrapper.candidate.to_dict(),
+                    'supported_observation_shapes': list(
+                        wrapper.supported_observation_shapes,
+                    ),
+                }
+            ),
+            'svc_ids': list(verification_set.svc_ids),
+        }
+
+    @classmethod
+    def _verification_set_from_dict(
+        cls,
+        source: dict[str, Any],
+    ) -> GeneratedVerificationSet:
+        candidate_source = source.get('candidate')
+        candidate = (
+            None
+            if candidate_source is None
+            else OracleCandidate.from_dict(candidate_source)
+        )
+        wrapper_source = source.get('wrapper')
+        wrapper = None
+        if isinstance(wrapper_source, dict) and candidate is not None:
+            wrapper = AtddVerificationWrapper(
+                requirement_id=wrapper_source['requirement_id'],
+                svc_ids=tuple(wrapper_source['svc_ids']),
+                generated_set_revision=wrapper_source['generated_set_revision'],
+                candidate=OracleCandidate.from_dict(wrapper_source['candidate']),
+                supported_observation_shapes=tuple(
+                    wrapper_source['supported_observation_shapes'],
+                ),
+            )
+        property_source = source.get('property')
+        return GeneratedVerificationSet(
+            requirement_id=source['requirement_id'],
+            requirement_revision=cls._requirement_from_dict(
+                source['requirement_revision'],
+            ),
+            revision=source['revision'],
+            property=(
+                None if property_source is None else Property.from_dict(property_source)
+            ),
+            candidate=candidate,
+            wrapper=wrapper,
+            svc_ids=tuple(source['svc_ids']),
+        )
+
+    @staticmethod
+    def _authorization_dict(
+        authorization: ImplementationAuthorization | None,
+    ) -> dict[str, Any] | None:
+        if authorization is None:
+            return None
+        return {
+            'level': authorization.level,
+            'change': {
+                'change_id': authorization.change.change_id,
+                'scope': authorization.change.scope,
+                'requirement_id': authorization.change.requirement_id,
+                'revision': authorization.change.revision,
+                'svc_ids': list(authorization.change.svc_ids),
+            },
+            'requirement_revisions': [
+                LocalVerificationService._requirement_dict(revision)
+                for revision in authorization.requirement_revisions
+            ],
+            'basis': {
+                'basis_id': authorization.basis.basis_id,
+                'scope': authorization.basis.scope,
+                'requirement_id': authorization.basis.requirement_id,
+                'revision': authorization.basis.revision,
+                'svc_ids': list(authorization.basis.svc_ids),
+            },
+            'prepared_checks': [
+                {
+                    'check_id': check.check_id,
+                    'change_id': check.change_id,
+                    'scope': check.scope,
+                    'requirement_id': check.requirement_id,
+                    'revision': check.revision,
+                    'svc_ids': list(check.svc_ids),
+                    'passed': check.passed,
+                }
+                for check in authorization.prepared_checks
+            ],
+            'generated_set_revision': authorization.generated_set_revision,
+        }
+
+    @classmethod
+    def _authorization_from_dict(
+        cls,
+        source: dict[str, Any],
+    ) -> ImplementationAuthorization:
+        change_source = source['change']
+        basis_source = source['basis']
+        change = OpenSpecChangeEvidence(
+            change_id=change_source['change_id'],
+            scope=change_source['scope'],
+            requirement_id=change_source['requirement_id'],
+            revision=change_source['revision'],
+            svc_ids=tuple(change_source['svc_ids']),
+        )
+        basis = DecisionBasisEvidence(
+            basis_id=basis_source['basis_id'],
+            scope=basis_source['scope'],
+            requirement_id=basis_source['requirement_id'],
+            revision=basis_source['revision'],
+            svc_ids=tuple(basis_source['svc_ids']),
+        )
+        checks = tuple(
+            PreparedCheckEvidence(
+                check_id=check['check_id'],
+                change_id=check['change_id'],
+                scope=check['scope'],
+                requirement_id=check['requirement_id'],
+                revision=check['revision'],
+                svc_ids=tuple(check['svc_ids']),
+                passed=check['passed'],
+            )
+            for check in source['prepared_checks']
+        )
+        revisions = tuple(
+            cls._requirement_from_dict(revision)
+            for revision in source['requirement_revisions']
+        )
+        return ImplementationAuthorization(
+            level=source['level'],
+            change=change,
+            requirement_revisions=revisions,
+            basis=basis,
+            prepared_checks=checks,
+            generated_set_revision=source['generated_set_revision'],
+        )
+
+    @staticmethod
+    def _revalidate_authorization(
+        authorization: ImplementationAuthorization,
+        verification_set: GeneratedVerificationSet,
+    ) -> ImplementationAuthorization:
+        """Validate restored evidence against the restored verification set."""
+        return authorize_implementation(
+            change=authorization.change,
+            basis=authorization.basis,
+            requirement_revisions=authorization.requirement_revisions,
+            prepared_checks=authorization.prepared_checks,
+            verification_set=verification_set,
+        )
+
+    def _require_verification_set(self) -> GeneratedVerificationSet:
+        if self._verification_set is None:
+            fail(RuntimeError, 'verification set is not open')
+        return self._verification_set
+
+    def _restore_or_create_artifacts(self, session: ClarificationSession) -> None:
+        """Restore persisted artifacts or create the initial revision."""
+        try:
+            artifacts = self._store.load_artifacts(session.session_id)
+        except KeyError:
+            self._verification_set = self._build_verification_set(session)
+            self._authorization = self._build_authorization_if_ready(
+                session,
+                self._verification_set,
+            )
+            self._restore_managed_artifacts(session)
+            return
+        if artifacts.get('revision') != session.revision:
+            verification_set = self._build_verification_set(session)
+            authorization = self._build_authorization_if_ready(
+                session,
+                verification_set,
+            )
+            self._store.save_snapshot(
+                session,
+                self._artifact_state(verification_set, authorization),
+            )
+            self._verification_set = verification_set
+            self._authorization = authorization
+            self._restore_managed_artifacts(session)
+            return
+        self._restore_artifacts(artifacts)
+        self._restore_managed_artifacts(session)
+
+    def _restore_managed_artifacts(self, session: ClarificationSession) -> None:
+        """Restore managed records and fail closed on binding drift."""
+        try:
+            records = self._artifact_repository.load_latest(
+                project_id=session.project_id,
+                session_id=session.session_id,
+            )
+        except KeyError:
+            self._managed_artifacts = ()
+            return
+        verification_set = self._require_verification_set()
+        if any(
+            record.source_verification_set_revision != verification_set.revision
+            for record in records
+        ):
+            self._managed_artifacts = ()
+            self._authorization = None
+            return
+        self._managed_artifacts = records
+        if not any(record.kind == 'authorization' for record in records):
+            self._authorization = None
+
+    @staticmethod
+    def _current_question(snapshot: dict[str, Any]) -> dict[str, Any] | None:
+        current_id = snapshot['current_question_id']
+        return next(
+            (
+                question
+                for question in snapshot['questions']
+                if question['question_id'] == current_id
+            ),
+            None,
+        )
+
+    @staticmethod
+    def _check_revision(session: ClarificationSession, expected_revision: int) -> None:
+        if expected_revision != session.revision:
+            fail(
+                PersistenceConflictError,
+                'expected revision does not match current revision',
+            )
+
+    @staticmethod
+    def _question_id(session: ClarificationSession) -> str:
+        if session.current_question is None:
+            fail(ValueError, 'current question required')
+        return session.current_question.question_id
+
+    @staticmethod
+    def _last_decision_question_id(session: ClarificationSession) -> str:
+        if not session.decisions:
+            fail(ValueError, 'decision required')
+        return session.decisions[-1].question_id
+
+    def _require_session(self) -> ClarificationSession:
+        if self._session is None:
+            fail(RuntimeError, 'project is not open')
+        return self._session
+
+
+@Requirements(
+    'invariant-clarification:CORE_APP_0004',
+    'invariant-clarification:CORE_APP_0004.2',
+)
+def create_mcp_server(service: LocalVerificationService) -> FastMCP:  # noqa: C901
+    """Create one FastMCP server exposing the application operations."""
+    mcp = FastMCP('Invariant Clarifier')
+
+    @mcp.tool
+    def open_project(
+        project_id: str = _DEFAULT_PROJECT_ID,
+        session_id: str | None = None,
+    ) -> StateResponse:
+        """Open or create the duplicate-removal project."""
+        return service.open_project(project_id, session_id)
+
+    @mcp.tool
+    def get_state() -> StateResponse:
+        """Return the current project state."""
+        return service.get_state()
+
+    @mcp.tool
+    def apply_answer(  # noqa: PLR0913, PLR0917
+        answer: str,
+        expected_revision: int,
+        question_id: str | None = None,
+        source: str = 'user',
+        basis: str = 'selected observation',
+        proposed_candidate: Mapping[str, object] | None = None,
+    ) -> StateResponse:
+        """Apply a clarification answer through the local service."""
+        return service.apply_answer(
+            answer,
+            expected_revision,
+            question_id,
+            source=source,
+            basis=basis,
+            proposed_candidate=proposed_candidate,
+        )
+
+    @mcp.tool
+    def approve_rule(  # noqa: PLR0913, PLR0917
+        candidate_id: str,
+        expected_revision: int,
+        scope: str,
+        source: str,
+        basis: str,
+        question_id: str | None = None,
+    ) -> StateResponse:
+        """Approve a candidate rule through the local service."""
+        return service.approve_rule(
+            candidate_id,
+            expected_revision,
+            scope,
+            source,
+            basis,
+            question_id,
+        )
+
+    @mcp.tool
+    def record_prepared_checks(
+        checks: Sequence[Mapping[str, object]],
+        change_id: str,
+        basis_id: str,
+        expected_revision: int | None = None,
+    ) -> StateResponse:
+        """Record external prepared checks and authorize G2 when all pass."""
+        return service.record_prepared_checks(
+            checks,
+            change_id=change_id,
+            basis_id=basis_id,
+            expected_revision=expected_revision,
+        )
+
+    @mcp.tool
+    def check_readiness() -> ReadinessResponse:
+        """Return current readiness diagnostics."""
+        return service.check_readiness()
+
+    return mcp
+
+
+def run_mcp_server(
+    host: str = '127.0.0.1',
+    port: int = 8000,
+    database_path: str | Path = 'invariant.sqlite3',
+) -> None:
+    """Run the application MCP server over Streamable HTTP."""
+    server = create_mcp_server(LocalVerificationService(database_path))
+    server.run(transport='streamable-http', host=host, port=port)
