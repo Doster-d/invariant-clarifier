@@ -56,8 +56,8 @@ uv run --locked invariant-clarifier tui \
 
    Передайте также `change_id`, `basis_id` и, если состояние изменилось,
    `expected_revision` самого MCP tool.
-10. Если хотя бы одна проверка имеет `passed: false`, ожидайте отказ операции
-    и сохранение заблокированного readiness.
+10. Если хотя бы одна проверка имеет `passed: false`, ожидайте сохранения
+    проверки без G2 authorization. Readiness должен оставаться заблокированным.
 11. Убедитесь, что TUI показывает G2 authorization и revision артефактов.
 12. Перезапустите сервис и TUI с той же базой.
 13. Убедитесь, что решение, approval, readiness и artifact revisions восстановлены.
