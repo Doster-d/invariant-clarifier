@@ -20,7 +20,7 @@ _VARIABLES = MappingProxyType(
         'result': cel.Type.DYN,
         'exception': cel.Type.DYN,
         'applicable': cel.Type.DYN,
-        'sufficient': cel.Type.DYN,
+        'sufficient': cel.Type.BOOL,
     }
 )
 SUPPORTED_VARIABLES = frozenset(_VARIABLES)
