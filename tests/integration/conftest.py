@@ -9,6 +9,7 @@ from tests.integration.workspace_fixtures import (
     WORKTREE_NOTES,
     Workspace,
 )
+from tests.integration.workspace_git import initialize_git
 
 
 @pytest.fixture
@@ -17,7 +18,7 @@ def workspace(tmp_path: Path) -> Workspace:
     root = tmp_path / 'workspace'
     root.mkdir()
     repository = Workspace(root, tmp_path / 'service.sqlite3')
-    _initialize_git(repository)
+    initialize_git(root)
     notes = root / NOTES_FILE
     notes.write_text('tracked\n')
     repository.git('add', '--', NOTES_FILE)
@@ -26,17 +27,3 @@ def workspace(tmp_path: Path) -> Workspace:
     repository.git('add', '--', NOTES_FILE)
     notes.write_bytes(WORKTREE_NOTES)
     return repository
-
-
-def _initialize_git(repository: Workspace) -> None:
-    repository.git('init', '--quiet', '--template=')
-    hooks = repository.root / '.git/hooks'
-    hooks.mkdir()
-    for key, setting in {
-        'user.email': 'tests@example.invalid',
-        'user.name': 'Integration Tests',
-        'commit.gpgsign': 'false',
-        'core.autocrlf': 'false',
-        'core.hooksPath': str(hooks),
-    }.items():
-        repository.git('config', key, setting)

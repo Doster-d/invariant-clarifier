@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy.exc import IntegrityError
-from tests.integration.workspace_git import git_text
+from tests.integration.workspace_fixtures import STAGED_NOTES, WORKTREE_NOTES
+from tests.integration.workspace_git import git_bytes, git_text, initialize_git
 
 from invariant_clarification.domain.errors import PersistenceConflictError
 from invariant_clarification.service import LocalVerificationService
@@ -38,11 +39,7 @@ def _git(root: Path, *arguments: str) -> str:
 
 
 def _git_workspace(root: Path) -> None:
-    _git(root, 'init', '--quiet')
-    _git(root, 'config', 'user.email', 'tests@example.invalid')
-    _git(root, 'config', 'commit.gpgsign', 'false')
-    _git(root, 'config', 'core.hooksPath', str(root / '.git' / 'hooks'))
-    _git(root, 'config', 'user.name', 'Integration Tests')
+    initialize_git(root)
     (root / 'README.md').write_text('unrelated\n')
     _git(root, 'add', '--', 'README.md')
     _git(root, 'commit', '--quiet', '-m', 'chore: initial project')
@@ -212,9 +209,9 @@ def test_workspace_sequential_revisions_keep_unrelated_index_and_worktree(
         tmp_path,
         sqlite_path=tmp_path / 'artifacts.sqlite3',
     )
-    (tmp_path / 'staged.txt').write_text('staged\n')
+    (tmp_path / 'staged.txt').write_bytes(STAGED_NOTES)
     _git(tmp_path, 'add', '--', 'staged.txt')
-    (tmp_path / 'README.md').write_text('unstaged\n')
+    (tmp_path / 'README.md').write_bytes(WORKTREE_NOTES)
     commits = []
     for revision in (1, 2):
         records = repository.apply_revision(
@@ -237,9 +234,9 @@ def test_workspace_sequential_revisions_keep_unrelated_index_and_worktree(
             commit_id,
         ).splitlines() == list(records[0].changed_paths)
         assert _git(tmp_path, 'diff', '--cached', '--name-only') == 'staged.txt'
-        assert _git(tmp_path, 'diff', '--', 'README.md')
-        assert (tmp_path / 'staged.txt').read_text() == 'staged\n'
-        assert (tmp_path / 'README.md').read_text() == 'unstaged\n'
+        assert git_bytes(tmp_path, 'show', ':staged.txt') == STAGED_NOTES
+        assert (tmp_path / 'staged.txt').read_bytes() == STAGED_NOTES
+        assert (tmp_path / 'README.md').read_bytes() == WORKTREE_NOTES
     assert commits[0] != commits[1]
     pointer = tmp_path / '.invariant-clarification/artifacts/current.json'
     assert json.loads(pointer.read_text())['revision'] == 2  # noqa: PLR2004
@@ -357,9 +354,9 @@ def test_workspace_recovers_from_rejected_commit(tmp_path: Path) -> None:
     first = _apply_workspace_revision(repository)
     pointer = tmp_path / _MANAGED_ARTIFACTS / 'current.json'
     original = pointer.read_bytes()
-    (tmp_path / 'staged.txt').write_text('staged\n')
+    (tmp_path / 'staged.txt').write_bytes(STAGED_NOTES)
     _git(tmp_path, 'add', '--', 'staged.txt')
-    (tmp_path / 'README.md').write_text('unstaged\n')
+    (tmp_path / 'README.md').write_bytes(WORKTREE_NOTES)
     hook = tmp_path / '.git/hooks/pre-commit'
     hook.write_text('#!/bin/sh\nprintf "test commit rejection\\n" >&2\nexit 1\n')
     hook.chmod(0o700)
@@ -371,7 +368,8 @@ def test_workspace_recovers_from_rejected_commit(tmp_path: Path) -> None:
     assert _git(tmp_path, 'status', '--porcelain', '--', _MANAGED_ARTIFACTS) == ''
     assert _git(tmp_path, 'rev-parse', 'HEAD') == first[0].commit_id
     assert _git(tmp_path, 'diff', '--cached', '--name-only') == 'staged.txt'
-    assert (tmp_path / 'README.md').read_text() == 'unstaged\n'
+    assert git_bytes(tmp_path, 'show', ':staged.txt') == STAGED_NOTES
+    assert (tmp_path / 'README.md').read_bytes() == WORKTREE_NOTES
     assert (
         repository.load_latest(project_id='project-1', session_id='session-1') == first
     )
@@ -492,11 +490,20 @@ def test_workspace_rejects_noncanonical_committed_line_endings(tmp_path: Path) -
     _apply_workspace_revision(repository)
     path = f'{_MANAGED_ARTIFACTS}/revisions/1/requirement.json'
     projection = tmp_path / path
-    projection.write_bytes(projection.read_bytes().replace(b'\n', b'\r\n'))
+    canonical = projection.read_bytes()
+    noncanonical = canonical.replace(b'\n', b'\r\n')
+    projection.write_bytes(noncanonical)
     _git(tmp_path, 'add', '--', path)
     _git(tmp_path, 'commit', '--quiet', '--amend', '--no-edit')
+    assert git_bytes(tmp_path, 'show', f'HEAD:{path}') == noncanonical
+    # Keep the working copy canonical without changing the commit or Git status.
+    _git(tmp_path, 'update-index', '--assume-unchanged', '--', path)
+    projection.write_bytes(canonical)
+    assert _git(tmp_path, 'status', '--porcelain', '--', _MANAGED_ARTIFACTS) == ''
 
-    with pytest.raises(PersistenceConflictError, match='content mismatch'):
+    with pytest.raises(
+        PersistenceConflictError, match='committed projection content mismatch'
+    ):
         repository.load_latest(project_id='project-1', session_id='session-1')
 
 
