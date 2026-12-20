@@ -3,6 +3,7 @@
 
 from collections.abc import Callable, Generator, Iterable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from sys import modules
 from typing import Protocol, cast
 
@@ -32,6 +33,7 @@ class PytestItem(Protocol):
     """Minimal collected node interface supplied by pytest."""
 
     nodeid: str
+    path: Path
 
     def get_closest_marker(self, name: str) -> object | None:
         """Look up an inherited or local mark by name."""

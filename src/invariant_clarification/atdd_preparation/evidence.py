@@ -39,6 +39,7 @@ class PreparationReason(StrEnum):
     NOT_COLLECTED = 'not_collected'
     DUPLICATE_NODE = 'duplicate_node'
     UNEXPECTED_NODE = 'unexpected_node'
+    WRONG_TEST_PATH = 'wrong_test_path'
     UNSUPPORTED_ITEM = 'unsupported_item'
     FIXTURE_FAILED = 'fixture_failed'
     PHASES_INCOMPLETE = 'phases_incomplete'

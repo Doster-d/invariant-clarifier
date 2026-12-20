@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable
+from pathlib import Path
 from types import MappingProxyType
 
 from invariant_clarification.atdd_preparation.evidence import (
@@ -106,9 +107,12 @@ class PreparationPlugin:  # noqa: WPS214
     plugins are unsupported. Use a standalone host with plugin autoload disabled.
     """
 
-    def __init__(self, checks: Iterable[ExpectedCheck]) -> None:
-        """Validate a non-empty manifest of unique, exact node IDs."""
+    def __init__(
+        self, checks: Iterable[ExpectedCheck], *, project_root: Path | None = None
+    ) -> None:
+        """Validate exact node IDs and bind collection to a root when supplied."""
         self._checks = _check_ids(checks)
+        self._project_root = project_root
         self._scoped = ScopedHooks(self._checks)
         self._collected: Counter[str] = Counter()
         self._xfail_nodes: set[str] = set()
@@ -127,6 +131,10 @@ class PreparationPlugin:  # noqa: WPS214
         native_function = pytest_host().Function
         for node in session.items:
             self._collected[node.nodeid] += 1
+            if self._wrong_path(node.nodeid, node.path):
+                self._session_issues.append(
+                    PreparationIssue(PreparationReason.WRONG_TEST_PATH, node.nodeid)
+                )
             if not is_native(node, native_function):
                 self._unsupported_nodes.add(node.nodeid)
             if ignore_xfail or node.get_closest_marker('xfail') is not None:
@@ -256,6 +264,12 @@ class PreparationPlugin:  # noqa: WPS214
         if node_id in self._xfail_nodes:
             return PreparationIssue(PreparationReason.XFAIL, node_id)
         return None
+
+    def _wrong_path(self, node_id: str, actual: Path) -> bool:
+        root = self._project_root
+        if root is None or node_id not in self._checks:
+            return False
+        return actual != root / node_id.partition('::')[0]
 
 
 def _oracle_signal(

@@ -4,6 +4,7 @@
 
 - [x] 1.1 Resolve one root requirement and its effective automated cases from a local Reqstool export.
 - [x] 1.2 Verify preparation with real pytest: distinguish expected CEL `F`, pass, and technical errors.
+- [x] 1.3 Generate the exact CEL and pytest file plan and verify the resulting preparation receipt.
 
 ## 2. Native workspace
 
