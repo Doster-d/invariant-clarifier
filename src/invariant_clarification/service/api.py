@@ -30,6 +30,7 @@ from invariant_clarification.demo import duplicate_removal_session
 from invariant_clarification.domain.candidates import OracleCandidate, Property
 from invariant_clarification.domain.enums import ClarificationAnswer, PropertyStatus
 from invariant_clarification.domain.errors import PersistenceConflictError, fail
+from invariant_clarification.persistence.schema import WorkspaceWriteIntent
 from invariant_clarification.persistence.sqlite import (
     SessionStore,
     WorkspaceWriteJournal,
@@ -492,16 +493,27 @@ class LocalVerificationService:
         repository = self._artifact_repository
         expected = self._managed_artifacts[0].revision if self._managed_artifacts else 0
         apply_revision = repository.apply_revision
+        pending = None
         if isinstance(repository, WorkspaceArtifactRepository):
-            expected, base, bound = self._begin_workspace_transition(
+            pending = self._begin_workspace_transition(
                 session,
                 snapshot,
                 repository,
                 expected,
             )
+            expected = pending.expected_managed_revision
             apply_revision = partial(
                 repository.apply_revision,
-                recovery=(base, bound),
+                recovery=pending,
+                start_publication=(
+                    partial(
+                        self._workspace_journal.start_publication,
+                        session.session_id,
+                        pending.operation_id,
+                    )
+                    if pending.operation_id is not None
+                    else None
+                ),
                 bind_commit=partial(
                     self._workspace_journal.bind_commit, session.session_id
                 ),
@@ -516,7 +528,8 @@ class LocalVerificationService:
                 artifacts=artifacts,
             )
         except WorkspaceWriteRejectedError:
-            self._workspace_journal.cancel(session.session_id)
+            if pending is not None and pending.operation_id is not None:
+                self._workspace_journal.cancel(session.session_id, pending.operation_id)
             raise
 
     def _begin_workspace_transition(
@@ -525,7 +538,7 @@ class LocalVerificationService:
         snapshot: dict[str, object],
         repository: WorkspaceArtifactRepository,
         expected: int,
-    ) -> tuple[int, str, str | None]:
+    ) -> WorkspaceWriteIntent:
         if (
             self._workspace_commit_id is not None
             and not self._workspace_journal.is_pending(

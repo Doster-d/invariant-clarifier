@@ -6,6 +6,7 @@ import json
 from collections.abc import Mapping
 from functools import cached_property
 from pathlib import Path
+from uuid import uuid4
 
 from reqstool_python_decorators.decorators.decorators import Requirements
 from sqlalchemy import Connection, Engine, Table, or_, select
@@ -16,6 +17,8 @@ from invariant_clarification.persistence.schema import (
     ARTIFACT_SNAPSHOTS,
     PENDING_WRITES,
     SESSION_REVISIONS,
+    WORKSPACE_WRITE_OPERATIONS,
+    WorkspaceWriteIntent,
     open_database,
 )
 from invariant_clarification.session import ClarificationSession
@@ -54,8 +57,26 @@ def _save_revision(
 
 def _pending_write(connection: Connection, session_id: str):
     return connection.execute(
-        select(PENDING_WRITES).where(PENDING_WRITES.c.session_id == session_id),
+        select(
+            PENDING_WRITES,
+            WORKSPACE_WRITE_OPERATIONS.c.operation_id,
+            WORKSPACE_WRITE_OPERATIONS.c.publication_started,
+        )
+        .join(
+            WORKSPACE_WRITE_OPERATIONS,
+            PENDING_WRITES.c.session_id == WORKSPACE_WRITE_OPERATIONS.c.session_id,
+            isouter=True,
+        )
+        .where(PENDING_WRITES.c.session_id == session_id),
     ).one_or_none()
+
+
+def _delete_workspace_operation(connection: Connection, session_id: str) -> None:
+    connection.execute(
+        WORKSPACE_WRITE_OPERATIONS.delete().where(
+            WORKSPACE_WRITE_OPERATIONS.c.session_id == session_id,
+        ),
+    )
 
 
 def _finish_workspace_write(
@@ -79,6 +100,7 @@ def _finish_workspace_write(
     connection.execute(
         PENDING_WRITES.delete().where(PENDING_WRITES.c.session_id == session_id),
     )
+    _delete_workspace_operation(connection, session_id)
 
 
 class SessionStore:
@@ -198,7 +220,11 @@ class SessionStore:
     @cached_property
     def _engine(self) -> Engine:
         return open_database(
-            self._path, SESSION_REVISIONS, ARTIFACT_SNAPSHOTS, PENDING_WRITES
+            self._path,
+            SESSION_REVISIONS,
+            ARTIFACT_SNAPSHOTS,
+            PENDING_WRITES,
+            WORKSPACE_WRITE_OPERATIONS,
         )
 
 
@@ -221,48 +247,75 @@ class WorkspaceWriteJournal:
         *,
         source_revision: int,
         base: tuple[int, str],
-    ) -> tuple[int, str, str | None]:
-        """Persist the operation before Git or return its original recovery base."""
+    ) -> WorkspaceWriteIntent:
+        """Persist an operation before Git or recover its original intent."""
         session_snapshot = json.dumps(session.to_dict(), sort_keys=True)
         artifact_snapshot = json.dumps(artifacts, sort_keys=True)
         with self._engine.begin() as connection:
             connection.exec_driver_sql('BEGIN IMMEDIATE')
-            source = connection.execute(
+            if source_revision != connection.scalar(
                 _latest_snapshot(SESSION_REVISIONS, session.session_id),
-            ).first()
-            if source is None or source.revision != source_revision:
+            ):
                 fail(
                     PersistenceConflictError,
                     'workspace operation starts at a stale revision',
                 )
+            pending = _pending_write(connection, session.session_id)
+            if pending is not None:
+                if (
+                    pending.source_revision != source_revision
+                    or pending.session_snapshot != session_snapshot
+                    or pending.artifact_snapshot != artifact_snapshot
+                ):
+                    fail(
+                        PersistenceConflictError,
+                        'workspace operation does not match pending intent',
+                    )
+                return WorkspaceWriteIntent(
+                    pending.expected_managed_revision,
+                    pending.base_commit,
+                    pending.commit_id,
+                    pending.operation_id,
+                    pending.publication_started,
+                )
+            operation_id = uuid4().hex
             connection.execute(
-                insert(PENDING_WRITES)
-                .values(
+                PENDING_WRITES.insert().values(
                     session_id=session.session_id,
                     source_revision=source_revision,
                     expected_managed_revision=base[0],
                     session_snapshot=session_snapshot,
                     artifact_snapshot=artifact_snapshot,
                     base_commit=base[1],
-                )
-                .on_conflict_do_nothing(index_elements=[PENDING_WRITES.c.session_id]),
+                ),
             )
-            pending = _pending_write(connection, session.session_id)
-            if (
-                pending is None
-                or pending.source_revision != source_revision
-                or pending.session_snapshot != session_snapshot
-                or pending.artifact_snapshot != artifact_snapshot
-            ):
+            connection.execute(
+                WORKSPACE_WRITE_OPERATIONS.insert().values(
+                    session_id=session.session_id,
+                    operation_id=operation_id,
+                    publication_started=False,
+                ),
+            )
+            return WorkspaceWriteIntent(
+                base[0], base[1], None, operation_id, publication_started=False
+            )
+
+    def start_publication(self, session_id: str, operation_id: str) -> None:
+        """Claim this exact operation before changing workspace files or Git."""
+        with self._engine.begin() as connection:
+            changed = connection.execute(
+                WORKSPACE_WRITE_OPERATIONS.update()
+                .where(
+                    WORKSPACE_WRITE_OPERATIONS.c.session_id == session_id,
+                    WORKSPACE_WRITE_OPERATIONS.c.operation_id == operation_id,
+                    WORKSPACE_WRITE_OPERATIONS.c.publication_started.is_(False),
+                )
+                .values(publication_started=True),
+            )
+            if changed.rowcount != 1:
                 fail(
-                    PersistenceConflictError,
-                    'workspace operation does not match pending intent',
+                    PersistenceConflictError, 'workspace publication is already claimed'
                 )
-            return (
-                pending.expected_managed_revision,
-                pending.base_commit,
-                pending.commit_id,
-            )
 
     def bind_commit(self, session_id: str, commit_id: str) -> None:
         """Record the verified commit before persisting its managed revisions."""
@@ -284,16 +337,26 @@ class WorkspaceWriteJournal:
                     'workspace commit differs from pending intent',
                 )
 
-    def cancel(self, session_id: str) -> None:
+    def cancel(self, session_id: str, operation_id: str) -> None:
         """Release an operation whose managed write was rolled back before commit."""
         with self._engine.begin() as connection:
-            connection.execute(
+            removed = connection.execute(
                 PENDING_WRITES.delete().where(
                     PENDING_WRITES.c.session_id == session_id,
                     PENDING_WRITES.c.commit_id.is_(None),
+                    select(WORKSPACE_WRITE_OPERATIONS.c.session_id)
+                    .where(
+                        WORKSPACE_WRITE_OPERATIONS.c.session_id == session_id,
+                        WORKSPACE_WRITE_OPERATIONS.c.operation_id == operation_id,
+                    )
+                    .exists(),
                 )
             )
+            if removed.rowcount:
+                _delete_workspace_operation(connection, session_id)
 
     @cached_property
     def _engine(self) -> Engine:
-        return open_database(self._path, SESSION_REVISIONS, PENDING_WRITES)
+        return open_database(
+            self._path, SESSION_REVISIONS, PENDING_WRITES, WORKSPACE_WRITE_OPERATIONS
+        )

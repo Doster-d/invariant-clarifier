@@ -35,4 +35,5 @@ the default demo path unchanged.
 - The adapter updates only its service-owned projection directory.
 - The adapter never runs `push`, changes remotes, or stages unrelated files.
 - Existing SQLite tests and the default local demo remain unchanged.
-- This change does not implement SpecMgr or Reqstool MCP clients.
+- This change verifies local projections and Git commit binding only. Native
+  SpecMgr, Reqstool, OpenSpec, CEL, and pytest artifacts are out of scope.

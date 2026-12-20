@@ -22,3 +22,7 @@
 - [x] 3.5 Link managed revision code to CORE_APP_0003.3 and recovery tests to SVC_CORE_APP_0003.3b.
 - [x] 3.6 Migrate the storage adapters to SQLAlchemy Core and verify old database compatibility.
 - [x] 3.7 Check that a clean retry remains possible after rejecting dirty managed paths.
+- [x] 3.8 Recover an exact retry from the original Git reflog entry after the SQLite binding write fails.
+- [x] 3.9 Reject recovery without an original commit witness or after the commit is replaced.
+- [x] 3.10 Refuse to republish an existing intent after rewind and reflog loss.
+- [x] 3.11 Verify that failures before durable publication permit an exact clean retry.

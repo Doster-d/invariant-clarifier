@@ -25,6 +25,7 @@ filters:
         - SVC_CORE_APP_0003.3
         - SVC_CORE_APP_0003.3a
         - SVC_CORE_APP_0003.3b
+        - SVC_CORE_APP_0003.3c
         - SVC_CORE_APP_0004
         - SVC_CORE_APP_0004.1
         - SVC_CORE_APP_0004.2

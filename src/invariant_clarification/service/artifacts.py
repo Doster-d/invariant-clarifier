@@ -17,7 +17,11 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import Connection, Engine
 
 from invariant_clarification.domain.errors import PersistenceConflictError, fail
-from invariant_clarification.persistence.schema import MANAGED_REVISIONS, open_database
+from invariant_clarification.persistence.schema import (
+    MANAGED_REVISIONS,
+    WorkspaceWriteIntent,
+    open_database,
+)
 
 _ALLOWED_KINDS = (
     'requirement',
@@ -363,7 +367,8 @@ class WorkspaceArtifactRepository:
         expected_revision: int,
         source_verification_set_revision: int,
         artifacts: Mapping[str, Mapping[str, object]],
-        recovery: tuple[str, str | None] | None = None,
+        recovery: WorkspaceWriteIntent | None = None,
+        start_publication: Callable[[], None] | None = None,
         bind_commit: Callable[[str], None] | None = None,
     ) -> tuple[ArtifactRecord, ...]:
         """Apply one revision, commit its projections, and return commit metadata."""
@@ -375,22 +380,18 @@ class WorkspaceArtifactRepository:
             artifacts=artifacts,
         )
         head = self._assert_clean_workspace()
+        action = self._reflog_action(recovery)
         latest = self._load_latest_or_none(project_id, session_id)
         projections = self._expected_projections(requested)
-        paths = tuple(sorted(projections))
-        for path in paths:
+        for path in projections:
             self._assert_owned_path(self._project_root / path)
         pointer = self._project_root / self._CURRENT_PATH
         requested_pointer = projections[self._relative(self._CURRENT_PATH)]
         if pointer.is_file() and pointer.read_bytes() == requested_pointer.encode(
             'utf-8'
         ):
-            if recovery is not None and recovery[1] is None:
-                fail(
-                    PersistenceConflictError, 'workspace commit has no durable binding'
-                )
             commit_id, changed_paths = self._commit_metadata(requested)
-            self._bind_workspace_commit(commit_id, recovery, bind_commit)
+            self._bind_workspace_commit(commit_id, recovery, action, bind_commit)
             stored = self._repository.apply_revision(
                 project_id=project_id,
                 session_id=session_id,
@@ -411,11 +412,17 @@ class WorkspaceArtifactRepository:
             )
         if revision <= expected_revision:
             fail(PersistenceConflictError, 'stale artifact revision')
-        if recovery is not None and recovery != (head, None):
-            fail(PersistenceConflictError, 'workspace HEAD differs from pending base')
-        self._commit_projections(head, revision, projections, paths)
+        if recovery is not None:
+            self._assert_pending_base(recovery, head)
+        self._commit_projections(
+            head,
+            revision,
+            projections,
+            action=action,
+            start_publication=start_publication,
+        )
         commit_id, changed_paths = self._commit_metadata(requested)
-        self._bind_workspace_commit(commit_id, recovery, bind_commit)
+        self._bind_workspace_commit(commit_id, recovery, action, bind_commit)
         stored = self._repository.apply_revision(
             project_id=project_id,
             session_id=session_id,
@@ -430,19 +437,61 @@ class WorkspaceArtifactRepository:
         """Return the base commit if the managed workspace is clean."""
         return self._assert_clean_workspace()
 
+    @staticmethod
+    def _reflog_action(recovery: WorkspaceWriteIntent | None) -> str | None:
+        if recovery is None or recovery.operation_id is None:
+            return None
+        return f'invariant-write:{recovery.operation_id}'
+
+    def _reflog_witnesses(self, action: str) -> list[str]:
+        prefix = f'{action}: '
+        entries = self._git(
+            'reflog',
+            'show',
+            '--fixed-strings',
+            f'--grep-reflog={prefix}',
+            '--format=%H%x09%gs',
+            'HEAD',
+            exact=True,
+        )
+        return [
+            commit
+            for commit, _, subject in (
+                line.partition('\t') for line in entries.splitlines()
+            )
+            if subject.startswith(prefix)
+        ]
+
+    def _assert_pending_base(self, recovery: WorkspaceWriteIntent, head: str) -> None:
+        if recovery.base_commit != head or recovery.bound_commit is not None:
+            fail(PersistenceConflictError, 'workspace HEAD differs from pending base')
+        # A started operation may have published even if HEAD and its reflog were reset.
+        if recovery.publication_started is not False:
+            fail(PersistenceConflictError, 'pending workspace publication is uncertain')
+
     def _bind_workspace_commit(
         self,
         commit_id: str,
-        recovery: tuple[str, str | None] | None,
+        recovery: WorkspaceWriteIntent | None,
+        action: str | None,
         bind_commit: Callable[[str], None] | None,
     ) -> None:
         if recovery is not None:
-            base, bound = recovery
             parents = self._git('show', '--no-patch', '--format=%P', commit_id)
-            if parents != base or (bound is not None and bound != commit_id):
+            bound = recovery.bound_commit
+            if parents != recovery.base_commit or (
+                bound is not None and bound != commit_id
+            ):
                 fail(
                     PersistenceConflictError,
                     'workspace commit differs from pending intent',
+                )
+            if bound is None and (
+                action is None or self._reflog_witnesses(action) != [commit_id]
+            ):
+                fail(
+                    PersistenceConflictError,
+                    'workspace Git reflog does not prove the pending commit',
                 )
         if bind_commit is not None:
             bind_commit(commit_id)
@@ -549,9 +598,14 @@ class WorkspaceArtifactRepository:
         head: str,
         revision: int,
         projections: Mapping[str, str],
-        paths: tuple[str, ...],
+        *,
+        action: str | None,
+        start_publication: Callable[[], None] | None,
     ) -> None:
+        paths = tuple(sorted(projections))
         previous_pointer = self._preflight_write(head, paths)
+        if start_publication is not None:
+            start_publication()
         staged = False
         written: dict[str, bytes] = {}
         try:
@@ -570,6 +624,7 @@ class WorkspaceArtifactRepository:
                 f'chore: apply artifact revision {revision}',
                 '--',
                 *paths,
+                reflog_action=action,
             )
         except (OSError, RuntimeError) as error:
             if not self._rollback_projections(
@@ -747,17 +802,22 @@ class WorkspaceArtifactRepository:
         *arguments: str,
         exact: bool = False,
         allow_missing: bool = False,
+        reflog_action: str | None = None,
     ) -> str:
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith('GIT_')
+        }
+        if reflog_action is not None:
+            environment['GIT_REFLOG_ACTION'] = reflog_action
+            arguments = ('-c', 'core.logAllRefUpdates=true', *arguments)
         try:
             result = subprocess.run(  # noqa: S603
                 ['git', '-C', str(self._project_root), *arguments],  # noqa: S607
                 check=True,
                 capture_output=True,
-                env={
-                    key: value
-                    for key, value in os.environ.items()
-                    if not key.startswith('GIT_')
-                },
+                env=environment,
             )
         except subprocess.CalledProcessError as error:
             if allow_missing and error.returncode == 1:

@@ -1,17 +1,18 @@
 """SQLAlchemy Core definitions for the private SQLite database."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from sqlalchemy import (
-    URL,
+    Boolean,
     Column,
-    Engine,
     Integer,
     MetaData,
     Table,
     Text,
     create_engine,
 )
+from sqlalchemy.engine import URL, Engine
 from sqlalchemy.pool import NullPool
 from sqlalchemy.schema import CreateTable
 
@@ -42,6 +43,13 @@ PENDING_WRITES = Table(
     Column('base_commit', Text, nullable=False),
     Column('commit_id', Text),
 )
+WORKSPACE_WRITE_OPERATIONS = Table(
+    'pending_workspace_write_operations',
+    _METADATA,
+    Column(_SESSION_ID, Text, primary_key=True),
+    Column('operation_id', Text, nullable=False, unique=True),
+    Column('publication_started', Boolean, nullable=False),
+)
 MANAGED_REVISIONS = Table(
     'managed_artifact_revisions',
     _METADATA,
@@ -54,6 +62,17 @@ MANAGED_REVISIONS = Table(
     Column('status', Text, nullable=False),
     Column('payload', Text, nullable=False),
 )
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceWriteIntent:
+    """Durable identity and Git base of an exact workspace transition."""
+
+    expected_managed_revision: int
+    base_commit: str
+    bound_commit: str | None
+    operation_id: str | None
+    publication_started: bool | None
 
 
 def open_database(path: str | Path, *tables: Table) -> Engine:

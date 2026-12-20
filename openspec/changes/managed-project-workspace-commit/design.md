@@ -51,15 +51,27 @@ the managed revision and final session snapshot. Until that snapshot is durable,
 the service blocks G2. If either later write fails, the same request resumes the
 original commit after restart. A different request cannot finalize the operation.
 
-If Git published a commit but its ID did not become durable, the service blocks
-G2 and refuses automatic recovery. Workspace hooks must not write unrelated
-files or stage unrelated paths. Hooks run under the configured Git policy.
+Before Git writes anything, SQLite reserves a unique operation identifier.
+The commit records that identifier in the local `HEAD` reflog. If SQLite
+fails to bind the commit ID, an exact retry can use that reflog entry, but
+only when it identifies the same commit, parent, paths, and content. A
+replacement commit, missing or ambiguous reflog evidence, or an older
+pending record without an identifier leaves G2 blocked.
+
+After preflight, the service records that publication has started before the
+first workspace or index write. An exact retry can write at the saved clean base
+only when SQLite proves that publication has not started. If the marker exists
+but Git has not left a usable witness, the service blocks G2. A verified clean
+rollback releases the reservation and permits a new attempt.
+
+Workspace hooks must not write unrelated files or stage unrelated paths.
+Hooks run under the configured Git policy.
 
 The adapter assumes one active writer and a trusted local Git workspace.
 Acceptance checks require an actual Git repository and SQLite database.
 The commit and worktree contents provide the oracle for file changes. The
 service response provides the oracle for G2 and revision restoration. Failure
-injection tests check two separate SQLite writes after a bound Git commit.
+injection covers writes before and after the commit ID becomes durable in SQLite.
 Manual acceptance checks the opt-in CLI and compares MCP results with Git.
 
 ## Non-Goals
