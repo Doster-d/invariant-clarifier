@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/reqstool/reqstool-client/main/src/reqstool/resources/schemas/v1/manual_verification_results.schema.json
+
+results:
+  - id: MVR_CORE_APP_0003.3a_WORKSPACE
+    svc_ids: [SVC_CORE_APP_0003.3a]
+    pass: true
+    date: "2026-12-20T06:14:18Z"
+    comment: >-
+      Exercised the Textual client through a terminal and the MCP tools through
+      a running service. A real prepared check distinguished pass from fail.
+      Before recording the passing check, G2 was blocked and Git HEAD had not
+      moved. After recording it, the service authorized revision 4 and returned
+      commit b7844f9dcba5d87992b73f944816ed477644aaf1 in a disposable repository.
+      Git confirmed the six projection paths and preserved both unrelated files.
+      After restart, the terminal and MCP showed the same revision and G2 state.
+      MCP returned the original commit and rejected a stale session revision.

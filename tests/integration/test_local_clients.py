@@ -2,11 +2,15 @@
 
 # flake8: noqa: WPS110, WPS118, WPS202, WPS226, WPS234
 import asyncio
+import logging
+import sqlite3
 from collections.abc import Awaitable, Mapping
+from contextlib import closing
 from pathlib import Path
 from typing import cast
 
 import pytest
+from fastmcp.exceptions import ToolError
 from fastmcp.utilities.tests import asgi_client
 from reqstool_python_decorators.decorators.decorators import SVCs
 
@@ -271,6 +275,48 @@ def test_mcp_http_tool_call(tmp_path: Path) -> None:
             assert structured['project_id'] == 'kt-02-control-scenario'
 
     asyncio.run(exercise())
+
+
+def test_mcp_hides_snapshot_from_storage_errors(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A failed SQLite write must not disclose the unpersisted decision."""
+    database = tmp_path / 'service.sqlite3'
+    service = LocalVerificationService(database)
+    opened = service.open_project()
+    private_basis = 'synthetic private decision detail'
+    caplog.set_level(logging.INFO, logger='sqlalchemy.engine.Engine')
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute(
+            'CREATE TRIGGER reject_snapshot '
+            'BEFORE INSERT ON session_revisions '
+            "BEGIN SELECT RAISE(ABORT, 'fixture rejected snapshot'); END",
+        )
+
+    async def exercise() -> None:  # noqa: WPS430
+        server = create_mcp_server(service)
+        async with asgi_client(server, transport='streamable-http') as client:
+            with pytest.raises(
+                ToolError, match='State database operation failed'
+            ) as error:
+                await client.call_tool(
+                    'apply_answer',
+                    {
+                        'answer': 'accept',
+                        'expected_revision': opened.session_revision,
+                        'basis': private_basis,
+                    },
+                )
+            assert private_basis not in str(error.value)
+
+    asyncio.run(exercise())
+
+    reopened = LocalVerificationService(database).open_project()
+    assert reopened.session_revision == opened.session_revision
+    assert not reopened.decisions
+    assert 'INSERT INTO session_revisions' in caplog.text
+    assert private_basis not in caplog.text
 
 
 def test_mcp_client_awaits_call_and_validates_structured_state(

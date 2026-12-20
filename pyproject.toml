@@ -12,6 +12,7 @@ dependencies = [
     "fastmcp>=3.0",
     "pydantic>=2.0",
     "reqstool-python-decorators==0.0.9",
+    "sqlalchemy==2.0.59",
     "textual>=0.50",
 ]
 

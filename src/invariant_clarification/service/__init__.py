@@ -10,6 +10,7 @@ from invariant_clarification.service.artifacts import (
     ArtifactRecord,
     ArtifactRepository,
     SQLiteArtifactRepository,
+    WorkspaceArtifactRepository,
 )
 from invariant_clarification.service.models import (
     ReadinessResponse,
@@ -23,6 +24,7 @@ __all__ = (
     'ReadinessResponse',
     'SQLiteArtifactRepository',
     'StateResponse',
+    'WorkspaceArtifactRepository',
     'create_mcp_server',
     'run_mcp_server',
 )

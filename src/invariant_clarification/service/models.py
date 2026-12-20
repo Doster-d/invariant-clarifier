@@ -207,6 +207,8 @@ class ArtifactResultResponse(_ResponseModel):
     status: StrictStr
     revision: StrictInt
     payload: dict[str, JsonValue]
+    commit_id: StrictStr | None = None
+    changed_paths: list[StrictStr] = Field(default_factory=list)
     artifact: (
         VerificationResponse
         | AuthorizationResponse

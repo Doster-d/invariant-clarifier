@@ -1,12 +1,13 @@
 """Verify append-only SQLite persistence for clarification sessions."""
 
 # flake8: noqa: WPS118, WPS204, WPS226
+import sqlite3
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
 
 import pytest
 from reqstool_python_decorators.decorators.decorators import SVCs
+from sqlalchemy.exc import IntegrityError
 from tests.unit.fixtures import (
     make_candidates,
     make_observations,
@@ -70,43 +71,31 @@ def test_store_restores_latest(tmp_path: Path) -> None:  # noqa: WPS210, WPS218
 
 
 @SVCs('invariant-clarification:SVC_CORE_0005')
-def test_store_saves_session_and_artifacts_atomically(tmp_path: Path) -> None:
-    """Persist both snapshots with the same revision metadata."""
+def test_failed_artifact_write_preserves_previous_snapshot(tmp_path: Path) -> None:
+    """A failed artifact insert must not advance the reopened session."""
     database = tmp_path / database_name
     session = make_session(make_property(), make_candidates())
     store = SessionStore(database)
+    store.save_snapshot(session, {'verification_set': {'requirement_id': 'approved'}})
+    previous_revision = session.revision
+    session.select_question((make_observations()[0],))
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            'CREATE TRIGGER reject_artifact '
+            'BEFORE INSERT ON project_artifact_revisions '
+            "BEGIN SELECT RAISE(ABORT, 'artifact disk write failed'); END",
+        )
 
-    store.save_snapshot(
-        session,
-        {'verification_set': {'requirement_id': 'CORE_APP_0001'}},
-    )
+    with pytest.raises(IntegrityError, match='artifact disk write failed'):
+        store.save_snapshot(session, {'verification_set': {'requirement_id': 'new'}})
 
-    artifacts = store.load_artifacts(session_name)
-    assert artifacts['revision'] == session.revision
-    assert store.revisions(session_name) == (session.revision,)
-
-
-@SVCs('invariant-clarification:SVC_CORE_0005')
-def test_store_rolls_back_both_snapshots_on_conflict(tmp_path: Path) -> None:
-    """Do not leave a session row when its artifact row conflicts."""
-    database = tmp_path / database_name
-    store = SessionStore(database)
-    session = make_session(make_property(), make_candidates())
-    store.save_snapshot(session, {'verification_set': {'revision': 0}})
-    conflicting = make_session(
-        replace(make_property(), description='changed description'),
-        make_candidates(),
-    )
-
-    with pytest.raises(PersistenceConflictError):
-        store.save_snapshot(conflicting, {'verification_set': {'revision': 1}})
-
-    assert (
-        store.load(session_name).property_spec.description == 'Remove repeated values'
-    )
-    artifacts = store.load_artifacts(session_name)
-    verification_set = cast(dict[str, object], artifacts['verification_set'])
-    assert verification_set['revision'] == 0
+    reopened = SessionStore(database)
+    restored = reopened.load(session_name)
+    assert restored.revision == previous_revision
+    assert restored.current_question is None
+    assert reopened.load_artifacts(session_name)['verification_set'] == {
+        'requirement_id': 'approved',
+    }
 
 
 @SVCs('invariant-clarification:SVC_CORE_0005')

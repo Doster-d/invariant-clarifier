@@ -198,6 +198,31 @@ cases:
     lifecycle:
       state: draft
     revision: "0.1.0"
+  - id: SVC_CORE_APP_0003.3a
+    requirement_ids: ["CORE_APP_0003.3"]
+    title: Verify the local workspace commit before G2
+    verification: manual-test
+    description: |
+      GIVEN a local workspace with an initial Git commit and unrelated staged and unstaged changes
+      WHEN an operator submits passed checks for an approved rule and restarts the service
+      THEN G2 refers to the same local commit and artifact revision before and after restart
+      AND the commit contains only managed projections and preserves the unrelated changes
+    instructions: "Follow the workspace checks in docs-site/docs/development/manual-acceptance.md."
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0003.3b
+    requirement_ids: ["CORE_APP_0003.3"]
+    title: Recover a workspace commit after a persistence failure
+    verification: automated-test
+    description: |
+      GIVEN the workspace commit ID is durable but the managed revision or session snapshot write failed
+      WHEN the service restarts and the caller retries the same operation
+      THEN G2 remains blocked until the retry records the original commit and revision
+      AND the retry creates no duplicate commit
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
   - id: SVC_CORE_APP_0004
     requirement_ids: ["CORE_APP_0004"]
     title: Expose the local service through unified clients

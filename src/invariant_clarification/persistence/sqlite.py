@@ -3,61 +3,90 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 from collections.abc import Mapping
+from functools import cached_property
 from pathlib import Path
 
 from reqstool_python_decorators.decorators.decorators import Requirements
+from sqlalchemy import Connection, Engine, Table, or_, select
+from sqlalchemy.dialects.sqlite import insert
 
 from invariant_clarification.domain.errors import PersistenceConflictError, fail
+from invariant_clarification.persistence.schema import (
+    ARTIFACT_SNAPSHOTS,
+    PENDING_WRITES,
+    SESSION_REVISIONS,
+    open_database,
+)
 from invariant_clarification.session import ClarificationSession
 
 
-def _create_schema(connection: sqlite3.Connection) -> None:
-    connection.execute(
-        'CREATE TABLE IF NOT EXISTS session_revisions ('
-        'session_id TEXT NOT NULL, '
-        'revision INTEGER NOT NULL, '
-        'snapshot TEXT NOT NULL, '
-        'PRIMARY KEY (session_id, revision))',
-    )
-    connection.execute(
-        'CREATE TABLE IF NOT EXISTS project_artifact_revisions ('
-        'session_id TEXT NOT NULL, '
-        'revision INTEGER NOT NULL, '
-        'snapshot TEXT NOT NULL, '
-        'PRIMARY KEY (session_id, revision))',
+def _latest_snapshot(table: Table, session_id: str):
+    return (
+        select(table.c.revision, table.c.snapshot)
+        .where(table.c.session_id == session_id)
+        .order_by(table.c.revision.desc())
+        .limit(1)
     )
 
 
-def _assert_snapshot(
-    connection: sqlite3.Connection,
-    query: str,
-    query_args: tuple[object, ...],
-    expected: str,
-    message: str,
+def _save_revision(
+    connection: Connection,
+    table: Table,
+    session_id: str,
+    revision: int,
+    snapshot: str,
 ) -> None:
-    """Reject a conflicting immutable snapshot."""
-    stored = connection.execute(query, query_args).fetchone()
-    if stored is not None and stored[0] != expected:
-        fail(PersistenceConflictError, message)
+    connection.execute(
+        insert(table)
+        .values(session_id=session_id, revision=revision, snapshot=snapshot)
+        .on_conflict_do_nothing(index_elements=[table.c.session_id, table.c.revision]),
+    )
+    stored = connection.scalar(
+        select(table.c.snapshot).where(
+            table.c.session_id == session_id,
+            table.c.revision == revision,
+        ),
+    )
+    if stored != snapshot:
+        fail(PersistenceConflictError, f'conflicting revision in {table.name}')
+
+
+def _pending_write(connection: Connection, session_id: str):
+    return connection.execute(
+        select(PENDING_WRITES).where(PENDING_WRITES.c.session_id == session_id),
+    ).one_or_none()
+
+
+def _finish_workspace_write(
+    connection: Connection,
+    session_id: str,
+    session_snapshot: str,
+    artifacts: Mapping[str, object],
+    commit_id: str | None,
+) -> None:
+    pending = _pending_write(connection, session_id)
+    if commit_id is None:
+        if pending is not None:
+            fail(PersistenceConflictError, 'workspace operation is pending')
+        return
+    if pending is None or pending.session_snapshot != session_snapshot:
+        fail(PersistenceConflictError, 'workspace session differs from pending intent')
+    if pending.artifact_snapshot != json.dumps(artifacts, sort_keys=True):
+        fail(PersistenceConflictError, 'workspace artifacts differ from pending intent')
+    if pending.commit_id != commit_id:
+        fail(PersistenceConflictError, 'workspace commit differs from pending intent')
+    connection.execute(
+        PENDING_WRITES.delete().where(PENDING_WRITES.c.session_id == session_id),
+    )
 
 
 class SessionStore:
-    """Persist complete clarification-session snapshots in SQLite.
-
-    Each ``save`` stores one session revision. Saving the same revision again
-    is idempotent when its snapshot is unchanged and raises a conflict when the
-    snapshot differs.
-    """
+    """Persist immutable clarification-session and artifact snapshots in SQLite."""
 
     def __init__(self, path: str | Path) -> None:
-        """Create a store backed by a SQLite database path.
-
-        Args:
-            path: Filesystem path for the SQLite database.
-        """
-        self._path: str = str(path)
+        """Create a store backed by a SQLite database path."""
+        self._path = path
 
     @Requirements('invariant-clarification:CORE_0005')
     def save(self, session: ClarificationSession) -> None:
@@ -67,24 +96,16 @@ class SessionStore:
             session: Session snapshot to store.
 
         Raises:
-            PersistenceConflictError: If the same revision has a different
-                serialized snapshot.
+            PersistenceConflictError: If the same revision has a different snapshot.
         """
         snapshot = json.dumps(session.to_dict(), sort_keys=True)
-        with sqlite3.connect(self._path) as connection:
-            _create_schema(connection)
-            connection.execute(
-                'INSERT OR IGNORE INTO session_revisions '
-                '(session_id, revision, snapshot) VALUES (?, ?, ?)',
-                (session.session_id, session.revision, snapshot),
-            )
-            _assert_snapshot(
+        with self._engine.begin() as connection:
+            _save_revision(
                 connection,
-                'SELECT snapshot FROM session_revisions '
-                'WHERE session_id = ? AND revision = ?',
-                (session.session_id, session.revision),
+                SESSION_REVISIONS,
+                session.session_id,
+                session.revision,
                 snapshot,
-                'conflicting session revision',
             )
 
     @Requirements('invariant-clarification:CORE_0005')
@@ -100,61 +121,29 @@ class SessionStore:
         Raises:
             KeyError: If no revision is stored for ``session_id``.
         """
-        with sqlite3.connect(self._path) as connection:
-            _create_schema(connection)
-            row = connection.execute(
-                'SELECT snapshot FROM session_revisions '
-                'WHERE session_id = ? ORDER BY revision DESC LIMIT 1',
-                (session_id,),
-            ).fetchone()
-        if row is None:
+        with self._engine.connect() as connection:
+            stored = connection.execute(
+                _latest_snapshot(SESSION_REVISIONS, session_id)
+            ).first()
+        if stored is None:
             fail(KeyError, 'unknown session')
-        snapshot = json.loads(row[0])
+        snapshot = json.loads(stored.snapshot)
         if not isinstance(snapshot, dict):
             fail(TypeError, 'object snapshot required')
         return ClarificationSession.from_dict(snapshot)
 
-    def save_artifacts(
-        self,
-        session_id: str,
-        revision: int,
-        state: Mapping[str, object],
-    ) -> None:
-        """Store one immutable artifact revision for a session."""
-        snapshot_state = dict(state)
-        snapshot_state['revision'] = revision
-        snapshot = json.dumps(snapshot_state, sort_keys=True)
-        with sqlite3.connect(self._path) as connection:
-            _create_schema(connection)
-            connection.execute(
-                'INSERT OR IGNORE INTO project_artifact_revisions '
-                '(session_id, revision, snapshot) VALUES (?, ?, ?)',
-                (session_id, revision, snapshot),
-            )
-            _assert_snapshot(
-                connection,
-                'SELECT snapshot FROM project_artifact_revisions '
-                'WHERE session_id = ? AND revision = ?',
-                (session_id, revision),
-                snapshot,
-                'conflicting artifact revision',
-            )
-
     def load_artifacts(self, session_id: str) -> dict[str, object]:
         """Load the latest persisted artifact revision."""
-        with sqlite3.connect(self._path) as connection:
-            _create_schema(connection)
-            row = connection.execute(
-                'SELECT revision, snapshot FROM project_artifact_revisions '
-                'WHERE session_id = ? ORDER BY revision DESC LIMIT 1',
-                (session_id,),
-            ).fetchone()
-        if row is None:
+        with self._engine.connect() as connection:
+            stored = connection.execute(
+                _latest_snapshot(ARTIFACT_SNAPSHOTS, session_id)
+            ).first()
+        if stored is None:
             fail(KeyError, 'unknown artifact revision')
-        snapshot = json.loads(row[1])
+        snapshot = json.loads(stored.snapshot)
         if not isinstance(snapshot, dict):
             fail(TypeError, 'object artifact snapshot required')
-        snapshot['revision'] = row[0]
+        snapshot['revision'] = stored.revision
         return snapshot
 
     @Requirements('invariant-clarification:CORE_0005')
@@ -162,55 +151,149 @@ class SessionStore:
         self,
         session: ClarificationSession,
         artifacts: Mapping[str, object],
+        *,
+        workspace_commit_id: str | None = None,
     ) -> None:
-        """Store session and artifacts at one revision in one transaction."""
+        """Store the snapshots and finish a bound workspace write in one transaction."""
         session_snapshot = json.dumps(session.to_dict(), sort_keys=True)
-        artifact_state = dict(artifacts)
-        artifact_state['revision'] = session.revision
+        artifact_state = {**artifacts, 'revision': session.revision}
+        if workspace_commit_id is not None:
+            artifact_state['workspace_commit_id'] = workspace_commit_id
         artifact_snapshot = json.dumps(artifact_state, sort_keys=True)
-        with sqlite3.connect(self._path) as connection:
-            _create_schema(connection)
-            connection.execute(
-                'INSERT OR IGNORE INTO session_revisions '
-                '(session_id, revision, snapshot) VALUES (?, ?, ?)',
-                (session.session_id, session.revision, session_snapshot),
-            )
-            connection.execute(
-                'INSERT OR IGNORE INTO project_artifact_revisions '
-                '(session_id, revision, snapshot) VALUES (?, ?, ?)',
-                (session.session_id, session.revision, artifact_snapshot),
-            )
-            _assert_snapshot(
+        with self._engine.begin() as connection:
+            connection.exec_driver_sql('BEGIN IMMEDIATE')
+            _finish_workspace_write(
                 connection,
-                'SELECT snapshot FROM session_revisions '
-                'WHERE session_id = ? AND revision = ?',
-                (session.session_id, session.revision),
+                session.session_id,
                 session_snapshot,
-                'conflicting session revision',
+                artifacts,
+                workspace_commit_id,
             )
-            _assert_snapshot(
+            _save_revision(
                 connection,
-                'SELECT snapshot FROM project_artifact_revisions '
-                'WHERE session_id = ? AND revision = ?',
-                (session.session_id, session.revision),
+                SESSION_REVISIONS,
+                session.session_id,
+                session.revision,
+                session_snapshot,
+            )
+            _save_revision(
+                connection,
+                ARTIFACT_SNAPSHOTS,
+                session.session_id,
+                session.revision,
                 artifact_snapshot,
-                'conflicting artifact revision',
             )
 
     def revisions(self, session_id: str) -> tuple[int, ...]:
-        """Return stored revisions for a session in ascending order.
+        """Return stored revisions for a session in ascending order."""
+        with self._engine.connect() as connection:
+            return tuple(
+                connection.scalars(
+                    select(SESSION_REVISIONS.c.revision)
+                    .where(SESSION_REVISIONS.c.session_id == session_id)
+                    .order_by(SESSION_REVISIONS.c.revision),
+                )
+            )
 
-        Args:
-            session_id: Identifier of the session to inspect.
+    @cached_property
+    def _engine(self) -> Engine:
+        return open_database(
+            self._path, SESSION_REVISIONS, ARTIFACT_SNAPSHOTS, PENDING_WRITES
+        )
 
-        Returns:
-            Tuple of stored revision numbers.
-        """
-        with sqlite3.connect(self._path) as connection:
-            _create_schema(connection)
-            rows = connection.execute(
-                'SELECT revision FROM session_revisions '
-                'WHERE session_id = ? ORDER BY revision',
-                (session_id,),
-            ).fetchall()
-        return tuple(row[0] for row in rows)
+
+class WorkspaceWriteJournal:
+    """Reserve one workspace operation until the session snapshot is durable."""
+
+    def __init__(self, path: str | Path) -> None:
+        """Use the same database as the session store."""
+        self._path = path
+
+    def is_pending(self, session_id: str) -> bool:
+        """Return whether an operation reserves the next session revision."""
+        with self._engine.connect() as connection:
+            return _pending_write(connection, session_id) is not None
+
+    def begin(
+        self,
+        session: ClarificationSession,
+        artifacts: Mapping[str, object],
+        *,
+        source_revision: int,
+        base: tuple[int, str],
+    ) -> tuple[int, str, str | None]:
+        """Persist the operation before Git or return its original recovery base."""
+        session_snapshot = json.dumps(session.to_dict(), sort_keys=True)
+        artifact_snapshot = json.dumps(artifacts, sort_keys=True)
+        with self._engine.begin() as connection:
+            connection.exec_driver_sql('BEGIN IMMEDIATE')
+            source = connection.execute(
+                _latest_snapshot(SESSION_REVISIONS, session.session_id),
+            ).first()
+            if source is None or source.revision != source_revision:
+                fail(
+                    PersistenceConflictError,
+                    'workspace operation starts at a stale revision',
+                )
+            connection.execute(
+                insert(PENDING_WRITES)
+                .values(
+                    session_id=session.session_id,
+                    source_revision=source_revision,
+                    expected_managed_revision=base[0],
+                    session_snapshot=session_snapshot,
+                    artifact_snapshot=artifact_snapshot,
+                    base_commit=base[1],
+                )
+                .on_conflict_do_nothing(index_elements=[PENDING_WRITES.c.session_id]),
+            )
+            pending = _pending_write(connection, session.session_id)
+            if (
+                pending is None
+                or pending.source_revision != source_revision
+                or pending.session_snapshot != session_snapshot
+                or pending.artifact_snapshot != artifact_snapshot
+            ):
+                fail(
+                    PersistenceConflictError,
+                    'workspace operation does not match pending intent',
+                )
+            return (
+                pending.expected_managed_revision,
+                pending.base_commit,
+                pending.commit_id,
+            )
+
+    def bind_commit(self, session_id: str, commit_id: str) -> None:
+        """Record the verified commit before persisting its managed revisions."""
+        with self._engine.begin() as connection:
+            changed = connection.execute(
+                PENDING_WRITES.update()
+                .where(
+                    PENDING_WRITES.c.session_id == session_id,
+                    or_(
+                        PENDING_WRITES.c.commit_id.is_(None),
+                        PENDING_WRITES.c.commit_id == commit_id,
+                    ),
+                )
+                .values(commit_id=commit_id)
+            )
+            if changed.rowcount != 1:
+                fail(
+                    PersistenceConflictError,
+                    'workspace commit differs from pending intent',
+                )
+
+    def cancel(self, session_id: str) -> None:
+        """Release an operation whose managed write was rolled back before commit."""
+        with self._engine.begin() as connection:
+            connection.execute(
+                PENDING_WRITES.delete().where(
+                    PENDING_WRITES.c.session_id == session_id,
+                    PENDING_WRITES.c.commit_id.is_(None),
+                )
+            )
+
+    @cached_property
+    def _engine(self) -> Engine:
+        return open_database(self._path, SESSION_REVISIONS, PENDING_WRITES)

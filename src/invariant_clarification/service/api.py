@@ -3,13 +3,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
+from functools import partial, wraps
 from pathlib import Path
 from typing import Any, cast
 
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 from reqstool_python_decorators.decorators.decorators import Requirements
+from sqlalchemy.exc import SQLAlchemyError
 
 from invariant_clarification import (
     AtddVerificationWrapper,
@@ -27,11 +30,16 @@ from invariant_clarification.demo import duplicate_removal_session
 from invariant_clarification.domain.candidates import OracleCandidate, Property
 from invariant_clarification.domain.enums import ClarificationAnswer, PropertyStatus
 from invariant_clarification.domain.errors import PersistenceConflictError, fail
-from invariant_clarification.persistence.sqlite import SessionStore
+from invariant_clarification.persistence.sqlite import (
+    SessionStore,
+    WorkspaceWriteJournal,
+)
 from invariant_clarification.service.artifacts import (
     ArtifactRecord,
     ArtifactRepository,
     SQLiteArtifactRepository,
+    WorkspaceArtifactRepository,
+    WorkspaceWriteRejectedError,
 )
 from invariant_clarification.service.models import (
     ReadinessDiagnosticResponse,
@@ -51,12 +59,23 @@ class LocalVerificationService:
         self,
         database_path: str | Path,
         artifact_repository: ArtifactRepository | None = None,
+        *,
+        project_root: str | Path | None = None,
     ) -> None:
-        """Create a service backed by private SQLite databases."""
+        """Create a service backed by SQLite and optional workspace projections."""
+        if artifact_repository is not None and project_root is not None:
+            fail(ValueError, 'choose artifact repository or project root')
         self._store = SessionStore(database_path)
-        self._artifact_repository = artifact_repository or SQLiteArtifactRepository(
-            database_path
-        )
+        self._workspace_journal = WorkspaceWriteJournal(database_path)
+        if artifact_repository is not None:
+            self._artifact_repository = artifact_repository
+        elif project_root is not None:
+            self._artifact_repository = WorkspaceArtifactRepository(
+                project_root,
+                sqlite_path=database_path,
+            )
+        else:
+            self._artifact_repository = SQLiteArtifactRepository(database_path)
         self._session: ClarificationSession | None = None
         self._verification_set: GeneratedVerificationSet | None = None
         self._authorization: ImplementationAuthorization | None = None
@@ -64,6 +83,7 @@ class LocalVerificationService:
         self._basis_evidence: DecisionBasisEvidence | None = None
         self._prepared_checks: tuple[PreparedCheckEvidence, ...] = ()
         self._managed_artifacts: tuple[ArtifactRecord, ...] = ()
+        self._workspace_commit_id: str | None = None
 
     @Requirements(
         'invariant-clarification:CORE_APP_0004',
@@ -84,6 +104,16 @@ class LocalVerificationService:
         try:
             session = self._store.load(resolved_session_id)
         except KeyError:
+            session = None
+        if session is not None and session.project_id != project_id:
+            fail(ValueError, 'project does not match stored session')
+        self._authorization = None
+        self._managed_artifacts = ()
+        self._workspace_commit_id = None
+        self._change_evidence = None
+        self._basis_evidence = None
+        self._prepared_checks = ()
+        if session is None:
             session, _ = duplicate_removal_session()
             snapshot = session.to_dict()
             snapshot['project_id'] = project_id
@@ -96,8 +126,6 @@ class LocalVerificationService:
                 self._verification_set,
             )
             self._store.save_snapshot(session, self._artifact_state())
-        if session.project_id != project_id:
-            fail(ValueError, 'project does not match stored session')
         self._session = session
         self._restore_or_create_artifacts(session)
         return self._state_response()
@@ -105,6 +133,7 @@ class LocalVerificationService:
     @Requirements('invariant-clarification:CORE_APP_0004.1')
     def get_state(self) -> StateResponse:
         """Return the complete current project state."""
+        self._refresh_workspace_binding()
         return self._state_response()
 
     @Requirements(
@@ -124,6 +153,8 @@ class LocalVerificationService:
         """Apply one answer after checking the client's expected revision."""
         session = self._require_session()
         self._check_revision(session, expected_revision)
+        if self._workspace_journal.is_pending(session.session_id):
+            fail(PersistenceConflictError, 'workspace operation is pending')
         resolved_question_id = question_id or self._question_id(session)
         resolved_answer = (
             answer
@@ -148,8 +179,10 @@ class LocalVerificationService:
             working,
             verification_set,
         )
-        self._store.save_snapshot(
+        self._managed_artifacts = self._save_transition(
             working,
+            verification_set,
+            authorization,
             self._artifact_state(verification_set, authorization),
         )
         self._session = working
@@ -187,15 +220,10 @@ class LocalVerificationService:
             working,
             verification_set,
         )
-        managed_artifacts = self._managed_artifacts
-        if authorization is not None:
-            managed_artifacts = self._apply_artifact_revision(
-                working,
-                verification_set,
-                authorization,
-            )
-        self._store.save_snapshot(
+        managed_artifacts = self._save_transition(
             working,
+            verification_set,
+            authorization,
             self._artifact_state(verification_set, authorization),
         )
         self._session = working
@@ -249,19 +277,10 @@ class LocalVerificationService:
             basis=basis,
             checks=typed_checks,
         )
-        managed_artifacts = self._managed_artifacts
-        if authorization is not None:
-            self._apply_artifact_revision(
-                working,
-                next_verification_set,
-                authorization,
-            )
-            managed_artifacts = self._artifact_repository.load_latest(
-                project_id=working.project_id,
-                session_id=working.session_id,
-            )
-        self._store.save_snapshot(
+        managed_artifacts = self._save_transition(
             working,
+            next_verification_set,
+            authorization,
             self._artifact_state(
                 next_verification_set,
                 authorization,
@@ -282,6 +301,10 @@ class LocalVerificationService:
     @Requirements('invariant-clarification:CORE_APP_0004.1')
     def check_readiness(self) -> ReadinessResponse:
         """Return verification, clarification, and G2 readiness diagnostics."""
+        self._refresh_workspace_binding()
+        return self._readiness()
+
+    def _readiness(self) -> ReadinessResponse:
         session = self._require_session()
         verification_set = self._require_verification_set()
         diagnostics: list[ReadinessDiagnosticResponse] = []
@@ -318,7 +341,7 @@ class LocalVerificationService:
 
     def _state_response(self) -> StateResponse:
         session = self._require_session()
-        readiness = self.check_readiness()
+        readiness = self._readiness()
         snapshot = session.to_dict()
         verification_set = self._require_verification_set()
         verification_snapshot = self._verification_set_dict(verification_set)
@@ -354,7 +377,11 @@ class LocalVerificationService:
                 }
                 for approval in cast(list[dict[str, Any]], snapshot['approvals'])
             ],
-            *[self._artifact_result(record) for record in self._managed_artifacts],
+            *(
+                self._artifact_result(record)
+                for record in self._managed_artifacts
+                if self._authorization is not None
+            ),
         ]
         if authorization_snapshot is not None:
             artifact_results.append(
@@ -412,23 +439,126 @@ class LocalVerificationService:
             'status': record.status,
             'revision': record.revision,
             'payload': payload,
+            'commit_id': record.commit_id,
+            'changed_paths': list(record.changed_paths),
             'artifact': payload,
         }
 
-    def _apply_artifact_revision(
+    def _save_transition(
         self,
         session: ClarificationSession,
         verification_set: GeneratedVerificationSet,
         authorization: ImplementationAuthorization | None,
+        snapshot: dict[str, object],
+    ) -> tuple[ArtifactRecord, ...]:
+        repository = self._artifact_repository
+        if not isinstance(repository, WorkspaceArtifactRepository) and (
+            self._workspace_commit_id is not None
+            or self._workspace_journal.is_pending(session.session_id)
+        ):
+            fail(
+                PersistenceConflictError, 'workspace binding requires the project root'
+            )
+        if authorization is None:
+            if self._workspace_commit_id is not None:
+                snapshot['workspace_commit_id'] = self._workspace_commit_id
+            self._store.save_snapshot(session, snapshot)
+            return self._managed_artifacts
+        records = self._apply_artifact_revision(
+            session,
+            verification_set,
+            authorization,
+            snapshot,
+        )
+        commit_id = records[0].commit_id
+        self._store.save_snapshot(session, snapshot, workspace_commit_id=commit_id)
+        self._workspace_commit_id = commit_id
+        return records
+
+    @Requirements('invariant-clarification:CORE_APP_0003.3')
+    def _apply_artifact_revision(
+        self,
+        session: ClarificationSession,
+        verification_set: GeneratedVerificationSet,
+        authorization: ImplementationAuthorization,
+        snapshot: dict[str, object],
     ) -> tuple[ArtifactRecord, ...]:
         """Commit all managed G2 artifacts through the repository adapter."""
-        if authorization is None:
-            fail(RuntimeError, 'G2 authorization required before artifact operation')
-        requirement = verification_set.requirement_revision
-        expected_revision = (
-            0 if not self._managed_artifacts else self._managed_artifacts[0].revision
+        artifacts = self._managed_payloads(session, verification_set, authorization)
+        if len({artifact['artifact_id'] for artifact in artifacts.values()}) != len(
+            artifacts
+        ):
+            fail(ValueError, 'artifact identifiers must be unique')
+        repository = self._artifact_repository
+        expected = self._managed_artifacts[0].revision if self._managed_artifacts else 0
+        apply_revision = repository.apply_revision
+        if isinstance(repository, WorkspaceArtifactRepository):
+            expected, base, bound = self._begin_workspace_transition(
+                session,
+                snapshot,
+                repository,
+                expected,
+            )
+            apply_revision = partial(
+                repository.apply_revision,
+                recovery=(base, bound),
+                bind_commit=partial(
+                    self._workspace_journal.bind_commit, session.session_id
+                ),
+            )
+        try:
+            return apply_revision(
+                project_id=session.project_id,
+                session_id=session.session_id,
+                revision=session.revision,
+                expected_revision=expected,
+                source_verification_set_revision=verification_set.revision,
+                artifacts=artifacts,
+            )
+        except WorkspaceWriteRejectedError:
+            self._workspace_journal.cancel(session.session_id)
+            raise
+
+    def _begin_workspace_transition(
+        self,
+        session: ClarificationSession,
+        snapshot: dict[str, object],
+        repository: WorkspaceArtifactRepository,
+        expected: int,
+    ) -> tuple[int, str, str | None]:
+        if (
+            self._workspace_commit_id is not None
+            and not self._workspace_journal.is_pending(
+                session.session_id,
+            )
+        ):
+            self._authorization = None
+            stored = repository.load_latest(
+                project_id=session.project_id,
+                session_id=session.session_id,
+            )
+            if stored[0].commit_id != self._workspace_commit_id:
+                fail(
+                    PersistenceConflictError, 'prior workspace commit no longer matches'
+                )
+            expected = stored[0].revision
+        pending = self._workspace_journal.begin(
+            session,
+            snapshot,
+            source_revision=self._require_session().revision,
+            base=(expected, repository.workspace_head()),
         )
-        artifacts = {
+        self._authorization = None
+        return pending
+
+    def _managed_payloads(
+        self,
+        session: ClarificationSession,
+        verification_set: GeneratedVerificationSet,
+        authorization: ImplementationAuthorization,
+    ) -> dict[str, dict[str, object]]:
+        requirement = verification_set.requirement_revision
+        return {
             'requirement': {
                 'artifact_id': requirement.requirement_id,
                 'status': 'committed',
@@ -467,14 +597,6 @@ class LocalVerificationService:
                 'payload': self._authorization_dict(authorization),
             },
         }
-        return self._artifact_repository.apply_revision(
-            project_id=session.project_id,
-            session_id=session.session_id,
-            revision=session.revision,
-            expected_revision=expected_revision,
-            source_verification_set_revision=verification_set.revision,
-            artifacts=artifacts,
-        )
 
     def _build_verification_set(
         self,
@@ -986,29 +1108,75 @@ class LocalVerificationService:
             self._restore_managed_artifacts(session)
             return
         self._restore_artifacts(artifacts)
+        commit_id = artifacts.get('workspace_commit_id')
+        self._workspace_commit_id = commit_id if isinstance(commit_id, str) else None
         self._restore_managed_artifacts(session)
 
     def _restore_managed_artifacts(self, session: ClarificationSession) -> None:
         """Restore managed records and fail closed on binding drift."""
+        authorization = self._authorization
+        self._authorization = None
+        self._managed_artifacts = ()
+        workspace = isinstance(self._artifact_repository, WorkspaceArtifactRepository)
+        if self._workspace_journal.is_pending(session.session_id):
+            return
+        if self._workspace_commit_id is not None and not workspace:
+            return
         try:
             records = self._artifact_repository.load_latest(
                 project_id=session.project_id,
                 session_id=session.session_id,
             )
         except KeyError:
-            self._managed_artifacts = ()
-            return
-        verification_set = self._require_verification_set()
-        if any(
-            record.source_verification_set_revision != verification_set.revision
-            for record in records
-        ):
-            self._managed_artifacts = ()
-            self._authorization = None
             return
         self._managed_artifacts = records
-        if not any(record.kind == 'authorization' for record in records):
-            self._authorization = None
+        if authorization is not None and self._matches_authorization(
+            session,
+            records,
+            authorization,
+        ):
+            self._authorization = authorization
+
+    def _matches_authorization(
+        self,
+        session: ClarificationSession,
+        records: tuple[ArtifactRecord, ...],
+        authorization: ImplementationAuthorization,
+    ) -> bool:
+        workspace = isinstance(self._artifact_repository, WorkspaceArtifactRepository)
+        return (
+            bool(records)
+            and all(
+                record.revision == session.revision
+                and record.source_verification_set_revision
+                == (authorization.generated_set_revision)
+                and (
+                    not workspace
+                    or (
+                        self._workspace_commit_id is not None
+                        and record.commit_id == self._workspace_commit_id
+                    )
+                )
+                for record in records
+            )
+            and any(
+                record.kind == 'authorization'
+                and record.payload == self._authorization_dict(authorization)
+                for record in records
+            )
+        )
+
+    def _refresh_workspace_binding(self) -> None:
+        if self._authorization is None or not isinstance(
+            self._artifact_repository,
+            WorkspaceArtifactRepository,
+        ):
+            return
+        try:
+            self._restore_managed_artifacts(self._require_session())
+        except (PersistenceConflictError, RuntimeError):
+            # The restore already cleared authorization before reading Git.
+            return
 
     @staticmethod
     def _current_question(snapshot: dict[str, Any]) -> dict[str, Any] | None:
@@ -1048,6 +1216,24 @@ class LocalVerificationService:
         return self._session
 
 
+class _StorageToolError(ToolError):
+    def __init__(self) -> None:
+        super().__init__('State database operation failed.')
+
+
+def _translate_sqlalchemy_errors[**Args, Result](
+    operation: Callable[Args, Result],
+) -> Callable[Args, Result]:
+    @wraps(operation)
+    def call(*args: Args.args, **kwargs: Args.kwargs) -> Result:
+        try:
+            return operation(*args, **kwargs)
+        except SQLAlchemyError:
+            raise _StorageToolError from None
+
+    return call
+
+
 @Requirements(
     'invariant-clarification:CORE_APP_0004',
     'invariant-clarification:CORE_APP_0004.2',
@@ -1057,6 +1243,7 @@ def create_mcp_server(service: LocalVerificationService) -> FastMCP:  # noqa: C9
     mcp = FastMCP('Invariant Clarifier')
 
     @mcp.tool
+    @_translate_sqlalchemy_errors
     def open_project(
         project_id: str = _DEFAULT_PROJECT_ID,
         session_id: str | None = None,
@@ -1065,11 +1252,13 @@ def create_mcp_server(service: LocalVerificationService) -> FastMCP:  # noqa: C9
         return service.open_project(project_id, session_id)
 
     @mcp.tool
+    @_translate_sqlalchemy_errors
     def get_state() -> StateResponse:
         """Return the current project state."""
         return service.get_state()
 
     @mcp.tool
+    @_translate_sqlalchemy_errors
     def apply_answer(  # noqa: PLR0913, PLR0917
         answer: str,
         expected_revision: int,
@@ -1089,6 +1278,7 @@ def create_mcp_server(service: LocalVerificationService) -> FastMCP:  # noqa: C9
         )
 
     @mcp.tool
+    @_translate_sqlalchemy_errors
     def approve_rule(  # noqa: PLR0913, PLR0917
         candidate_id: str,
         expected_revision: int,
@@ -1108,6 +1298,7 @@ def create_mcp_server(service: LocalVerificationService) -> FastMCP:  # noqa: C9
         )
 
     @mcp.tool
+    @_translate_sqlalchemy_errors
     def record_prepared_checks(
         checks: Sequence[Mapping[str, object]],
         change_id: str,
@@ -1123,6 +1314,7 @@ def create_mcp_server(service: LocalVerificationService) -> FastMCP:  # noqa: C9
         )
 
     @mcp.tool
+    @_translate_sqlalchemy_errors
     def check_readiness() -> ReadinessResponse:
         """Return current readiness diagnostics."""
         return service.check_readiness()
@@ -1134,7 +1326,13 @@ def run_mcp_server(
     host: str = '127.0.0.1',
     port: int = 8000,
     database_path: str | Path = 'invariant.sqlite3',
+    project_root: str | Path | None = None,
 ) -> None:
     """Run the application MCP server over Streamable HTTP."""
-    server = create_mcp_server(LocalVerificationService(database_path))
+    server = create_mcp_server(
+        LocalVerificationService(
+            database_path,
+            project_root=project_root,
+        ),
+    )
     server.run(transport='streamable-http', host=host, port=port)
