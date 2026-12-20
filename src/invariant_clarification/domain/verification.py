@@ -172,7 +172,7 @@ class DecisionBasisEvidence:
 
 @dataclass(frozen=True, slots=True)
 class PreparedCheckEvidence:
-    """Record one passed check for an exact change and requirement revision."""
+    """Record the preparation outcome for an exact change and requirement revision."""
 
     check_id: str
     change_id: str
@@ -181,6 +181,7 @@ class PreparedCheckEvidence:
     revision: int
     svc_ids: tuple[str, ...]
     passed: bool
+    expected_mismatch: bool = False
 
     def __post_init__(self) -> None:
         """Validate check evidence and traceability."""
@@ -198,8 +199,17 @@ class PreparedCheckEvidence:
         required_revision(self.revision)
         if not isinstance(self.passed, bool):
             fail(TypeError, 'passed boolean required')
+        if not isinstance(self.expected_mismatch, bool):
+            fail(TypeError, 'expected mismatch boolean required')
+        if self.passed and self.expected_mismatch:
+            fail(ValueError, 'an expected mismatch is not a passing check')
         object.__setattr__(self, 'requirement_id', requirement_id)
         object.__setattr__(self, 'svc_ids', svc_ids)
+
+    @property
+    def prepared(self) -> bool:
+        """Report whether a trusted check can inform implementation readiness."""
+        return self.passed or self.expected_mismatch
 
 
 @dataclass(frozen=True, slots=True)
@@ -911,8 +921,8 @@ def _authorization_revisions(  # noqa: C901, WPS211
     if change.scope != requirement.scope or basis.scope != requirement.scope:
         fail(ValueError, 'authorization scope does not match verification set')
     for check in checks:
-        if not check.passed:
-            fail(ValueError, 'all prepared checks must pass')
+        if not check.prepared:
+            fail(ValueError, 'check is not technically prepared')
         if (
             check.change_id != change.change_id
             or check.scope != requirement.scope
@@ -955,13 +965,13 @@ def authorize_implementation(  # noqa: WPS211
     prepared_checks: Sequence[PreparedCheckEvidence],
     verification_set: GeneratedVerificationSet,
 ) -> ImplementationAuthorization:
-    """Create G2 authorization from passed, traceable evidence.
+    """Create G2 authorization from traceable preparation evidence.
 
     Args:
         change: Prepared OpenSpec change evidence.
         basis: Decision basis evidence for the same requirement revision.
         requirement_revisions: Exactly the revision represented by the set.
-        prepared_checks: Passed checks bound to the change and revision.
+        prepared_checks: Technically prepared checks bound to the change and revision.
         verification_set: Generated verification set to authorize.
 
     Returns:

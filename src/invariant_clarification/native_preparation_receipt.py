@@ -1,7 +1,7 @@
 """Bind externally validated native files and prepared checks before G2."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
 
 from invariant_clarification._native_run_capture import (
@@ -19,6 +19,12 @@ from invariant_clarification.native_check_binding import (
     bind_native_checks,
 )
 from invariant_clarification.native_check_generation import NativeCheckPlan
+from invariant_clarification.native_decision_binding import (
+    NativeAuthorityPaths,
+    NativeDecisionEvidence,
+    bind_native_decision,
+    native_rule_stamp,
+)
 from invariant_clarification.reqstool_binding import ReqstoolBinding
 
 __all__ = (  # noqa: WPS410 - one interface for capture and validation
@@ -46,10 +52,11 @@ class NativePreparationReceipt:
     requirement: ReqstoolBinding
     checks: tuple[NativeCaseResult, ...]
     validated_files: FileDigests
+    approval: NativeDecisionEvidence | None = None
 
     def as_record(self) -> dict[str, object]:
         """Serialize IDs, revisions, outcomes and digests, not normative content."""
-        return {
+        record: dict[str, object] = {
             'base_commit': self.scope.base_commit,
             'change_id': self.scope.change_id,
             'decision_id': self.scope.decision_id,
@@ -70,6 +77,36 @@ class NativePreparationReceipt:
             ],
             'validated_files': dict(self.validated_files),
         }
+        if self.approval is not None:
+            record['native_approval'] = asdict(self.approval)
+        if self.scope.rule_stamp is not None:
+            record['rule_stamp'] = asdict(self.scope.rule_stamp)
+        return record
+
+    def require_publication(
+        self, verification_set: GeneratedVerificationSet, files: Mapping[str, bytes]
+    ) -> None:
+        """Check exact prepared bytes, the rule, and its accepted native decision."""
+        self.require_verification(verification_set, files)
+        stamp = native_rule_stamp(verification_set)
+        if stamp != self.scope.rule_stamp:
+            fail(
+                NativeReceiptError, 'native decision does not approve the current rule'
+            )
+        if self.approval is None:
+            fail(NativeReceiptError, 'an accepted native decision is required for G2')
+        current = bind_native_decision(
+            self.scope.decision_id,
+            self.scope.change_id,
+            self.requirement,
+            self.approval.paths,
+            files,
+            rule_stamp=stamp,
+        )
+        if current != self.approval:
+            fail(
+                NativeReceiptError, 'native decision differs from the prepared approval'
+            )
 
     def require_files(self, files: Mapping[str, bytes]) -> None:
         """Reject edits that differ from the bytes used by native preparation."""
@@ -117,12 +154,14 @@ class NativePreparationReceipt:
                 )
 
 
-def make_native_receipt(
+def make_native_receipt(  # noqa: PLR0913, WPS211
     scope: NativePreparationScope,
     requirement: ReqstoolBinding,
     plans: Sequence[NativeCheckPlan],
     observed: NativeRunEvidence,
     validated_files: Mapping[str, bytes],
+    *,
+    authority_paths: NativeAuthorityPaths | None = None,
 ) -> NativePreparationReceipt:
     """Join trusted native validation snapshots to external preparation evidence.
 
@@ -140,6 +179,28 @@ def make_native_receipt(
             requirement, tuple(plan.goal for plan in plans), observed.report
         ),
         validated_files=digests,
+        approval=(
+            None
+            if authority_paths is None
+            else _bind_approval(scope, requirement, authority_paths, validated_files)
+        ),
+    )
+
+
+def _bind_approval(
+    scope: NativePreparationScope,
+    requirement: ReqstoolBinding,
+    paths: NativeAuthorityPaths,
+    files: Mapping[str, bytes],
+) -> NativeDecisionEvidence:
+    stamp = scope.rule_stamp
+    if stamp is None or stamp.revision != scope.verification_revision:
+        fail(
+            NativeReceiptError,
+            'native decision needs the selected verification revision',
+        )
+    return bind_native_decision(
+        scope.decision_id, scope.change_id, requirement, paths, files, rule_stamp=stamp
     )
 
 

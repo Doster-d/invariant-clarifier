@@ -11,6 +11,7 @@ from invariant_clarification.atdd_preparation import (
 )
 from invariant_clarification.domain.errors import fail
 from invariant_clarification.native_check_generation import NativeCheckPlan
+from invariant_clarification.native_decision_binding import NativeRuleStamp
 
 type FileDigests = tuple[tuple[str, str], ...]
 
@@ -31,6 +32,7 @@ class NativePreparationScope:
     session_id: str
     rule_scope: str
     required_data: tuple[str, ...]
+    rule_stamp: NativeRuleStamp | None = None
 
 
 @dataclass(frozen=True, slots=True)

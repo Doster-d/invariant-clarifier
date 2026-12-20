@@ -1,0 +1,234 @@
+"""Bind only current and visible native decision evidence."""
+
+from dataclasses import replace
+
+import pytest
+
+from invariant_clarification.domain.verification import (
+    RequirementRevision,
+    generate_verification_set,
+)
+from invariant_clarification.native_decision_binding import (
+    NativeAuthorityPaths,
+    NativeDecisionBindingError,
+    NativeDecisionEvidence,
+    NativeRuleStamp,
+    bind_native_decision,
+    native_approval_section,
+    native_rule_stamp,
+)
+from invariant_clarification.reqstool_binding import ReqstoolBinding
+
+_DEC = '2026a002-0000-4000-8000-000000000002'
+_QA = '2026a001-0000-4000-8000-000000000001'
+_CHANGE = 'remove-repeats'
+_PATHS = NativeAuthorityPaths(
+    f'native/specifications/qa/en/20/{_QA}-question.md',
+    f'native/specifications/dec/en/20/{_DEC}-choice.md',
+    'openspec/changes/remove-repeats/tasks.md',
+    'registry/requirements.yml',
+    'registry/software_verification_cases.yml',
+)
+_REQUIREMENT = ReqstoolBinding(
+    'sample:REPEATS',
+    '2.10.3',
+    'Remove repeated values.',
+    (('sample:SVC_NONE', '1.0.4'), ('sample:SVC_ONE', '2.0.0')),
+)
+_DIGEST = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+_STAMP = NativeRuleStamp(4, _DIGEST)
+_APPROVAL = f"""**Native approval**
+
+- Change: `{_CHANGE}`
+- QA: `{_QA}`
+- Requirement: `sample:REPEATS@2.10.3`
+- Rule: `4@{_DIGEST}`
+- Verification: `sample:SVC_NONE@1.0.4`
+- Verification: `sample:SVC_ONE@2.0.0`"""
+_DEC_HEADER = f'---\ntype: dec\nid: {_DEC}\nstatus: accepted\nversion: 4.12.2\n---\n\n'
+_SOURCE_LINKS = b"""\
+- [sample:REPEATS](../../../registry/requirements.yml)
+- [sample:SVC_NONE](../../../registry/software_verification_cases.yml)
+- [sample:SVC_ONE](../../../registry/software_verification_cases.yml)
+"""
+_SOURCE_SECTION = b''.join((b'## Reqstool sources\n\n', _SOURCE_LINKS))
+_TASKS = b''.join(
+    (b'## 1. Delivery\n\n- [ ] Implement removal behavior.\n\n', _SOURCE_SECTION)
+)
+
+
+def _files(approval: str = _APPROVAL) -> dict[str, bytes]:
+    return {
+        _PATHS.qa_path: f'---\ntype: qa\nid: {_QA}\nstatus: active\n---\n'.encode(),
+        _PATHS.decision_path: (
+            f'{_DEC_HEADER}# Choice\n\n## Decision Outcome\n\n'
+            f'Apply the clarified rule.\n\n{approval}\n\n### Consequences\n'
+        ).encode(),
+        _PATHS.tasks_path: _TASKS,
+        _PATHS.requirements_path: b'requirements: []\n',
+        _PATHS.svc_path: b'cases: []\n',
+        'alternate/requirements.yml': b'requirements: []\n',
+        'alternate/software_verification_cases.yml': b'cases: []\n',
+    }
+
+
+def test_binds_actual_native_dec_revision() -> None:
+    """Render the approved lines and bind the selected DEC's actual version."""
+    rendered = native_approval_section(_CHANGE, _QA, _REQUIREMENT, _STAMP)
+    assert rendered == _APPROVAL
+    assert bind_native_decision(
+        _DEC, _CHANGE, _REQUIREMENT, _PATHS, _files(rendered), rule_stamp=_STAMP
+    ) == NativeDecisionEvidence(_PATHS, '4.12.2', _QA)
+
+
+@pytest.mark.parametrize(
+    ('before', 'after'),
+    [
+        pytest.param('2.10.3', '2.10.2', id='stale-requirement'),
+        pytest.param('1.0.4', '1.0.3', id='stale-case'),
+        pytest.param('sample:SVC_NONE', 'another:SVC_NONE', id='wrong-case-namespace'),
+        pytest.param(_QA, _DEC, id='unrelated-qa'),
+        pytest.param('- Verification: `sample:SVC_ONE@2.0.0`', '', id='missing-case'),
+        pytest.param('**Native approval**', _APPROVAL, id='duplicate-block'),
+        pytest.param(
+            '**Native approval**', '```md\n**Native approval**', id='hidden-block'
+        ),
+        pytest.param(
+            '**Native approval**',
+            '## Source\n\n**Native approval**',
+            id='wrong-section',
+        ),
+    ],
+)
+def test_rejects_mismatched_native_approval(before: str, after: str) -> None:
+    """An accepted DEC cannot authorize different or hidden trace facts."""
+    files = _files(_APPROVAL.replace(before, after))
+    with pytest.raises(NativeDecisionBindingError, match='approval'):
+        bind_native_decision(
+            _DEC, _CHANGE, _REQUIREMENT, _PATHS, files, rule_stamp=_STAMP
+        )
+
+
+@pytest.mark.parametrize(
+    ('before', 'after'),
+    [
+        pytest.param('status: accepted', 'status: proposed', id='unaccepted-dec'),
+        pytest.param('version: 4.12.2\n', '', id='missing-dec-version'),
+        pytest.param('type: dec', 'type: qa', id='wrong-kind'),
+        pytest.param(_DEC, _QA, id='wrong-dec-id'),
+    ],
+)
+def test_rejects_incompatible_frontmatter(before: str, after: str) -> None:
+    """A matching body cannot substitute for the decision's native identity."""
+    files = _files()
+    files[_PATHS.decision_path] = files[_PATHS.decision_path].replace(
+        before.encode(), after.encode(), 1
+    )
+    with pytest.raises(NativeDecisionBindingError, match='DEC'):
+        bind_native_decision(
+            _DEC, _CHANGE, _REQUIREMENT, _PATHS, files, rule_stamp=_STAMP
+        )
+
+
+@pytest.mark.parametrize(
+    'other_path',
+    [
+        'openspec/changes/other-change/tasks.md',
+        'openspec/changes/./remove-repeats/tasks.md',
+    ],
+)
+def test_rejects_a_different_tasks_path(other_path: str) -> None:
+    """Even exact task contents must come from the selected OpenSpec change."""
+    files = _files()
+    files[other_path] = files.pop(_PATHS.tasks_path)
+    with pytest.raises(NativeDecisionBindingError, match='tasks path'):
+        bind_native_decision(
+            _DEC,
+            _CHANGE,
+            _REQUIREMENT,
+            replace(_PATHS, tasks_path=other_path),
+            files,
+            rule_stamp=_STAMP,
+        )
+
+
+@pytest.mark.parametrize(
+    ('before', 'after'),
+    [
+        pytest.param(b'sample:REPEATS', b'sample:REPEATS_OTHER', id='substring'),
+        pytest.param(
+            b'/requirements.yml', b'/software_verification_cases.yml', id='swap'
+        ),
+        pytest.param(
+            b'/registry/requirements.yml', b'/absent/requirements.yml', id='absent'
+        ),
+        pytest.param(b'/registry/', b'/alternate/', id='other-tested-registry'),
+        pytest.param(b'../../../registry/', b'../../../../registry/', id='outside'),
+        pytest.param(b'../../../registry/', b'https://example.org/', id='remote'),
+        pytest.param(b'requirements.yml)', b'requirements.yml#row)', id='fragment'),
+        pytest.param(b'requirements.yml)', b'requirements.yml?row)', id='query'),
+        pytest.param(b'[sample:REPEATS]', b'![sample:REPEATS]', id='image'),
+        pytest.param(b'[sample:REPEATS]', rb'\[sample:REPEATS]', id='escaped-label'),
+        pytest.param(
+            b'[sample:REPEATS](../../../registry/requirements.yml)',
+            b'`[sample:REPEATS](../../../registry/requirements.yml)`',
+            id='code-span',
+        ),
+        pytest.param(
+            b'../../../registry/requirements.yml',
+            b'../../../reg`ignored`istry/requirements.yml',
+            id='split-href',
+        ),
+        pytest.param(b'# 1. Delivery', b'# 1. Delivery\n\n<!--', id='comment'),
+        pytest.param(b'## 1. Delivery', b'```md\n## 1. Delivery', id='code-block'),
+        pytest.param(
+            _SOURCE_SECTION,
+            b''.join(
+                (
+                    b'[Guide](guide.md "See these IDs:\n',
+                    _SOURCE_LINKS.replace(b'- [', b'['),
+                    b'")\n',
+                )
+            ),
+            id='multiline-title',
+        ),
+    ],
+)
+def test_rejects_unlinked_reqstool_identities(before: bytes, after: bytes) -> None:
+    """Only exact visible named links to tested Reqstool sources count."""
+    files = _files()
+    files[_PATHS.tasks_path] = _TASKS.replace(before, after)
+    with pytest.raises(NativeDecisionBindingError, match='sources'):
+        bind_native_decision(
+            _DEC, _CHANGE, _REQUIREMENT, _PATHS, files, rule_stamp=_STAMP
+        )
+
+
+@pytest.mark.parametrize(
+    'field',
+    ['applicability_expression', 'sufficiency_expression', 'predicate_expression'],
+)
+def test_rejects_a_different_local_cel_rule(field: str) -> None:
+    """Unchanged external and local revision numbers cannot approve new CEL."""
+    local_rule = RequirementRevision(
+        requirement_id=_REQUIREMENT.requirement_id,
+        revision=4,
+        description='Remove repeated values.',
+        scope='one list operation',
+        required_data=('input', 'result'),
+        svc_ids=_REQUIREMENT.svc_ids,
+        applicability_expression='true',
+        sufficiency_expression='true',
+        predicate_expression='result == [1, 3]',
+    )
+    reviewed = native_rule_stamp(generate_verification_set(local_rule))
+    changed = replace(local_rule, **{field: f' {getattr(local_rule, field)}'})
+    fresh_stamp = native_rule_stamp(generate_verification_set(changed))
+    files = _files(native_approval_section(_CHANGE, _QA, _REQUIREMENT, reviewed))
+    bind_native_decision(
+        _DEC, _CHANGE, _REQUIREMENT, _PATHS, files, rule_stamp=reviewed
+    )
+    with pytest.raises(NativeDecisionBindingError, match='approval'):
+        bind_native_decision(
+            _DEC, _CHANGE, _REQUIREMENT, _PATHS, files, rule_stamp=fresh_stamp
+        )

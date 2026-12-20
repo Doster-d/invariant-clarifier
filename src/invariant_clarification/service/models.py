@@ -1,6 +1,8 @@
 """Pydantic response models for the local application boundary."""
 # flake8: noqa: WPS202
 
+from typing import Literal
+
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -172,8 +174,8 @@ class BasisEvidenceResponse(_ResponseModel):
     svc_ids: list[StrictStr]
 
 
-class PreparedCheckResponse(_ResponseModel):
-    """Expose one prepared check."""
+class _PreparedCheckFields(_ResponseModel):
+    """Fields shared by both preparation outcomes."""
 
     check_id: StrictStr
     change_id: StrictStr
@@ -181,7 +183,19 @@ class PreparedCheckResponse(_ResponseModel):
     requirement_id: StrictStr
     revision: StrictInt
     svc_ids: list[StrictStr]
-    passed: StrictBool
+
+
+class PreparedCheckResponse(_PreparedCheckFields):
+    """Expose the legacy passing-check shape."""
+
+    passed: Literal[True]
+
+
+class ExpectedMismatchCheckResponse(_PreparedCheckFields):
+    """Expose a prepared check that did not pass on the target baseline."""
+
+    passed: Literal[False]
+    expected_mismatch: Literal[True]
 
 
 class AuthorizationResponse(_ResponseModel):
@@ -191,7 +205,7 @@ class AuthorizationResponse(_ResponseModel):
     change: ChangeEvidenceResponse
     requirement_revisions: list[RequirementResponse]
     basis: BasisEvidenceResponse
-    prepared_checks: list[PreparedCheckResponse]
+    prepared_checks: list[ExpectedMismatchCheckResponse | PreparedCheckResponse]
     generated_set_revision: StrictInt
 
 

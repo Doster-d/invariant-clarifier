@@ -1,6 +1,9 @@
 """Verify the local service owns durable clarification state."""
 
 # flake8: noqa: WPS118, WPS210, WPS218, WPS226
+import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -113,6 +116,10 @@ def test_service_completes_and_restores_traceable_g2_flow(
     assert recorded.authorization.change.change_id == 'change-1'
     assert recorded.authorization.basis.basis_id == 'basis-1'
     assert recorded.authorization.prepared_checks[0].passed is True
+    assert (
+        'expected_mismatch'
+        not in recorded.authorization.prepared_checks[0].model_dump()
+    )
     assert recorded.authorization.requirement_revisions[0].revision == (
         recorded.verification_set.revision
     )
@@ -132,11 +139,34 @@ def test_service_completes_and_restores_traceable_g2_flow(
     assert restored.authorization == recorded.authorization
     assert restored.artifact_results == recorded.artifact_results
 
+    _rewrite_top_level_check(database, recorded.session_id, recorded.session_revision)
+    disagreement = LocalVerificationService(database).open_project()
+    assert not disagreement.readiness.ready
+    assert disagreement.authorization is None
 
+
+def _rewrite_top_level_check(database: Path, session_id: str, revision: int) -> None:
+    with closing(sqlite3.connect(database)) as connection, connection:
+        row = connection.execute(
+            'SELECT snapshot FROM project_artifact_revisions '
+            'WHERE session_id = ? AND revision = ?',
+            (session_id, revision),
+        ).fetchone()
+        snapshot = json.loads(row[0])
+        snapshot['prepared_checks'][0]['passed'] = False
+        connection.execute(
+            'UPDATE project_artifact_revisions SET snapshot = ? '
+            'WHERE session_id = ? AND revision = ?',
+            (json.dumps(snapshot), session_id, revision),
+        )
+
+
+@pytest.mark.parametrize('claim', [{}, {'expected_mismatch': True}])
 def test_failed_prepared_check_does_not_authorize(
     tmp_path: Path,
+    claim: dict[str, bool],
 ) -> None:
-    """Keep G2 blocked when an external prepared check fails."""
+    """Keep G2 blocked when a demo caller submits a failed check."""
     database = tmp_path / 'failed-check.sqlite3'
     service = LocalVerificationService(database)
     opened = service.open_project()
@@ -162,6 +192,7 @@ def test_failed_prepared_check_does_not_authorize(
                 'revision': requirement.revision,
                 'svc_ids': requirement.svc_ids,
                 'passed': False,
+                **claim,
             },
         ],
         change_id='change-1',

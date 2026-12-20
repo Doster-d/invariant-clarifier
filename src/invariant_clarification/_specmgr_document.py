@@ -64,7 +64,8 @@ def _frontmatter_fields(header: str) -> dict[str, str]:
     return fields
 
 
-def _document_parts(file_bytes: bytes) -> tuple[dict[str, str], str]:
+def document_parts(file_bytes: bytes) -> tuple[dict[str, str], str]:
+    """Read supported native scalar frontmatter and its unchanged Markdown body."""
     if b'\r' in file_bytes:
         raise SpecMgrArtifactError(Refusal.LINE_ENDING)
     start, boundary, body = file_bytes.decode('utf-8').partition('\n---\n')
@@ -98,7 +99,7 @@ class DocumentRevision:
         file_bytes = read_artifact(path)
         if sha256(file_bytes).hexdigest() != target.baseline_sha256:
             raise SpecMgrArtifactError(Refusal.STALE)
-        fields, disk_body = _document_parts(file_bytes)
+        fields, disk_body = document_parts(file_bytes)
         revision = fields.get('version')
         if not revision:
             raise SpecMgrArtifactError(Refusal.REVISION)
@@ -120,7 +121,7 @@ class DocumentRevision:
     def verified_result(self, path: Path, body: str) -> SpecMgrEditResult:
         """Return persisted bytes only after checking them independently of MCP."""
         file_bytes = read_artifact(path)
-        fields, disk_body = _document_parts(file_bytes)
+        fields, disk_body = document_parts(file_bytes)
         if disk_body != f'\n{body}\n' or fields.get('version') != self.revision:
             raise SpecMgrArtifactError(Refusal.PERSISTED)
         return SpecMgrEditResult(

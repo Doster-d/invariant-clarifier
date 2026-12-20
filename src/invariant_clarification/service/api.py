@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import partial, wraps
+from hashlib import sha256
 from pathlib import Path
+from re import fullmatch
 from typing import Any, cast
 
 from fastmcp import FastMCP
@@ -26,21 +29,30 @@ from invariant_clarification import (
     authorize_implementation,
     generate_verification_set,
 )
+from invariant_clarification._reqstool_export import QUALIFIED_PATTERN
+from invariant_clarification.atdd_preparation import NodeOutcome
 from invariant_clarification.demo import duplicate_removal_session
 from invariant_clarification.domain.candidates import OracleCandidate, Property
 from invariant_clarification.domain.enums import ClarificationAnswer, PropertyStatus
 from invariant_clarification.domain.errors import PersistenceConflictError, fail
+from invariant_clarification.native_preparation_receipt import (
+    NativePreparationReceipt,
+    NativeReceiptError,
+)
 from invariant_clarification.persistence.schema import WorkspaceWriteIntent
 from invariant_clarification.persistence.sqlite import (
     SessionStore,
     WorkspaceWriteJournal,
 )
+from invariant_clarification.reqstool_binding import ReqstoolBinding
 from invariant_clarification.service.artifacts import (
     ArtifactRecord,
     ArtifactRepository,
+    NativeArtifactEdit,
     SQLiteArtifactRepository,
     WorkspaceArtifactRepository,
     WorkspaceWriteRejectedError,
+    native_file_metadata,
 )
 from invariant_clarification.service.models import (
     ReadinessDiagnosticResponse,
@@ -51,6 +63,19 @@ from invariant_clarification.session import ClarificationSession
 
 _DEFAULT_PROJECT_ID = 'kt-02-control-scenario'
 _DEFAULT_SESSION_ID = 'kt-02-demo'
+_DEMO_TRACEABILITY = ('CORE_APP_0001', ('SVC_CORE_APP_0001',))
+
+_NATIVE_PREPARATION = 'native_preparation'
+_NATIVE_FILES = 'native_files'
+
+
+@dataclass(frozen=True, slots=True)
+class _NativeEvidence:
+    """Prepared native check outcomes and their operation-specific traceability."""
+
+    change: OpenSpecChangeEvidence
+    basis: DecisionBasisEvidence
+    checks: tuple[PreparedCheckEvidence, ...]
 
 
 class LocalVerificationService:
@@ -85,6 +110,7 @@ class LocalVerificationService:
         self._prepared_checks: tuple[PreparedCheckEvidence, ...] = ()
         self._managed_artifacts: tuple[ArtifactRecord, ...] = ()
         self._workspace_commit_id: str | None = None
+        self._native_preparation: dict[str, object] | None = None
 
     @Requirements(
         'invariant-clarification:CORE_APP_0004',
@@ -114,6 +140,7 @@ class LocalVerificationService:
         self._change_evidence = None
         self._basis_evidence = None
         self._prepared_checks = ()
+        self._native_preparation = None
         if session is None:
             session, _ = duplicate_removal_session()
             snapshot = session.to_dict()
@@ -233,6 +260,115 @@ class LocalVerificationService:
         self._managed_artifacts = managed_artifacts
         return self._state_response()
 
+    def start_native_preparation(self, *, expected_revision: int) -> StateResponse:
+        """Choose the native gate before proof exists."""
+        session = self._require_session()
+        self._check_revision(session, expected_revision)
+        if not isinstance(self._artifact_repository, WorkspaceArtifactRepository):
+            fail(
+                PersistenceConflictError, 'native preparation requires the project root'
+            )
+        if not self._has_approved_rule(session):
+            fail(ValueError, 'native preparation requires an approved rule')
+        if self._workspace_journal.is_pending(session.session_id):
+            fail(PersistenceConflictError, 'workspace operation is pending')
+        if self._native_preparation is not None:
+            return self.get_state()
+
+        working = ClarificationSession.from_dict(session.to_dict())
+        working._advance_revision()  # noqa: SLF001
+        verification = self._require_verification_set()
+        snapshot = self._artifact_state(verification, prepared_checks=())
+        snapshot.update(change=None, basis=None)
+        snapshot[_NATIVE_PREPARATION] = {}
+        self._save_transition(working, verification, None, snapshot)
+        self._session = working
+        self._authorization = None
+        self._change_evidence = None
+        self._basis_evidence = None
+        self._prepared_checks = ()
+        self._native_preparation = {}
+        return self._state_response()
+
+    def native_verification_set(
+        self, binding: ReqstoolBinding
+    ) -> GeneratedVerificationSet:
+        """Generate the current approved rule under the validated Reqstool IDs."""
+        session = self._require_session()
+        if not self._has_approved_rule(session):
+            fail(ValueError, 'native preparation requires an approved rule')
+        svc_ids = binding.svc_ids
+        if not svc_ids or any(
+            not fullmatch(QUALIFIED_PATTERN, entry)
+            for entry in (binding.requirement_id, *svc_ids)
+        ):
+            fail(ValueError, 'qualified native requirement and SVC IDs required')
+        return self._build_verification_set(session, (binding.requirement_id, svc_ids))
+
+    @Requirements('invariant-clarification:CORE_APP_0005')
+    def record_native_preparation(
+        self,
+        receipt: NativePreparationReceipt,
+        edits: Sequence[NativeArtifactEdit],
+        *,
+        expected_revision: int,
+    ) -> StateResponse:
+        """Publish exact approved native edits using trusted in-process evidence."""
+        session = self._require_session()
+        self._check_revision(session, expected_revision)
+        if not isinstance(self._artifact_repository, WorkspaceArtifactRepository):
+            fail(
+                PersistenceConflictError, 'native preparation requires the project root'
+            )
+        if self._native_preparation is None:
+            fail(PersistenceConflictError, 'start native preparation before publishing')
+        if receipt.scope.session_id != session.session_id:
+            fail(NativeReceiptError, 'native preparation belongs to another session')
+        verification = self.native_verification_set(receipt.requirement)
+        edits = tuple(edits)
+        metadata = native_file_metadata(edits)
+        prepared_files = {edit.path: edit.after for edit in edits}
+        receipt.require_publication(verification, prepared_files)
+        evidence = self._native_evidence(receipt, verification.requirement_revision)
+        authorization = authorize_implementation(
+            change=evidence.change,
+            basis=evidence.basis,
+            requirement_revisions=(verification.requirement_revision,),
+            prepared_checks=evidence.checks,
+            verification_set=verification,
+        )
+        native_preparation: dict[str, object] = {
+            'receipt': {
+                **receipt.as_record(),
+                'normative_paths': list(receipt.scope.normative_paths),
+                'requirement_description_sha256': sha256(
+                    receipt.requirement.description.encode()
+                ).hexdigest(),
+            },
+            _NATIVE_FILES: metadata,
+        }
+        snapshot = self._artifact_state(
+            verification,
+            authorization,
+            change=evidence.change,
+            basis=evidence.basis,
+            prepared_checks=evidence.checks,
+        )
+        snapshot[_NATIVE_PREPARATION] = native_preparation
+        working = ClarificationSession.from_dict(session.to_dict())
+        working._advance_revision()  # noqa: SLF001
+        self._managed_artifacts = self._save_transition(
+            working, verification, authorization, snapshot, native_edits=edits
+        )
+        self._session = working
+        self._verification_set = verification
+        self._authorization = authorization
+        self._change_evidence = evidence.change
+        self._basis_evidence = evidence.basis
+        self._prepared_checks = evidence.checks
+        self._native_preparation = native_preparation
+        return self._state_response()
+
     @Requirements('invariant-clarification:CORE_APP_0005')
     def record_prepared_checks(
         self,
@@ -247,6 +383,11 @@ class LocalVerificationService:
         if expected_revision is not None:
             self._check_revision(session, expected_revision)
         verification_set = self._require_verification_set()
+        if (
+            self._native_preparation is not None
+            or verification_set.requirement_id != _DEMO_TRACEABILITY[0]
+        ):
+            fail(PersistenceConflictError, 'native preparation cannot use demo checks')
         if not checks or isinstance(checks, (str, bytes, bytearray)):
             fail(ValueError, 'prepared checks required')
         typed_checks = tuple(
@@ -424,10 +565,19 @@ class LocalVerificationService:
             },
         )
 
-    @staticmethod
-    def _artifact_result(record: ArtifactRecord) -> dict[str, object]:
+    def _artifact_result(self, record: ArtifactRecord) -> dict[str, object]:
         """Convert an adapter record to the public response shape."""
         payload = dict(record.payload)
+        artifact: dict[str, object] | None = payload
+        if self._native_preparation is not None and record.kind in {
+            'requirement',
+            'verification',
+            'authorization',
+        }:
+            # Native projections intentionally carry references, not response models.
+            artifact = None
+        elif record.kind == 'change' and _NATIVE_PREPARATION in payload:
+            artifact = self._change_dict(self._change_evidence)
         return {
             'artifact_id': record.artifact_id,
             'revision_id': record.revision_id,
@@ -442,7 +592,7 @@ class LocalVerificationService:
             'payload': payload,
             'commit_id': record.commit_id,
             'changed_paths': list(record.changed_paths),
-            'artifact': payload,
+            'artifact': artifact,
         }
 
     def _save_transition(
@@ -451,6 +601,8 @@ class LocalVerificationService:
         verification_set: GeneratedVerificationSet,
         authorization: ImplementationAuthorization | None,
         snapshot: dict[str, object],
+        *,
+        native_edits: Sequence[NativeArtifactEdit] | None = None,
     ) -> tuple[ArtifactRecord, ...]:
         repository = self._artifact_repository
         if not isinstance(repository, WorkspaceArtifactRepository) and (
@@ -470,6 +622,7 @@ class LocalVerificationService:
             verification_set,
             authorization,
             snapshot,
+            native_edits=native_edits,
         )
         commit_id = records[0].commit_id
         self._store.save_snapshot(session, snapshot, workspace_commit_id=commit_id)
@@ -483,9 +636,19 @@ class LocalVerificationService:
         verification_set: GeneratedVerificationSet,
         authorization: ImplementationAuthorization,
         snapshot: dict[str, object],
+        *,
+        native_edits: Sequence[NativeArtifactEdit] | None,
     ) -> tuple[ArtifactRecord, ...]:
         """Commit all managed G2 artifacts through the repository adapter."""
-        artifacts = self._managed_payloads(session, verification_set, authorization)
+        native_preparation = cast(
+            dict[str, Any] | None, snapshot.get(_NATIVE_PREPARATION)
+        )
+        native_receipt = (
+            native_preparation['receipt'] if native_preparation is not None else None
+        )
+        artifacts = self._managed_payloads(
+            session, verification_set, authorization, native_receipt=native_receipt
+        )
         if len({artifact['artifact_id'] for artifact in artifacts.values()}) != len(
             artifacts
         ):
@@ -500,11 +663,13 @@ class LocalVerificationService:
                 snapshot,
                 repository,
                 expected,
+                native_base=native_receipt['base_commit'] if native_receipt else None,
             )
             expected = pending.expected_managed_revision
             apply_revision = partial(
                 repository.apply_revision,
                 recovery=pending,
+                native_edits=native_edits,
                 start_publication=(
                     partial(
                         self._workspace_journal.start_publication,
@@ -527,9 +692,18 @@ class LocalVerificationService:
                 source_verification_set_revision=verification_set.revision,
                 artifacts=artifacts,
             )
-        except WorkspaceWriteRejectedError:
-            if pending is not None and pending.operation_id is not None:
-                self._workspace_journal.cancel(session.session_id, pending.operation_id)
+        except (OSError, RuntimeError) as error:
+            rolled_back = isinstance(error, WorkspaceWriteRejectedError)
+            if (
+                (rolled_back or native_edits is not None)
+                and pending is not None
+                and pending.operation_id is not None
+            ):
+                self._workspace_journal.cancel(
+                    session.session_id,
+                    pending.operation_id,
+                    unstarted_only=not rolled_back,
+                )
             raise
 
     def _begin_workspace_transition(
@@ -538,13 +712,21 @@ class LocalVerificationService:
         snapshot: dict[str, object],
         repository: WorkspaceArtifactRepository,
         expected: int,
+        *,
+        native_base: str | None,
     ) -> WorkspaceWriteIntent:
-        if (
-            self._workspace_commit_id is not None
-            and not self._workspace_journal.is_pending(
-                session.session_id,
+        retry = self._workspace_journal.is_pending(session.session_id)
+        base = (
+            native_base
+            if native_base is not None and retry
+            else repository.workspace_head(native=native_base is not None)
+        )
+        if native_base is not None and base != native_base:
+            fail(
+                PersistenceConflictError,
+                'native preparation has a stale workspace base',
             )
-        ):
+        if self._workspace_commit_id is not None and not retry:
             self._authorization = None
             stored = repository.load_latest(
                 project_id=session.project_id,
@@ -559,8 +741,12 @@ class LocalVerificationService:
             session,
             snapshot,
             source_revision=self._require_session().revision,
-            base=(expected, repository.workspace_head()),
+            base=(expected, base),
         )
+        if native_base is not None and pending.base_commit != native_base:
+            fail(
+                PersistenceConflictError, 'native preparation differs from pending base'
+            )
         self._authorization = None
         return pending
 
@@ -569,53 +755,56 @@ class LocalVerificationService:
         session: ClarificationSession,
         verification_set: GeneratedVerificationSet,
         authorization: ImplementationAuthorization,
+        *,
+        native_receipt: Mapping[str, object] | None,
     ) -> dict[str, dict[str, object]]:
         requirement = verification_set.requirement_revision
+        native = native_receipt is not None
+        change = self._change_dict(authorization.change)
+        if native_receipt is not None and change is not None:
+            change[_NATIVE_PREPARATION] = native_receipt
         return {
             'requirement': {
                 'artifact_id': requirement.requirement_id,
                 'status': 'committed',
-                'payload': self._requirement_dict(requirement),
+                'payload': (
+                    self._requirement_reference(requirement)
+                    if native
+                    else self._requirement_dict(requirement)
+                ),
             },
             'verification': {
                 'artifact_id': f'{verification_set.requirement_id}:verification',
                 'status': 'committed',
-                'payload': self._verification_set_dict(verification_set),
+                'payload': (
+                    self._native_verification_reference(verification_set)
+                    if native
+                    else self._verification_set_dict(verification_set)
+                ),
             },
             'change': {
                 'artifact_id': authorization.change.change_id,
                 'status': 'committed',
-                'payload': {
-                    'change_id': authorization.change.change_id,
-                    'scope': authorization.change.scope,
-                    'requirement_id': authorization.change.requirement_id,
-                    'revision': authorization.change.revision,
-                    'svc_ids': list(authorization.change.svc_ids),
-                },
+                'payload': change,
             },
             'decision': {
                 'artifact_id': authorization.basis.basis_id,
                 'status': 'committed',
-                'payload': {
-                    'basis_id': authorization.basis.basis_id,
-                    'scope': authorization.basis.scope,
-                    'requirement_id': authorization.basis.requirement_id,
-                    'revision': authorization.basis.revision,
-                    'svc_ids': list(authorization.basis.svc_ids),
-                },
+                'payload': self._basis_dict(authorization.basis),
             },
             'authorization': {
                 'artifact_id': f'{session.session_id}:authorization',
                 'status': 'authorized',
-                'payload': self._authorization_dict(authorization),
+                'payload': self._authorization_dict(authorization, native=native),
             },
         }
 
     def _build_verification_set(
         self,
         session: ClarificationSession,
+        traceability: tuple[str, tuple[str, ...]] = _DEMO_TRACEABILITY,
     ) -> GeneratedVerificationSet:
-        """Generate artifacts from the selected duplicate-removal candidate."""
+        """Generate artifacts from the selected clarification candidate."""
         selected_ids = {approval.candidate_id for approval in session.approvals}
         selected = next(
             (
@@ -634,12 +823,12 @@ class LocalVerificationService:
             ),
         )
         requirement = RequirementRevision(
-            requirement_id='CORE_APP_0001',
+            requirement_id=traceability[0],
             revision=session.property_spec.revision,
             description=session.property_spec.description,
             scope=session.property_spec.scope,
             required_data=session.property_spec.required_data,
-            svc_ids=('SVC_CORE_APP_0001',),
+            svc_ids=traceability[1],
             interpretation=selected.interpretation,
             applicability_expression=selected.applicability_expression,
             sufficiency_expression=selected.sufficiency_expression,
@@ -670,6 +859,48 @@ class LocalVerificationService:
         return verification_set
 
     @staticmethod
+    def _native_evidence(
+        receipt: NativePreparationReceipt,
+        requirement: RequirementRevision,
+    ) -> _NativeEvidence:
+        """Map ready case outcomes without treating a known mismatch as a pass."""
+        revisions = dict(receipt.requirement.svc_revisions)
+        nodes = {case.node_id for case in receipt.checks}
+        outcomes = (NodeOutcome.PASSED, NodeOutcome.EXPECTED_MISMATCH)
+        if (
+            not revisions
+            or {case.svc_id for case in receipt.checks} != revisions.keys()
+            or len(nodes) != len(receipt.checks)
+            or any(
+                revisions[case.svc_id] != case.svc_revision
+                or case.outcome not in outcomes
+                for case in receipt.checks
+            )
+        ):
+            fail(NativeReceiptError, 'native receipt has incomplete or blocked cases')
+        fields = (
+            requirement.scope,
+            requirement.requirement_id,
+            requirement.revision,
+            requirement.svc_ids,
+        )
+        change_id = receipt.scope.change_id
+        return _NativeEvidence(
+            change=OpenSpecChangeEvidence(change_id, *fields),
+            basis=DecisionBasisEvidence(receipt.scope.decision_id, *fields),
+            checks=tuple(
+                PreparedCheckEvidence(
+                    case.node_id,
+                    change_id,
+                    *fields,
+                    passed=case.outcome is NodeOutcome.PASSED,
+                    expected_mismatch=case.outcome is NodeOutcome.EXPECTED_MISMATCH,
+                )
+                for case in receipt.checks
+            ),
+        )
+
+    @staticmethod
     def _prepared_check_from_mapping(
         source: Mapping[str, object],
     ) -> PreparedCheckEvidence:
@@ -686,6 +917,14 @@ class LocalVerificationService:
                 cast(Sequence[str], source.get('svc_ids')),
             ),
             passed=cast(bool, source.get('passed')),
+        )
+
+    @staticmethod
+    def _stored_prepared_check(source: Mapping[str, object]) -> PreparedCheckEvidence:
+        """Restore trusted preparation classification from the service snapshot."""
+        return replace(
+            LocalVerificationService._prepared_check_from_mapping(source),
+            expected_mismatch=cast(bool, source.get('expected_mismatch', False)),
         )
 
     @staticmethod
@@ -717,7 +956,7 @@ class LocalVerificationService:
         basis: DecisionBasisEvidence | None = None,
         checks: Sequence[PreparedCheckEvidence] | None = None,
     ) -> ImplementationAuthorization | None:
-        """Create G2 only from externally supplied passed evidence."""
+        """Create G2 only from technically prepared check evidence."""
         session = session or self._require_session()
         verification_set = verification_set or self._require_verification_set()
         if session.property_spec.status is not PropertyStatus.APPROVED:
@@ -729,7 +968,7 @@ class LocalVerificationService:
         checks = tuple(checks) if checks is not None else self._prepared_checks
         if change is None or basis is None or not checks:
             return None
-        if any(not check.passed for check in checks):
+        if any(not check.prepared for check in checks):
             return None
         try:
             return authorize_implementation(
@@ -783,6 +1022,7 @@ class LocalVerificationService:
             'revision': check.revision,
             'svc_ids': list(check.svc_ids),
             'passed': check.passed,
+            **({'expected_mismatch': True} if check.expected_mismatch else {}),
         }
 
     def _artifact_state(
@@ -845,7 +1085,7 @@ class LocalVerificationService:
                     svc_ids=tuple(basis_source['svc_ids']),
                 )
                 checks = tuple(
-                    self._prepared_check_from_mapping(check) for check in checks_source
+                    self._stored_prepared_check(check) for check in checks_source
                 )
                 self._validate_prepared_checks(
                     checks,
@@ -856,27 +1096,78 @@ class LocalVerificationService:
             change = None
             basis = None
             checks = ()
-        authorization = None
-        authorization_source = snapshot.get('authorization')
-        if (
-            isinstance(authorization_source, dict)
-            and change is not None
-            and basis is not None
-            and checks
-        ):
-            try:
-                restored = self._authorization_from_dict(authorization_source)
-                authorization = self._revalidate_authorization(
-                    restored,
-                    verification_set,
-                )
-            except (TypeError, ValueError):
-                authorization = None
         self._verification_set = verification_set
         self._change_evidence = change
         self._basis_evidence = basis
         self._prepared_checks = checks
-        self._authorization = authorization
+        self._authorization = self._restore_authorization(snapshot.get('authorization'))
+        self._restore_native_preparation(snapshot)
+
+    def _restore_authorization(
+        self, source: object
+    ) -> ImplementationAuthorization | None:
+        if not isinstance(source, dict):
+            return None
+        try:
+            restored = self._authorization_from_dict(source)
+            if (restored.change, restored.basis, restored.prepared_checks) != (
+                self._change_evidence,
+                self._basis_evidence,
+                self._prepared_checks,
+            ):
+                return None
+            return self._revalidate_authorization(
+                restored, self._require_verification_set()
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def _restore_native_preparation(self, snapshot: Mapping[str, object]) -> None:
+        if _NATIVE_PREPARATION not in snapshot:
+            return
+        preparation = snapshot[_NATIVE_PREPARATION]
+        self._native_preparation = preparation if isinstance(preparation, dict) else {}
+        if self._authorization is not None and not self._matches_approved_rule(
+            self._require_verification_set(),
+        ):
+            self._authorization = None
+
+    def _matches_approved_rule(self, verification: GeneratedVerificationSet) -> bool:
+        session = self._require_session()
+        if not self._has_approved_rule(session):
+            return False
+        return verification == self._build_verification_set(
+            session, (verification.requirement_id, verification.svc_ids)
+        )
+
+    @staticmethod
+    def _has_approved_rule(session: ClarificationSession) -> bool:
+        return (
+            session.property_spec.status is PropertyStatus.APPROVED
+            and session.current_question is None
+            and bool(session.approvals)
+        )
+
+    @classmethod
+    def _native_verification_reference(
+        cls, verification: GeneratedVerificationSet
+    ) -> dict[str, object]:
+        """Bind the approved meaning without projecting editable CEL into Git."""
+        approved_rule = json.dumps(
+            cls._verification_set_dict(verification), sort_keys=True
+        )
+        return {
+            **cls._requirement_reference(verification.requirement_revision),
+            'verification_sha256': sha256(approved_rule.encode()).hexdigest(),
+        }
+
+    @staticmethod
+    def _requirement_reference(requirement: RequirementRevision) -> dict[str, object]:
+        return {
+            'requirement_id': requirement.requirement_id,
+            'revision': requirement.revision,
+            'svc_ids': list(requirement.svc_ids),
+        }
 
     @staticmethod
     def _requirement_dict(
@@ -990,7 +1281,7 @@ class LocalVerificationService:
 
     @staticmethod
     def _authorization_dict(
-        authorization: ImplementationAuthorization | None,
+        authorization: ImplementationAuthorization | None, *, native: bool = False
     ) -> dict[str, Any] | None:
         if authorization is None:
             return None
@@ -1004,7 +1295,11 @@ class LocalVerificationService:
                 'svc_ids': list(authorization.change.svc_ids),
             },
             'requirement_revisions': [
-                LocalVerificationService._requirement_dict(revision)
+                (
+                    LocalVerificationService._requirement_reference(revision)
+                    if native
+                    else LocalVerificationService._requirement_dict(revision)
+                )
                 for revision in authorization.requirement_revisions
             ],
             'basis': {
@@ -1015,15 +1310,7 @@ class LocalVerificationService:
                 'svc_ids': list(authorization.basis.svc_ids),
             },
             'prepared_checks': [
-                {
-                    'check_id': check.check_id,
-                    'change_id': check.change_id,
-                    'scope': check.scope,
-                    'requirement_id': check.requirement_id,
-                    'revision': check.revision,
-                    'svc_ids': list(check.svc_ids),
-                    'passed': check.passed,
-                }
+                LocalVerificationService._check_dict(check)
                 for check in authorization.prepared_checks
             ],
             'generated_set_revision': authorization.generated_set_revision,
@@ -1051,16 +1338,7 @@ class LocalVerificationService:
             svc_ids=tuple(basis_source['svc_ids']),
         )
         checks = tuple(
-            PreparedCheckEvidence(
-                check_id=check['check_id'],
-                change_id=check['change_id'],
-                scope=check['scope'],
-                requirement_id=check['requirement_id'],
-                revision=check['revision'],
-                svc_ids=tuple(check['svc_ids']),
-                passed=check['passed'],
-            )
-            for check in source['prepared_checks']
+            cls._stored_prepared_check(check) for check in source['prepared_checks']
         )
         revisions = tuple(
             cls._requirement_from_dict(revision)
@@ -1106,7 +1384,10 @@ class LocalVerificationService:
             )
             self._restore_managed_artifacts(session)
             return
-        if artifacts.get('revision') != session.revision:
+        if (
+            artifacts.get('revision') != session.revision
+            and _NATIVE_PREPARATION not in artifacts
+        ):
             verification_set = self._build_verification_set(session)
             authorization = self._build_authorization_if_ready(
                 session,
@@ -1143,6 +1424,13 @@ class LocalVerificationService:
         except KeyError:
             return
         self._managed_artifacts = records
+        if self._native_preparation is None and any(
+            _NATIVE_FILES in record.payload
+            for record in records
+            if record.kind == 'change'
+        ):
+            # A missing snapshot cannot turn a native project back into a demo.
+            self._native_preparation = {}
         if authorization is not None and self._matches_authorization(
             session,
             records,
@@ -1157,6 +1445,9 @@ class LocalVerificationService:
         authorization: ImplementationAuthorization,
     ) -> bool:
         workspace = isinstance(self._artifact_repository, WorkspaceArtifactRepository)
+        projected = self._authorization_dict(
+            authorization, native=self._native_preparation is not None
+        )
         return (
             bool(records)
             and all(
@@ -1173,8 +1464,37 @@ class LocalVerificationService:
                 for record in records
             )
             and any(
-                record.kind == 'authorization'
-                and record.payload == self._authorization_dict(authorization)
+                record.kind == 'authorization' and record.payload == projected
+                for record in records
+            )
+            and self._matches_native_preparation(records, workspace=workspace)
+        )
+
+    def _matches_native_preparation(
+        self,
+        records: tuple[ArtifactRecord, ...],
+        *,
+        workspace: bool,
+    ) -> bool:
+        preparation = self._native_preparation
+        change = next(
+            (record.payload for record in records if record.kind == 'change'), {}
+        )
+        if preparation is None:
+            return _NATIVE_PREPARATION not in change and _NATIVE_FILES not in change
+        receipt = preparation.get('receipt')
+        return (
+            workspace
+            and bool(preparation.get(_NATIVE_FILES))
+            and change.get(_NATIVE_FILES) == preparation[_NATIVE_FILES]
+            and isinstance(receipt, Mapping)
+            and bool(receipt.get('native_approval'))
+            and bool(receipt.get('rule_stamp'))
+            and change.get(_NATIVE_PREPARATION) == receipt
+            and any(
+                record.kind == 'verification'
+                and record.payload
+                == self._native_verification_reference(self._require_verification_set())
                 for record in records
             )
         )

@@ -1,6 +1,7 @@
 """Verify requirement verification generation and readiness gates."""
 # flake8: noqa: WPS110, WPS118, WPS218, WPS226
 
+from dataclasses import replace
 from typing import cast
 
 import pytest
@@ -532,6 +533,33 @@ def test_authorization_requires_validated_evidence() -> None:
     assert authorization.level == 'G2'
     assert authorization.basis == basis
     assert authorization.prepared_checks == checks
+
+
+def test_authorization_distinguishes_expected_red() -> None:
+    """Authorize a prepared expected failure without reporting a passing check."""
+    verification_set = generate_verification_set(_revision())
+    change, basis, checks = _authorization_evidence(verification_set)
+    expected = replace(checks[0], passed=False, expected_mismatch=True)
+
+    authorization = authorize_implementation(
+        change=change,
+        basis=basis,
+        prepared_checks=(expected,),
+        requirement_revisions=(verification_set.requirement_revision,),
+        verification_set=verification_set,
+    )
+
+    assert authorization.level == 'G2'
+    assert not authorization.prepared_checks[0].passed
+    assert authorization.prepared_checks[0].expected_mismatch
+    with pytest.raises(ValueError, match='not technically prepared'):
+        authorize_implementation(
+            change=change,
+            basis=basis,
+            prepared_checks=(replace(expected, expected_mismatch=False),),
+            requirement_revisions=(verification_set.requirement_revision,),
+            verification_set=verification_set,
+        )
 
 
 def test_authorization_rejects_unrelated_extra_revision() -> None:
