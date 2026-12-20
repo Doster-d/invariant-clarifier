@@ -3,12 +3,12 @@
 # flake8: noqa: WPS110, WPS118, WPS210, WPS226, WPS420
 import json
 import sqlite3
-import subprocess
 from contextlib import closing
 from pathlib import Path
 
 import pytest
 from sqlalchemy.exc import IntegrityError
+from tests.integration.workspace_git import git_text
 
 from invariant_clarification.domain.errors import PersistenceConflictError
 from invariant_clarification.service import LocalVerificationService
@@ -34,13 +34,7 @@ def _artifact(kind: str, artifact_id: str) -> dict[str, object]:
 
 
 def _git(root: Path, *arguments: str) -> str:
-    result = subprocess.run(  # noqa: S603
-        ['git', '-C', str(root), *arguments],  # noqa: S607
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout.strip()
+    return git_text(root, *arguments)
 
 
 def _git_workspace(root: Path) -> None:

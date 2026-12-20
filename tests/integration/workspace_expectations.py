@@ -1,6 +1,12 @@
 """Assertions for the workspace service's observable results."""
 
-from tests.integration.workspace_fixtures import NOTES_FILE, Workspace
+from tests.integration.workspace_fixtures import (
+    NOTES_FILE,
+    STAGED_NOTES,
+    WORKTREE_NOTES,
+    Workspace,
+)
+from tests.integration.workspace_git import git_bytes
 
 from invariant_clarification.service.models import ReadinessResponse, StateResponse
 
@@ -52,5 +58,5 @@ def assert_unrelated_work_preserved(workspace: Workspace) -> None:
     assert (
         workspace.git('status', '--porcelain', '--', NOTES_FILE) == f'MM {NOTES_FILE}'
     )
-    assert workspace.git('show', f':{NOTES_FILE}') == 'staged'
-    assert (workspace.root / NOTES_FILE).read_text() == 'unstaged\n'
+    assert git_bytes(workspace.root, 'show', f':{NOTES_FILE}') == STAGED_NOTES
+    assert (workspace.root / NOTES_FILE).read_bytes() == WORKTREE_NOTES

@@ -2,7 +2,6 @@
 
 import json
 import sqlite3
-import subprocess
 from collections.abc import Generator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
@@ -10,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy.exc import IntegrityError
+from tests.integration.workspace_git import git_text
 
 from invariant_clarification.service import LocalVerificationService
 from invariant_clarification.service.models import StateResponse
@@ -19,6 +19,8 @@ CHANGE_ID = 'change-1'
 FIRST_CHECK = 'check-1'
 NEXT_CHECK = 'check-2'
 NOTES_FILE = 'notes.txt'
+STAGED_NOTES = b'staged \n\n'
+WORKTREE_NOTES = b'unstaged\r\n'
 POINTER_PATH = Path('.invariant-clarification/artifacts/current.json')
 SQLITE_FAILURE = 'injected SQLite write failure'
 
@@ -41,13 +43,7 @@ class Workspace:
 
     def git(self, *arguments: str) -> str:
         """Run Git against the fixture repository."""
-        process = subprocess.run(  # noqa: S603
-            ['git', '-C', str(self.root), *arguments],  # noqa: S607
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        return process.stdout.strip()
+        return git_text(self.root, *arguments)
 
     def changed_paths(self, commit: str) -> list[str]:
         """Read the paths recorded in a Git commit."""
