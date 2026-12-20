@@ -1,6 +1,6 @@
 """SQLAlchemy Core definitions for the private SQLite database."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from sqlalchemy import (
@@ -73,6 +73,7 @@ class WorkspaceWriteIntent:
     bound_commit: str | None
     operation_id: str | None
     publication_started: bool | None
+    artifact_snapshot: str | None = field(default=None, repr=False)
 
 
 def open_database(path: str | Path, *tables: Table) -> Engine:

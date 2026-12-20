@@ -277,6 +277,7 @@ class WorkspaceWriteJournal:
                     pending.commit_id,
                     pending.operation_id,
                     pending.publication_started,
+                    artifact_snapshot=pending.artifact_snapshot,
                 )
             operation_id = uuid4().hex
             connection.execute(
@@ -297,7 +298,12 @@ class WorkspaceWriteJournal:
                 ),
             )
             return WorkspaceWriteIntent(
-                base[0], base[1], None, operation_id, publication_started=False
+                base[0],
+                base[1],
+                None,
+                operation_id,
+                publication_started=False,
+                artifact_snapshot=artifact_snapshot,
             )
 
     def start_publication(self, session_id: str, operation_id: str) -> None:
@@ -337,19 +343,24 @@ class WorkspaceWriteJournal:
                     'workspace commit differs from pending intent',
                 )
 
-    def cancel(self, session_id: str, operation_id: str) -> None:
-        """Release an operation whose managed write was rolled back before commit."""
+    def cancel(
+        self, session_id: str, operation_id: str, *, unstarted_only: bool = False
+    ) -> None:
+        """Release a verified rollback or an unclaimed operation."""
+        operation = select(WORKSPACE_WRITE_OPERATIONS.c.session_id).where(
+            WORKSPACE_WRITE_OPERATIONS.c.session_id == session_id,
+            WORKSPACE_WRITE_OPERATIONS.c.operation_id == operation_id,
+        )
+        if unstarted_only:
+            operation = operation.where(
+                WORKSPACE_WRITE_OPERATIONS.c.publication_started.is_(False),
+            )
         with self._engine.begin() as connection:
             removed = connection.execute(
                 PENDING_WRITES.delete().where(
                     PENDING_WRITES.c.session_id == session_id,
                     PENDING_WRITES.c.commit_id.is_(None),
-                    select(WORKSPACE_WRITE_OPERATIONS.c.session_id)
-                    .where(
-                        WORKSPACE_WRITE_OPERATIONS.c.session_id == session_id,
-                        WORKSPACE_WRITE_OPERATIONS.c.operation_id == operation_id,
-                    )
-                    .exists(),
+                    operation.exists(),
                 )
             )
             if removed.rowcount:

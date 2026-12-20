@@ -1,6 +1,7 @@
 """Verify append-only SQLite persistence for clarification sessions."""
 
 # flake8: noqa: WPS118, WPS204, WPS226
+import json
 import sqlite3
 from dataclasses import replace
 from pathlib import Path
@@ -17,7 +18,10 @@ from tests.unit.fixtures import (
 
 from invariant_clarification.domain.enums import CandidateStatus, ClarificationAnswer
 from invariant_clarification.domain.errors import PersistenceConflictError
-from invariant_clarification.persistence.sqlite import SessionStore
+from invariant_clarification.persistence.sqlite import (
+    SessionStore,
+    WorkspaceWriteJournal,
+)
 
 session_name = 'session-1'
 database_name = 'state.sqlite3'
@@ -143,3 +147,25 @@ def test_store_keeps_prior_decisions(tmp_path: Path) -> None:
 
     assert len(restored.decisions) == 1
     assert restored.decisions[0].answer is ClarificationAnswer.ACCEPT
+
+
+@pytest.mark.parametrize('published', [False, True])
+def test_only_release_unstarted_intent(tmp_path: Path, *, published: bool) -> None:
+    """Keep the original reservation when another caller already claimed it."""
+    database = tmp_path / database_name
+    session = make_session(make_property(), make_candidates())
+    SessionStore(database).save(session)
+    journal = WorkspaceWriteJournal(database)
+    snapshot = {'native_preparation': {'native_files': {'docs/decision.md': 'digest'}}}
+    old = journal.begin(session, snapshot, source_revision=0, base=(0, 'base'))
+    assert old.operation_id is not None
+    if published:
+        journal.start_publication(session.session_id, old.operation_id)
+    journal.cancel(session.session_id, old.operation_id, unstarted_only=True)
+
+    restarted = WorkspaceWriteJournal(database)
+    assert restarted.is_pending(session.session_id) is published
+    bound = restarted.begin(session, snapshot, source_revision=0, base=(0, 'base'))
+    assert (bound.operation_id == old.operation_id) is published
+    assert bound.artifact_snapshot is not None
+    assert json.loads(bound.artifact_snapshot) == snapshot
