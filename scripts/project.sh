@@ -85,7 +85,9 @@ lint() {
 }
 
 test_with_coverage() {
+    run coverage erase
     run coverage run --source=src/invariant_clarification -m pytest
+    run coverage combine
     run coverage report
 }
 
