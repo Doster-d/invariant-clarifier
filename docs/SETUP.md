@@ -132,9 +132,13 @@ mkdir -p "$HOME/.local/bin"
 tar -xzf "$archive" -C "$HOME/.local/bin" openspec
 chmod 0755 "$HOME/.local/bin/openspec"
 uv tool install --python 3.13 reqstool==1.1.0
-uv tool install 'biz-dfch-specmgr[cli,mcp]==0.40.0'
+uv tool install --python 3.13 'biz-dfch-specmgr[cli,mcp]==0.40.0'
 make spec-check
 ```
+
+Тесты интеграций с Reqstool и SpecMgr используют эти версии CLI. Установите
+их перед полным прогоном `make test` или `make check`. Добавьте каталог
+исполняемых файлов в `PATH` текущей оболочки.
 
 `make spec-check` проверяет структуру OpenSpec и Reqstool. `make spec-completeness` требует полного
 статуса требований и SVC и запускается после реализации и фактического ручного прогона.

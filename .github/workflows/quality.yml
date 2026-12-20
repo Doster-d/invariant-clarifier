@@ -48,6 +48,11 @@ jobs:
           uv tool install --python 3.13 reqstool==1.1.0
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/reqstool" -V
+      - name: Install SpecMgr
+        shell: bash
+        run: |
+          uv tool install --python 3.13 'biz-dfch-specmgr[cli,mcp]==0.40.0'
+          "$HOME/.local/bin/specmgr" version
       - name: Validate OpenSpec and Reqstool artifacts
         shell: bash
         run: make spec-check
