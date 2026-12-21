@@ -254,7 +254,7 @@ class ExpectedMismatchCheckResponse(_PreparedCheckFields):
 
 
 class AuthorizationResponse(_ResponseModel):
-    """Expose validated G2 implementation authorization."""
+    """Expose validated implementation authorization."""
 
     level: StrictStr
     evidence_mode: EvidenceMode

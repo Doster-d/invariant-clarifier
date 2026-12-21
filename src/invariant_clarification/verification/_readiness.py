@@ -229,7 +229,7 @@ def _wrapper_diagnostics(
 
 @Requirements('invariant-clarification:CORE_APP_0001.3')
 def assess_readiness(verification_set: GeneratedVerificationSet) -> ReadinessResult:
-    """Check completeness, exact bindings, and CEL compilation before G2."""
+    """Check that the set is complete, exactly bound, and has compilable CEL."""
     if not isinstance(verification_set, GeneratedVerificationSet):
         fail(TypeError, 'verification set required')
     requirement = verification_set.requirement_revision

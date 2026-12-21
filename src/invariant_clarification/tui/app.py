@@ -93,15 +93,15 @@ def _artifacts_text(state: StateResponse) -> str:
     approved_revision = None
     for result in state.artifact_results:
         artifact = result.artifact
+        is_authorization = result.kind == 'g2_authorization'
+        label = 'Implementation authorization' if is_authorization else result.kind
         mode = (
             f'evidence mode: {artifact.evidence_mode}, '
-            if result.kind == 'g2_authorization'
-            and isinstance(artifact, AuthorizationResponse)
+            if is_authorization and isinstance(artifact, AuthorizationResponse)
             else ''
         )
         lines.append(
-            f'{result.kind}: {result.status} '
-            f'({mode}artifact revision {result.revision})',
+            f'{label}: {result.status} ({mode}artifact revision {result.revision})',
         )
         if approved_revision is None and isinstance(artifact, ApprovedRuleResponse):
             approved_revision = artifact.property_revision
@@ -317,7 +317,10 @@ class DuplicateRemovalApp(App[None]):
         readiness = state.readiness
         readiness_text = (
             '\n'.join(
-                f'{entry.code}: {entry.message}' for entry in readiness.diagnostics
+                'Implementation is not authorized yet.'
+                if entry.code == 'g2_not_authorized'
+                else f'{entry.code}: {entry.message}'
+                for entry in readiness.diagnostics
             )
             or 'none'
         )

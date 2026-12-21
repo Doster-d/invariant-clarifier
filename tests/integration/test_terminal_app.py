@@ -67,6 +67,9 @@ def test_textual_client_renders_and_applies_answer(
                     app.query_one('#candidates').render()
                 )
                 assert 'input' in str(app.query_one('#question').render())
+                diagnostics = str(app.query_one('#readiness').render())
+                assert 'Implementation is not authorized yet.' in diagnostics
+                assert 'g2_not_authorized' not in diagnostics
                 await click_button(pilot, '#accept')
                 assert 'accept' in str(app.query_one('#decisions').render())
 
@@ -282,7 +285,10 @@ async def _exercise_failed_refresh(
             app.query_one('#readiness').render()
         )
         artifacts = str(app.query_one('#artifacts').render())
-        assert 'g2_authorization: authorized (evidence mode: demo,' in artifacts
+        assert 'Implementation authorization: authorized (evidence mode: demo,' in (
+            artifacts
+        )
+        assert 'g2_authorization' not in artifacts
         assert f'Approved rule revision: {property_revision}' in artifacts
         original = pointer.read_bytes()
         pointer.write_bytes(b'{}\n')
@@ -310,7 +316,9 @@ async def _exercise_failed_refresh(
         pointer.write_bytes(original)
         await pilot.press('f5')
         assert 'Readiness: ready' in str(app.query_one('#readiness').render())
-        assert 'g2_authorization' in str(app.query_one('#artifacts').render())
+        assert 'Implementation authorization: authorized' in str(
+            app.query_one('#artifacts').render(),
+        )
 
 
 async def _exercise_workspace_repair(workspace: Workspace) -> None:
@@ -406,7 +414,7 @@ def test_textual_client_approves_the_proposed_candidate(
 def test_textual_client_preserves_observations_through_approval(
     tmp_path: Path,
 ) -> None:
-    """Render evaluated observations and distinguish approval from G2."""
+    """Render evaluated observations and distinguish approval from authorization."""
     service = LocalVerificationService(tmp_path / 'tui-observations.sqlite3')
 
     async def exercise() -> None:  # noqa: WPS430
@@ -432,7 +440,7 @@ def test_textual_client_preserves_observations_through_approval(
                 artifacts = str(app.query_one('#artifacts').render())
                 assert 'Authorization revision:' not in artifacts
                 assert 'Approved rule revision:' in artifacts
-                assert 'g2_authorization' not in artifacts
+                assert 'Implementation authorization:' not in artifacts
 
     asyncio.run(exercise())
 

@@ -59,10 +59,10 @@ class VerificationClient(Protocol):
         """Record an answer enum or wire spelling, with a candidate for proposals."""
 
     async def get_state(self) -> StateResponse:
-        """Revalidate the workspace and return the bound session.
+        """Refresh and return the bound session.
 
-        A failed check clears G2 without advancing the revision. Reopen the
-        same session to revalidate the grant.
+        A failed binding check clears authorization without advancing the revision.
+        Reopen the same session to revalidate authorization.
         """
 
     async def check_readiness(self) -> ReadinessResponse:
@@ -120,7 +120,7 @@ class McpVerificationClient:  # noqa: WPS214
         )
 
     async def get_state(self) -> StateResponse:
-        """Revalidate the server workspace; a failed check clears G2 until reopen."""
+        """Refresh state and withhold authorization if its binding no longer holds."""
         return StateResponse.model_validate(
             await call_tool(self._invoke, 'get_state', {}),
         )

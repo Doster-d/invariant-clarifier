@@ -1,4 +1,4 @@
-"""Bind externally validated native files and prepared checks before G2."""
+"""Bind validated project files and prepared checks for publication."""
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -53,7 +53,7 @@ class NativeReceiptError(ValueError):
 class NativePreparationScope:
     """Local operation and exact normative paths selected by the operator.
 
-    Set ``rule_stamp`` to the selected rule for a receipt intended for G2.
+    Set ``rule_stamp`` to the selected rule when preparing a receipt for publication.
     """
 
     base_commit: str
@@ -101,7 +101,7 @@ class NativePreparationReceipt:
     """Trusted verification evidence for the selected files and target baseline.
 
     This is not a caller-supplied MCP payload. Only receipts with the current
-    rule stamp and an accepted native decision can be used to publish G2.
+    rule stamp and an accepted native decision can be used to publish authorization.
     """
 
     scope: NativePreparationScope

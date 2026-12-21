@@ -72,8 +72,9 @@ class _McpMutations:
     ) -> StateResponse:
         """Record demo check evidence and return updated state.
 
-        G2 authorization is present only when preparation, clarification,
-        and technical readiness gates pass. Inspect authorization and readiness.
+        The service grants implementation authorization only after it verifies
+        preparation, rule approval, and technical readiness. Inspect authorization
+        and readiness.
         """
         return self._service.record_prepared_checks(
             checks,

@@ -138,13 +138,13 @@ class LocalVerificationService:
 
     @Requirements('invariant-clarification:CORE_APP_0004.1')
     def get_state(self) -> StateResponse:
-        """Revalidate current authority. Failed checks revoke G2 until reopen."""
+        """Refresh state and withhold authorization if its binding no longer holds."""
         with self._lock:
             return _responses.state_response(self._refresh())
 
     @Requirements('invariant-clarification:CORE_APP_0004.1')
     def check_readiness(self) -> ReadinessResponse:
-        """Revalidate the same workspace binding as get_state before reporting G2."""
+        """Refresh the same state as get_state before reporting readiness."""
         with self._lock:
             return _responses.readiness(self._refresh())
 
@@ -207,7 +207,7 @@ class LocalVerificationService:
             return self._save_session(current, working)
 
     def start_native_preparation(self, *, expected_revision: int) -> StateResponse:
-        """Choose the native gate and discard any prior demo evidence."""
+        """Switch to project-file preparation and discard prior demo evidence."""
         with self._lock:
             current = self._at_revision(expected_revision)
             self._require_workspace()
@@ -244,7 +244,7 @@ class LocalVerificationService:
         *,
         expected_revision: int,
     ) -> StateResponse:
-        """Bind all validated files, including unchanged evidence, before G2."""
+        """Bind validated files, including unchanged ones, before authorization."""
         with self._lock:
             current = self._at_revision(expected_revision)
             self._require_workspace()

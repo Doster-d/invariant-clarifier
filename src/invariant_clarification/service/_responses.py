@@ -44,7 +44,7 @@ def readiness(project: Project) -> models.ReadinessResponse:
             models.ReadinessDiagnosticResponse(
                 code=project.binding_error,
                 message=(
-                    'Check the workspace and reopen this project to revalidate G2.'
+                    'Check the workspace and reopen to verify authorization.'
                     if project.binding_error.startswith('workspace_')
                     else 'Check the session database and reopen the current revision.'
                 ),
@@ -67,7 +67,7 @@ def readiness(project: Project) -> models.ReadinessResponse:
         diagnostics.append(
             models.ReadinessDiagnosticResponse(
                 code='g2_not_authorized',
-                message='Create a traceable G2 implementation authorization.',
+                message='Implementation is not authorized yet.',
             ),
         )
     return models.ReadinessResponse(

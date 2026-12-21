@@ -61,7 +61,7 @@ def bind_native_checks(
     """Require exact coverage from a trusted native registry and pytest runner.
 
     The caller owns approval and binds these records to the evaluated file
-    contents. Successful binding establishes preparation, not G2.
+    contents. Successful binding establishes preparation, not authorization.
     """
     revisions = dict(requirement.svc_revisions)
     if not revisions or {entry.svc_id for entry in approved} != revisions.keys():
