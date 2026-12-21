@@ -100,14 +100,14 @@ public class RecipeDiscoveryEngine {
 ```python
 from reqstool_python_decorators.decorators.decorators import Requirements
 
-class RecipeDiscoveryEngine:
 
-    @Requirements("CORE_0001")
+class RecipeDiscoveryEngine:
+    @Requirements('CORE_0001')
     def discover_recipes(self, project_dir: str) -> list:
         # implementation
         ...
 
-    @Requirements("CORE_0005")
+    @Requirements('CORE_0005')
     def resolve_classpath(self, project_dir: str):
         # implementation
         ...
@@ -116,9 +116,8 @@ class RecipeDiscoveryEngine:
 Multiple requirements use variadic args (not an array):
 
 ```python
-@Requirements("CORE_0001", "CORE_0002")
-def discover_and_filter_recipes(self, project_dir: str) -> list:
-    ...
+@Requirements('CORE_0001', 'CORE_0002')
+def discover_and_filter_recipes(self, project_dir: str) -> list: ...
 ```
 
 ### `@SVCs` — on the test function
@@ -126,16 +125,16 @@ def discover_and_filter_recipes(self, project_dir: str) -> list:
 ```python
 from reqstool_python_decorators.decorators.decorators import SVCs
 
-class TestRecipeDiscoveryEngine:
 
-    @SVCs("SVC_CORE_0001")
+class TestRecipeDiscoveryEngine:
+    @SVCs('SVC_CORE_0001')
     def test_discover_recipes_returns_available_recipes(self):
         # GIVEN a project with recipes on the classpath
         # WHEN discover_recipes is called
         # THEN available recipes are returned
         ...
 
-    @SVCs("SVC_CORE_0005")
+    @SVCs('SVC_CORE_0005')
     def test_resolve_classpath_handles_maven_project(self):
         # GIVEN a Maven project directory
         # WHEN resolve_classpath is called
@@ -147,9 +146,8 @@ class TestRecipeDiscoveryEngine:
 
 ```python
 # BAD — too coarse
-@Requirements("CORE_0001", "CORE_0005")
-class RecipeDiscoveryEngine:
-    ...
+@Requirements('CORE_0001', 'CORE_0005')
+class RecipeDiscoveryEngine: ...
 ```
 
 ## TypeScript Examples
