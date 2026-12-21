@@ -4,10 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from typing import cast
 
+from invariant_clarification.domain._traceability import (
+    DESCRIPTION,
+    REQUIRED_DATA,
+    REVISION,
+    SCOPE,
+)
 from invariant_clarification.domain.enums import CandidateStatus, PropertyStatus
 from invariant_clarification.domain.errors import fail
-from invariant_clarification.domain.field_names import candidate_names, property_names
 from invariant_clarification.domain.types import JsonObject
 from invariant_clarification.domain.validation import (
     required_revision,
@@ -15,34 +21,42 @@ from invariant_clarification.domain.validation import (
     string_tuple,
 )
 
+_PROPERTY_ID = 'property_id'
+_STATUS = 'status'
+_CANDIDATE_ID = 'candidate_id'
+_INTERPRETATION = 'interpretation'
+_APPLICABILITY = 'applicability_expression'
+_SUFFICIENCY = 'sufficiency_expression'
+_PREDICATE = 'predicate_expression'
+
 
 def _validate_property(model: Property) -> None:  # noqa: WPS213
-    required_string(model.property_id, property_names[0])
+    required_string(model.property_id, _PROPERTY_ID)
     required_revision(model.revision)
-    required_string(model.description, property_names[2])
-    required_string(model.scope, property_names[3])
+    required_string(model.description, DESCRIPTION)
+    required_string(model.scope, SCOPE)
     if not isinstance(model.status, PropertyStatus):
         fail(TypeError, 'property status required')
     object.__setattr__(
         model,
-        property_names[4],
-        string_tuple(model.required_data, property_names[4]),
+        REQUIRED_DATA,
+        string_tuple(model.required_data, REQUIRED_DATA),
     )
 
 
 def _validate_candidate(model: OracleCandidate) -> None:  # noqa: WPS213
-    required_string(model.candidate_id, candidate_names[0])
-    required_string(model.interpretation, candidate_names[1])
+    required_string(model.candidate_id, _CANDIDATE_ID)
+    required_string(model.interpretation, _INTERPRETATION)
     required_revision(model.property_revision)
-    required_string(model.scope, candidate_names[3])
+    required_string(model.scope, SCOPE)
     object.__setattr__(
         model,
-        candidate_names[4],
-        string_tuple(model.required_data, candidate_names[4]),
+        REQUIRED_DATA,
+        string_tuple(model.required_data, REQUIRED_DATA),
     )
-    required_string(model.applicability_expression, candidate_names[5])
-    required_string(model.sufficiency_expression, candidate_names[6])
-    required_string(model.predicate_expression, candidate_names[7])
+    required_string(model.applicability_expression, _APPLICABILITY)
+    required_string(model.sufficiency_expression, _SUFFICIENCY)
+    required_string(model.predicate_expression, _PREDICATE)
     if not isinstance(model.status, CandidateStatus):
         fail(TypeError, 'candidate status required')
 
@@ -68,52 +82,32 @@ class Property:
     status: PropertyStatus = PropertyStatus.OPEN
 
     def __post_init__(self) -> None:
-        """Validate and normalize the property fields."""
+        """Validate status and freeze the required-data names."""
         _validate_property(self)
 
     def to_dict(self) -> JsonObject:
         """Return the property as a JSON-compatible dictionary."""
         return {
-            property_names[0]: self.property_id,
-            property_names[1]: self.revision,
-            property_names[2]: self.description,
-            property_names[3]: self.scope,
-            property_names[4]: list(self.required_data),
-            property_names[5]: self.status.value,
+            _PROPERTY_ID: self.property_id,
+            REVISION: self.revision,
+            DESCRIPTION: self.description,
+            SCOPE: self.scope,
+            REQUIRED_DATA: list(self.required_data),
+            _STATUS: self.status.value,
         }
 
     @classmethod
     def from_dict(cls, source: Mapping[str, object]) -> Property:
-        """Restore a property from a serialized mapping.
-
-        Args:
-            source: Mapping containing the property fields.
-
-        Returns:
-            A validated property instance.
-
-        Raises:
-            TypeError: If a field has an invalid serialized type.
-            ValueError: If a required field or enum value is invalid.
-        """
-        status = source.get(property_names[5], PropertyStatus.OPEN.value)
+        """Restore a property, using ``OPEN`` when its status is omitted."""
+        status = source.get(_STATUS, PropertyStatus.OPEN.value)
         if not isinstance(status, str):
             fail(TypeError, 'property status string required')
         return cls(
-            property_id=required_string(
-                source.get(property_names[0]),
-                property_names[0],
-            ),
-            revision=required_revision(source.get(property_names[1])),
-            description=required_string(
-                source.get(property_names[2]),
-                property_names[2],
-            ),
-            scope=required_string(source.get(property_names[3]), property_names[3]),
-            required_data=string_tuple(
-                source.get(property_names[4]),
-                property_names[4],
-            ),
+            property_id=cast(str, source.get(_PROPERTY_ID)),
+            revision=cast(int, source.get(REVISION)),
+            description=cast(str, source.get(DESCRIPTION)),
+            scope=cast(str, source.get(SCOPE)),
+            required_data=cast(tuple[str, ...], source.get(REQUIRED_DATA)),
             status=PropertyStatus(status),
         )
 
@@ -145,82 +139,41 @@ class OracleCandidate:
     status: CandidateStatus = CandidateStatus.ACTIVE
 
     def __post_init__(self) -> None:
-        """Validate and normalize the candidate fields."""
+        """Reject missing CEL expressions before storing candidate data."""
         _validate_candidate(self)
 
     def with_status(self, status: CandidateStatus) -> OracleCandidate:
-        """Return a copy with the requested lifecycle status.
-
-        Args:
-            status: Lifecycle status for the returned candidate.
-
-        Returns:
-            A candidate with the same fields and the new status.
-        """
+        """Return a copy with the requested lifecycle status."""
         return replace(self, status=status)
 
     def to_dict(self) -> JsonObject:
         """Return the candidate as a JSON-compatible dictionary."""
         return {
-            candidate_names[0]: self.candidate_id,
-            candidate_names[1]: self.interpretation,
-            candidate_names[2]: self.property_revision,
-            candidate_names[3]: self.scope,
-            candidate_names[4]: list(self.required_data),
-            candidate_names[5]: self.applicability_expression,
-            candidate_names[6]: self.sufficiency_expression,
-            candidate_names[7]: self.predicate_expression,
-            candidate_names[8]: self.status.value,
+            _CANDIDATE_ID: self.candidate_id,
+            _INTERPRETATION: self.interpretation,
+            'property_revision': self.property_revision,
+            SCOPE: self.scope,
+            REQUIRED_DATA: list(self.required_data),
+            _APPLICABILITY: self.applicability_expression,
+            _SUFFICIENCY: self.sufficiency_expression,
+            _PREDICATE: self.predicate_expression,
+            _STATUS: self.status.value,
         }
 
     @classmethod
     def from_dict(cls, source: Mapping[str, object]) -> OracleCandidate:
-        """Restore a candidate from a serialized mapping.
-
-        Args:
-            source: Mapping containing all candidate fields.
-
-        Returns:
-            A validated candidate instance.
-
-        Raises:
-            TypeError: If a field has an invalid serialized type.
-            ValueError: If a required field or enum value is invalid.
-        """
-        status = source.get(candidate_names[8])
+        """Restore a candidate with an explicit status and three CEL expressions."""
+        status = source.get(_STATUS)
         if not isinstance(status, str):
             fail(TypeError, 'status string required')
         return cls(
-            candidate_id=required_string(
-                source.get(candidate_names[0]),
-                candidate_names[0],
-            ),
-            interpretation=required_string(
-                source.get(candidate_names[1]),
-                candidate_names[1],
-            ),
-            property_revision=required_revision(
-                source.get(candidate_names[2]),
-            ),
-            scope=required_string(
-                source.get(candidate_names[3]),
-                candidate_names[3],
-            ),
-            required_data=string_tuple(
-                source.get(candidate_names[4]),
-                candidate_names[4],
-            ),
-            applicability_expression=required_string(
-                source.get(candidate_names[5]),
-                candidate_names[5],
-            ),
-            sufficiency_expression=required_string(
-                source.get(candidate_names[6]),
-                candidate_names[6],
-            ),
-            predicate_expression=required_string(
-                source.get(candidate_names[7]),
-                candidate_names[7],
-            ),
+            candidate_id=cast(str, source.get(_CANDIDATE_ID)),
+            interpretation=cast(str, source.get(_INTERPRETATION)),
+            property_revision=cast(int, source.get('property_revision')),
+            scope=cast(str, source.get(SCOPE)),
+            required_data=cast(tuple[str, ...], source.get(REQUIRED_DATA)),
+            applicability_expression=cast(str, source.get(_APPLICABILITY)),
+            sufficiency_expression=cast(str, source.get(_SUFFICIENCY)),
+            predicate_expression=cast(str, source.get(_PREDICATE)),
             status=CandidateStatus(status),
         )

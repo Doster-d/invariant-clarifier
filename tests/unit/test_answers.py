@@ -19,10 +19,6 @@ from invariant_clarification.domain.enums import (
     Verdict,
 )
 from invariant_clarification.domain.errors import CandidateConflictError
-from invariant_clarification.domain.evaluation import Evaluation
-from invariant_clarification.domain.observation import Observation
-from invariant_clarification.domain.types import JsonValue
-from invariant_clarification.session.records import DistinguishingQuestion
 
 CANDIDATE_ONE = 'C1'
 CANDIDATE_TWO = 'C2'
@@ -116,6 +112,8 @@ def test_propose_adds_candidate() -> None:
         CANDIDATE_THREE,
     }
     assert session.approvals == ()
+    restored = type(session).from_dict(session.to_dict())
+    assert restored.decisions[-1].proposed_candidate_id == CANDIDATE_THREE
 
 
 @SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
@@ -145,21 +143,28 @@ def test_reject_excludes_accepting_candidate() -> None:
 
 @SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
 def test_answer_reports_conflict() -> None:
-    """Reject an answer that would remove every active candidate."""
+    """Keep the question answerable after a conflicting response is rejected."""
     session = make_session(make_property(), make_candidates())
-    question = DistinguishingQuestion(
-        question_id='session-1:q:stored',
-        observation=Observation.from_value({'result': [1]}),
-        evaluations=(
-            Evaluation(candidate_id=CANDIDATE_ONE, verdict=Verdict.F),
-            Evaluation(candidate_id=CANDIDATE_TWO, verdict=Verdict.F),
-        ),
-        score=1,
-    )
-    snapshot = cast(dict[str, JsonValue], session.to_dict())
-    snapshot['questions'] = [question.to_dict()]
-    snapshot['current_question_id'] = question.question_id
-    session = type(session).from_dict(snapshot)
+    question = question_for(session)
+    snapshot = {
+        **session.to_dict(),
+        'questions': [
+            {
+                **question.to_dict(),
+                'evaluations': [
+                    {**evaluation.to_dict(), 'verdict': Verdict.F.value}
+                    for evaluation in question.evaluations
+                ],
+            },
+        ],
+    }
+    restored = type(session).from_dict(snapshot)
 
     with pytest.raises(CandidateConflictError, match='every candidate'):
-        session.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
+        restored.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
+
+    assert restored.to_dict() == snapshot
+    decision = restored.apply_answer(question.question_id, ClarificationAnswer.REJECT)
+    assert decision.excluded_candidate_ids == ()
+    assert restored.active_candidates == session.candidates
+    assert restored.current_question is None

@@ -59,27 +59,16 @@ class Evaluation:
 
     @classmethod
     def from_dict(cls, source: Mapping[str, object]) -> Evaluation:
-        """Restore an evaluation from a serialized mapping.
-
-        Args:
-            source: Mapping containing the evaluation fields.
-
-        Returns:
-            A validated evaluation instance.
+        """Restore an evaluation; omitted diagnostics are empty and flags unknown.
 
         Raises:
-            TypeError: If a field has an invalid serialized type.
-            ValueError: If the verdict value is invalid.
+            TypeError: For invalid verdict, diagnostics container, or flag types.
+            ValueError: If the candidate ID, verdict, or diagnostic entries are invalid.
         """
         candidate_id = required_string(source.get('candidate_id'), 'candidate_id')
         verdict_value = source.get('verdict')
         if not isinstance(verdict_value, str):
             fail(TypeError, 'verdict string required')
-        diagnostics = string_tuple(
-            source.get(_DIAGNOSTICS_KEY, []),
-            _DIAGNOSTICS_KEY,
-            allow_empty=True,
-        )
         applicable = source.get('applicable')
         sufficient = source.get('sufficient')
         if applicable is not None and not isinstance(applicable, bool):
@@ -89,7 +78,7 @@ class Evaluation:
         return cls(
             candidate_id=candidate_id,
             verdict=Verdict(verdict_value),
-            diagnostics=diagnostics,
+            diagnostics=cast(tuple[str, ...], source.get(_DIAGNOSTICS_KEY, ())),
             applicable=applicable,
             sufficient=sufficient,
         )
@@ -119,16 +108,13 @@ class CommonOracleResult:
         """Validate the common result fields."""
         object.__setattr__(
             self,
-            'observation_schema',  # noqa: WPS226
-            json_object(self.observation_schema, 'observation_schema'),  # noqa: WPS226
+            'observation_schema',
+            json_object(self.observation_schema),
         )
         object.__setattr__(
             self,
             'run_metadata',
-            json_object(  # noqa: WPS226
-                self.run_metadata,
-                RUN_METADATA_KEY,  # noqa: WPS226
-            ),
+            json_object(self.run_metadata),
         )
         required_string(self.cel_oracle, 'cel_oracle')  # noqa: WPS226
         required_string(self.applicability, 'applicability')  # noqa: WPS226
@@ -154,35 +140,18 @@ class CommonOracleResult:
         cls,
         source: Mapping[str, object],
     ) -> CommonOracleResult:
-        """Restore a common result from a serialized mapping.
-
-        Args:
-            source: Mapping containing all common result fields.
-
-        Returns:
-            A validated common result instance.
+        """Restore a result with its required text and two JSON objects.
 
         Raises:
-            TypeError: If a field is not a mapping or string as required.
-            ValueError: If a required string is empty.
+            InvalidObservationError: If either object field contains non-JSON data.
+            TypeError: If either object field is JSON-compatible but not an object.
+            ValueError: If required text is missing, empty, or not a string.
         """
         return cls(
-            observation_schema=json_object(
-                source.get('observation_schema'),
-                'observation_schema',
-            ),
-            cel_oracle=required_string(source.get('cel_oracle'), 'cel_oracle'),
-            applicability=required_string(
-                source.get('applicability'),
-                'applicability',
-            ),
-            data_sufficiency=required_string(
-                source.get('data_sufficiency'),
-                'data_sufficiency',
-            ),
-            pytest_wrapper=required_string(
-                source.get('pytest_wrapper'),
-                'pytest_wrapper',
-            ),
-            run_metadata=json_object(source.get(RUN_METADATA_KEY), RUN_METADATA_KEY),
+            observation_schema=cast(JsonObject, source.get('observation_schema')),
+            cel_oracle=cast(str, source.get('cel_oracle')),
+            applicability=cast(str, source.get('applicability')),
+            data_sufficiency=cast(str, source.get('data_sufficiency')),
+            pytest_wrapper=cast(str, source.get('pytest_wrapper')),
+            run_metadata=cast(JsonObject, source.get(RUN_METADATA_KEY)),
         )

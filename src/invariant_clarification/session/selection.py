@@ -6,9 +6,10 @@ import json
 
 from reqstool_python_decorators.decorators.decorators import Requirements
 
+from invariant_clarification.domain.candidates import OracleCandidate
 from invariant_clarification.domain.enums import CandidateStatus, Verdict
 from invariant_clarification.domain.frozen import mutable_json
-from invariant_clarification.models import Observation, OracleCandidate
+from invariant_clarification.domain.observation import Observation
 from invariant_clarification.oracle.evaluator import evaluate_candidate
 from invariant_clarification.session.records import (
     DistinguishingQuestion,
@@ -48,7 +49,7 @@ def evaluate_one(
     candidates: tuple[OracleCandidate, ...],
     observation: Observation,
 ) -> EvaluatedObservation:
-    """Evaluate one observation against all active candidates."""
+    """Evaluate one observation against the already-filtered active candidates."""
     evaluations = tuple(
         evaluate_candidate(candidate, observation) for candidate in candidates
     )
@@ -64,8 +65,9 @@ def evaluate_observations(
     candidates: tuple[OracleCandidate, ...],
     observations: tuple[Observation, ...],
 ) -> tuple[EvaluatedObservation, ...]:
-    """Evaluate every observation in the finite selection set."""
-    return tuple(evaluate_one(candidates, observation) for observation in observations)
+    """Evaluate the finite observation set against the active candidates."""
+    active = active_candidates(candidates)
+    return tuple(evaluate_one(active, observation) for observation in observations)
 
 
 def select_from_evaluated(  # noqa: WPS210

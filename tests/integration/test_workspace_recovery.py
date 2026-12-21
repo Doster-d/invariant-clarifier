@@ -1,7 +1,8 @@
 """Exercise workspace commit recovery through fresh service instances."""
 
+import asyncio
 import sqlite3
-from contextlib import closing
+from contextlib import AbstractAsyncContextManager, closing
 from pathlib import Path
 
 import pytest
@@ -16,9 +17,12 @@ from tests.integration.workspace_expectations import (
     assert_unrelated_work_preserved,
 )
 
-from invariant_clarification.domain.errors import PersistenceConflictError
-from invariant_clarification.service import LocalVerificationService
-from invariant_clarification.service.models import StateResponse
+from invariant_clarification.domain.errors import (
+    PersistenceConflictError,
+    WorkspaceReconciliationError,
+)
+from invariant_clarification.service import LocalVerificationService, models
+from invariant_clarification.tui import McpVerificationClient
 
 _POST_COMMIT_WRITES = (
     pytest.param('managed_artifact_revisions', id='managed-write'),
@@ -54,7 +58,7 @@ def test_restart_replays_only_pending_operation(
 def _assert_original_commit_replayed(
     workspace: fixtures.Workspace,
     pending: fixtures.InterruptedWrite,
-    recovered: StateResponse,
+    recovered: models.StateResponse,
 ) -> None:
     revision = pending.previous.session_revision + 1
     paths = workspace.changed_paths(pending.commit)
@@ -63,6 +67,8 @@ def _assert_original_commit_replayed(
         assert_g2(state, fixtures.NEXT_CHECK)
         assert_managed_revision(state, revision, pending.commit, paths)
     assert workspace.head == pending.commit
+    managed = fixtures.POINTER_PATH.parent.as_posix()
+    assert workspace.git('status', '--porcelain', '--', managed) == ''
 
 
 @pytest.mark.parametrize('table', _POST_COMMIT_WRITES)
@@ -95,60 +101,73 @@ def test_replay_rejects_changed_evidence_or_head(
     assert workspace.head == pending.commit
 
 
-def test_restart_requires_original_commit(workspace: fixtures.Workspace) -> None:
-    """Identical projections alone cannot restore the G2 binding."""
-    service = workspace.service()
-    authorized = fixtures.submit_check(
-        service, fixtures.approve_rule(service), fixtures.FIRST_CHECK
-    )
-    assert authorized.readiness.ready
-    assert_no_authorized_results(
-        LocalVerificationService(workspace.database).open_project()
-    )
+class TestBoundWorkspaceRecovery:
+    """Withhold approval if stored evidence no longer matches the bound commit."""
 
-    workspace.git('commit', '--amend', '--only', '-m', 'chore: replace commit')
-    fresh = workspace.service()
+    def test_restart_requires_original_commit(
+        self, workspace: fixtures.Workspace
+    ) -> None:
+        """Identical projections alone cannot restore the G2 binding."""
+        service = workspace.service()
+        authorized = fixtures.submit_check(
+            service, fixtures.approve_rule(service), fixtures.FIRST_CHECK
+        )
+        assert authorized.readiness.ready
+        assert_no_authorized_results(
+            LocalVerificationService(workspace.database).open_project()
+        )
 
-    assert_no_authorized_results(fresh.open_project())
-    with pytest.raises(PersistenceConflictError, match='prior workspace commit'):
-        fixtures.submit_check(fresh, authorized, fixtures.NEXT_CHECK)
+        workspace.git('commit', '--amend', '--only', '-m', 'chore: replace commit')
+        fresh = workspace.service()
 
+        assert_no_authorized_results(fresh.open_project())
+        with pytest.raises(PersistenceConflictError, match='prior workspace commit'):
+            fixtures.submit_check(fresh, authorized, fixtures.NEXT_CHECK)
 
-def test_restart_rejects_mismatched_evidence(workspace: fixtures.Workspace) -> None:
-    """Valid older evidence cannot authorize the newer managed artifact revision."""
-    service = workspace.service()
-    previous = fixtures.submit_check(
-        service, fixtures.approve_rule(service), fixtures.FIRST_CHECK
-    )
-    latest = fixtures.submit_check(service, previous, fixtures.NEXT_CHECK)
-    assert latest.readiness.ready
-    fixtures.replace_latest_evidence(workspace.database, previous, latest)
-
-    assert_no_authorized_results(workspace.service().open_project())
-
-
-class TestUnboundWorkspaceRecovery:
-    """Require proof of the pending commit's identity before recovery."""
-
-    @pytest.fixture
-    def pending(self, workspace: fixtures.Workspace) -> fixtures.InterruptedWrite:
-        """Publish the second check while SQLite refuses to bind the commit."""
+    def test_restart_rejects_mismatched_evidence(
+        self, workspace: fixtures.Workspace
+    ) -> None:
+        """Valid older evidence cannot authorize the newer managed artifact revision."""
         service = workspace.service()
         previous = fixtures.submit_check(
             service, fixtures.approve_rule(service), fixtures.FIRST_CHECK
         )
-        assert previous.readiness.ready
-        head = workspace.head
-        with (
-            fixtures.reject_sqlite_write(
-                workspace.database, 'UPDATE ON pending_workspace_writes'
-            ),
-            pytest.raises(IntegrityError, match=fixtures.SQLITE_FAILURE),
-        ):
-            fixtures.submit_check(service, previous, fixtures.NEXT_CHECK)
-        committed = workspace.head
-        assert workspace.git('rev-list', f'{head}..{committed}') == committed
-        return fixtures.InterruptedWrite(service, previous, committed)
+        latest = fixtures.submit_check(service, previous, fixtures.NEXT_CHECK)
+        assert latest.readiness.ready
+        fixtures.replace_latest_evidence(workspace.database, previous, latest)
+
+        assert_no_authorized_results(workspace.service().open_project())
+
+
+async def _assert_mcp_retry_blocked(
+    connection: AbstractAsyncContextManager[McpVerificationClient],
+    pending: fixtures.InterruptedWrite,
+) -> None:
+    async with connection as client:
+        assert_no_authorized_results(await client.open_project())
+        authorization = pending.previous.authorization
+        assert authorization is not None
+        check = authorization.prepared_checks[0].model_dump()
+        check['check_id'] = fixtures.NEXT_CHECK
+        with pytest.raises(
+            WorkspaceReconciliationError,
+            match='Inspect the pending write and Git history',
+        ) as error:
+            await client.record_prepared_checks(
+                [check],
+                fixtures.CHANGE_ID,
+                fixtures.BASIS_ID,
+                pending.previous.session_revision,
+            )
+        assert 'does not prove' not in str(error.value)
+        assert_blocked(await client.check_readiness())
+        observed = await client.get_state()
+        assert observed.session_revision == pending.previous.session_revision
+        assert_no_authorized_results(observed)
+
+
+class TestUnboundWorkspaceRecovery:
+    """Require proof of the pending commit's identity before recovery."""
 
     @SVCs('invariant-clarification:SVC_CORE_APP_0003.3c')
     def test_restart_recovers_before_sqlite_binding(
@@ -189,7 +208,12 @@ class TestUnboundWorkspaceRecovery:
 
     @pytest.mark.parametrize(
         ('position', 'witness'),
-        [('base', 'retained'), ('base', 'expired'), ('original', 'expired')],
+        [
+            ('base', 'retained'),
+            ('base', 'expired'),
+            ('original', 'expired'),
+            ('dirty', 'retained'),
+        ],
     )
     def test_published_operation_requires_proof(
         self,
@@ -198,15 +222,34 @@ class TestUnboundWorkspaceRecovery:
         position: str,
         witness: str,
     ) -> None:
-        """A missing witness or rewound checkout cannot complete the operation."""
+        """Only a clean checkout and a unique witness can prove publication."""
+        pointer = workspace.root / fixtures.POINTER_PATH
         head = pending.commit
         if position == 'base':
             head = workspace.git('rev-parse', f'{head}^')
             workspace.git('switch', '--detach', head)
+        elif position == 'dirty':
+            pointer.write_text('operator draft\n')
         if witness == 'expired':
             workspace.git('reflog', 'expire', '--expire=all', '--all')
 
         self._assert_retry_blocked(workspace, pending.previous, head)
+        if position == 'dirty':
+            assert pointer.read_text() == 'operator draft\n'
+
+    def test_mcp_retry_requires_publication_proof(
+        self,
+        workspace: fixtures.Workspace,
+        pending: fixtures.InterruptedWrite,
+        workspace_mcp_client: AbstractAsyncContextManager[McpVerificationClient],
+    ) -> None:
+        """Return safe reconciliation guidance, not a generic MCP conflict."""
+        workspace.git('reflog', 'expire', '--expire=all', '--all')
+
+        asyncio.run(_assert_mcp_retry_blocked(workspace_mcp_client, pending))
+
+        assert workspace.head == pending.commit
+        assert_unrelated_work_preserved(workspace)
 
     def test_rejects_ambiguous_witness(
         self, workspace: fixtures.Workspace, pending: fixtures.InterruptedWrite
@@ -237,11 +280,11 @@ class TestUnboundWorkspaceRecovery:
         self._assert_retry_blocked(workspace, pending.previous, head)
 
     def _assert_retry_blocked(
-        self, workspace: fixtures.Workspace, previous: StateResponse, head: str
+        self, workspace: fixtures.Workspace, previous: models.StateResponse, head: str
     ) -> None:
         fresh = workspace.service()
         assert_no_authorized_results(fresh.open_project())
-        with pytest.raises(PersistenceConflictError):
+        with pytest.raises(WorkspaceReconciliationError):
             fixtures.submit_check(fresh, previous, fixtures.NEXT_CHECK)
         observed = workspace.service().open_project()
         assert observed.session_revision == previous.session_revision
@@ -297,7 +340,7 @@ class TestUnstartedWorkspaceRecovery:
     def _assert_retry_after_marker_failure(
         self,
         workspace: fixtures.Workspace,
-        approved: StateResponse,
+        approved: models.StateResponse,
         head: str,
         linked: Path,
     ) -> None:

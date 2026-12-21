@@ -10,6 +10,10 @@ from invariant_clarification.domain.frozen import mutable_json
 from invariant_clarification.domain.types import JsonObject
 from invariant_clarification.domain.validation import json_object
 
+CEL_DYNAMIC_FIELDS = ('input', 'result', 'exception', 'applicable')
+CEL_SUFFICIENCY_FIELD = 'sufficient'
+SUPPORTED_VARIABLES = frozenset((*CEL_DYNAMIC_FIELDS, CEL_SUFFICIENCY_FIELD))
+
 
 @dataclass(frozen=True, slots=True)
 class Observation:
@@ -23,21 +27,15 @@ class Observation:
 
     def __post_init__(self) -> None:
         """Validate and normalize the observation value."""
-        object.__setattr__(self, 'value', json_object(self.value, 'observation'))
+        object.__setattr__(self, 'value', json_object(self.value))
 
     @classmethod
     def from_value(cls, source: Mapping[str, object]) -> Observation:
-        """Validate and wrap a JSON-compatible observation.
-
-        Args:
-            source: Mapping containing the observed JSON data.
-
-        Returns:
-            An immutable observation.
+        """Validate and freeze a JSON-compatible observation.
 
         Raises:
-            InvalidObservationError: If a nested value is not JSON-compatible.
-            TypeError: If the source is not a JSON object.
+            InvalidObservationError: If the input contains non-JSON data.
+            TypeError: If the input is JSON-compatible but not an object.
         """
         return cls(value=cast(JsonObject, source))
 
@@ -47,16 +45,5 @@ class Observation:
 
     @classmethod
     def from_dict(cls, source: Mapping[str, object]) -> Observation:
-        """Restore an observation from a serialized mapping.
-
-        Args:
-            source: Mapping containing the serialized observation.
-
-        Returns:
-            An immutable observation.
-
-        Raises:
-            InvalidObservationError: If a nested value is not JSON-compatible.
-            TypeError: If the source is not a JSON object.
-        """
+        """Restore serialized data under the same contract as ``from_value``."""
         return cls.from_value(source)

@@ -42,7 +42,7 @@ class Workspace:
         return LocalVerificationService(self.database, project_root=self.root)
 
     def git(self, *arguments: str) -> str:
-        """Run Git against the fixture repository."""
+        """Use this fixture's worktree even if a test changes the current directory."""
         return git_text(self.root, *arguments)
 
     def changed_paths(self, commit: str) -> list[str]:
@@ -68,18 +68,17 @@ def approve_rule(service: LocalVerificationService) -> StateResponse:
     return service.approve_rule(
         'C2',
         answered.session_revision,
-        'one list operation',
-        'user',
-        'selected duplicate-removal interpretation',
-        question.question_id,
+        scope='one list operation',
+        source='user',
+        basis='selected duplicate-removal interpretation',
+        question_id=question.question_id,
     )
 
 
 def submit_check(
     service: LocalVerificationService,
     source: StateResponse,
-    check_id: str,
-    *,
+    *check_ids: str,
     passed: bool = True,
     basis_id: str = BASIS_ID,
 ) -> StateResponse:
@@ -89,14 +88,15 @@ def submit_check(
     return service.record_prepared_checks(
         [
             {
-                'check_id': check_id,
+                'check_id': identifier,
                 'change_id': CHANGE_ID,
                 'scope': requirement.property.scope,
                 'requirement_id': requirement.requirement_id,
                 'revision': requirement.revision,
                 'svc_ids': requirement.svc_ids,
                 'passed': passed,
-            },
+            }
+            for identifier in check_ids
         ],
         change_id=CHANGE_ID,
         basis_id=basis_id,

@@ -1,22 +1,13 @@
 """Bind one effective requirement to the automated SVCs in its Reqstool export."""
 
-import re
 from dataclasses import dataclass
 
-from pydantic import ValidationError
-
-from invariant_clarification._reqstool_export import (
-    QUALIFIED_PATTERN,
-    Export,
-    QualifiedId,
-    Requirement,
-    Svc,
-)
 from invariant_clarification.domain.errors import fail
-
-
-class ReqstoolBindingError(ValueError):
-    """The export does not establish an effective automated binding."""
+from invariant_clarification.integrations.reqstool._binding import (
+    ReqstoolBindingError,
+    is_qualified_id,
+    resolve_export,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +23,18 @@ class ReqstoolBinding:
     def svc_ids(self) -> tuple[str, ...]:
         """Return the required qualified SVC IDs in deterministic order."""
         return tuple(svc_id for svc_id, _ in self.svc_revisions)
+
+    def qualified_trace(self) -> tuple[str, tuple[str, ...]]:
+        """Refuse incomplete or unqualified IDs before generating project checks."""
+        svc_ids = self.svc_ids
+        if not svc_ids or any(
+            not is_qualified_id(entry) for entry in (self.requirement_id, *svc_ids)
+        ):
+            fail(
+                ReqstoolBindingError,
+                'qualified native requirement and SVC IDs required',
+            )
+        return self.requirement_id, svc_ids
 
 
 def resolve_reqstool_binding(export: object, requirement_id: str) -> ReqstoolBinding:
@@ -51,17 +54,9 @@ def resolve_reqstool_binding(export: object, requirement_id: str) -> ReqstoolBin
         ReqstoolBindingError: The export or selected requirement is invalid, or
             no effective automated SVC is linked to that requirement.
     """
-    if not re.fullmatch(QUALIFIED_PATTERN, requirement_id):
+    if not is_qualified_id(requirement_id):
         fail(ReqstoolBindingError, 'requirement ID must be fully qualified (urn:id)')
-    try:
-        dataset = Export.model_validate(export, strict=True)
-    except ValidationError as error:
-        message = 'malformed Reqstool export'
-        raise ReqstoolBindingError(message) from error
-    if dataset.metadata.filtered:
-        fail(ReqstoolBindingError, 'filtered export cannot establish complete coverage')
-    requirement = _resolve_requirement(dataset, requirement_id)
-    revisions = _automated_revisions(dataset.svcs, requirement_id)
+    requirement, revisions = resolve_export(export, requirement_id)
     if not revisions:
         fail(ReqstoolBindingError, 'requirement has no effective automated SVC')
     return ReqstoolBinding(
@@ -70,40 +65,3 @@ def resolve_reqstool_binding(export: object, requirement_id: str) -> ReqstoolBin
         description=requirement.description,
         svc_revisions=revisions,
     )
-
-
-def _resolve_requirement(dataset: Export, requirement_id: str) -> Requirement:
-    if requirement_id.partition(':')[0] != dataset.metadata.initial_urn:
-        fail(ReqstoolBindingError, 'requirement does not belong to the exported system')
-    if requirement_id not in dataset.requirements:
-        fail(ReqstoolBindingError, 'requirement not found in Reqstool export')
-    try:
-        entry = Requirement.model_validate(
-            dataset.requirements[requirement_id],
-            strict=True,
-        )
-    except ValidationError as error:
-        message = 'malformed requirement in Reqstool export'
-        raise ReqstoolBindingError(message) from error
-    if entry.qualified_id != requirement_id:
-        fail(ReqstoolBindingError, 'requirement identity does not match its export key')
-    if entry.lifecycle.state != 'effective':
-        fail(ReqstoolBindingError, 'requirement is not effective')
-    return entry
-
-
-def _automated_revisions(
-    svcs: dict[QualifiedId, Svc],
-    requirement_id: str,
-) -> tuple[tuple[str, str], ...]:
-    revisions: list[tuple[str, str]] = []
-    for svc_id, svc in svcs.items():
-        if svc_id != svc.qualified_id:
-            fail(ReqstoolBindingError, 'SVC identity does not match its export key')
-        if (
-            svc.verification == 'automated-test'
-            and svc.lifecycle.state == 'effective'
-            and requirement_id in svc.requirement_ids
-        ):
-            revisions.append((svc_id, str(svc.revision)))
-    return tuple(sorted(revisions))

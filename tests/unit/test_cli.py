@@ -1,155 +1,77 @@
-"""Verify command-line parser and dispatch behavior."""
+"""Verify terminal launch and command-line help at observable boundaries."""
 
-# flake8: noqa: WPS213, WPS226
-from typing import Any
+from contextlib import AbstractAsyncContextManager
+from functools import partial
+from pathlib import Path
+from urllib.parse import urlparse
+
+import fastmcp
+import pytest
+from fastmcp.utilities.tests import asgi_client
 
 from invariant_clarification import cli
+from invariant_clarification.service import LocalVerificationService, create_mcp_server
+from invariant_clarification.tui import DuplicateRemovalApp
+
+_TEST_URL = 'http://example.test/terminal/mcp'
 
 
-def test_serve_dispatches_parsed_options(monkeypatch: Any) -> None:
-    """Pass serve options to the MCP server runner."""
-    database = 'state.sqlite3'
-    calls: dict[str, object] = {}
-
-    def fake_run_mcp_server(  # noqa: WPS430
-        *,
-        host: str,
-        port: int,
-        database_path: str,
-    ) -> None:
-        calls.update(
-            host=host,
-            port=port,
-            database_path=database_path,
-        )
-
-    monkeypatch.setattr(cli, 'run_mcp_server', fake_run_mcp_server)
-
-    cli.main(
-        [
-            'serve',
-            '--host',
-            '127.0.0.2',
-            '--port',
-            '9000',
-            '--database',
-            database,
-        ],
-    )
-
-    assert calls == {
-        'host': '127.0.0.2',
-        'port': 9000,
-        'database_path': database,
-    }
+async def _accept_in_terminal(app: DuplicateRemovalApp) -> None:
+    async with app.run_test() as pilot:
+        await pilot.click('#accept')
+        assert 'accept' in str(app.query_one('#decisions').render())
+        await pilot.click('#approve')
 
 
-def test_tui_dispatches_database_through_in_process_mcp(  # noqa: C901
-    monkeypatch: Any,
+def _connect_to_test_server(
+    server: fastmcp.FastMCP,
+    url: str,
+) -> AbstractAsyncContextManager[fastmcp.Client]:
+    assert url == _TEST_URL
+    return asgi_client(server, transport='streamable-http', path=urlparse(url).path)
+
+
+def test_serve_help_explains_loopback_binding(
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Build the local TUI through an in-process MCP server."""
-    database = 'state.sqlite3'
-    calls: list[object] = []
-    service = object()
-    server = object()
-    mcp_client = object()
-    tui_client = object()
+    """Advertise the same binding restriction enforced by the server."""
+    with pytest.raises(SystemExit) as exited:
+        cli.main(['serve', '--help'])
 
-    def fake_service(received_database: str) -> object:  # noqa: WPS430
-        calls.append(('service', received_database))
-        return service
-
-    def fake_server(received_service: object) -> object:  # noqa: WPS430
-        calls.append(('server', received_service))
-        return server
-
-    class FakeFastMcpClient:  # noqa: WPS431
-        def __init__(self, received_server: object) -> None:
-            calls.append(('mcp', received_server))
-
-        async def __aenter__(self) -> object:
-            return mcp_client
-
-        async def __aexit__(self, *args: object) -> None:
-            calls.append('close_mcp')
-
-    def fake_from_fastmcp_client(received_client: object) -> object:  # noqa: WPS430
-        calls.append(('adapter', received_client))
-        return tui_client
-
-    class FakeApp:  # noqa: WPS431
-        def __init__(self, received_client: object) -> None:
-            calls.append(('app', received_client))
-
-        async def run_async(self) -> None:
-            calls.append('run_async')
-
-    monkeypatch.setattr(cli, 'LocalVerificationService', fake_service)
-    monkeypatch.setattr(cli, 'create_mcp_server', fake_server)
-    monkeypatch.setattr(cli, 'FastMcpClient', FakeFastMcpClient)
-    monkeypatch.setattr(
-        cli.McpVerificationClient,
-        'from_fastmcp_client',
-        fake_from_fastmcp_client,
-    )
-    monkeypatch.setattr(cli, 'DuplicateRemovalApp', FakeApp)
-
-    cli.main(['tui', '--database', database])
-
-    assert calls == [
-        ('service', database),
-        ('server', service),
-        ('mcp', server),
-        ('adapter', mcp_client),
-        ('app', tui_client),
-        'run_async',
-        'close_mcp',
-    ]
+    assert exited.value.code == 0
+    help_text = capsys.readouterr().out
+    assert '--host' in help_text
+    assert 'loopback' in help_text
 
 
-def test_tui_dispatches_mcp_url_and_runs_app(  # noqa: C901
-    monkeypatch: Any,
+def test_tui_persists_answer_in_selected_database(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    """Build the MCP TUI client for a configured server URL."""
-    calls: list[object] = []
-    mcp_client = object()
-    tui_client = object()
+    """Run the headless terminal against the selected local SQLite file."""
+    database = tmp_path / 'state.sqlite3'
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(DuplicateRemovalApp, 'run_async', _accept_in_terminal)
 
-    class FakeFastMcpClient:  # noqa: WPS431
-        def __init__(self, url: str) -> None:
-            calls.append(('mcp', url))
+    cli.main(['tui', '--database', str(database)])
 
-        async def __aenter__(self) -> object:
-            return mcp_client
+    persisted = LocalVerificationService(database).open_project()
+    assert [decision.answer for decision in persisted.decisions] == ['accept']
+    assert persisted.property_spec.status == 'approved'
 
-        async def __aexit__(self, *args: object) -> None:
-            calls.append('close_mcp')
 
-    def fake_from_fastmcp_client(received_client: object) -> object:  # noqa: WPS430
-        calls.append(('adapter', received_client))
-        return tui_client
+def test_tui_url_uses_configured_mcp_service(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Use the configured URL branch over in-process HTTP, without network access."""
+    service = LocalVerificationService(tmp_path / 'remote.sqlite3')
+    unused_database = tmp_path / 'unused.sqlite3'
+    server = create_mcp_server(service)
+    monkeypatch.setattr(fastmcp, 'Client', partial(_connect_to_test_server, server))
+    monkeypatch.setattr(DuplicateRemovalApp, 'run_async', _accept_in_terminal)
 
-    class FakeApp:  # noqa: WPS431
-        def __init__(self, received_client: object) -> None:
-            calls.append(('app', received_client))
+    cli.main(['tui', '--url', _TEST_URL, '--database', str(unused_database)])
 
-        async def run_async(self) -> None:
-            calls.append('run_async')
-
-    monkeypatch.setattr(cli, 'FastMcpClient', FakeFastMcpClient)
-    monkeypatch.setattr(
-        cli.McpVerificationClient,
-        'from_fastmcp_client',
-        fake_from_fastmcp_client,
-    )
-    monkeypatch.setattr(cli, 'DuplicateRemovalApp', FakeApp)
-
-    cli.main(['tui', '--url', 'http://example.test/mcp'])
-
-    assert calls == [
-        ('mcp', 'http://example.test/mcp'),
-        ('adapter', mcp_client),
-        ('app', tui_client),
-        'run_async',
-        'close_mcp',
-    ]
+    assert [decision.answer for decision in service.get_state().decisions] == ['accept']
+    assert not unused_database.exists()

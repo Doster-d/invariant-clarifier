@@ -3,6 +3,7 @@
 # flake8: noqa: WPS118, WPS204, WPS226
 import json
 import sqlite3
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 
@@ -17,11 +18,11 @@ from tests.unit.fixtures import (
 )
 
 from invariant_clarification.domain.enums import CandidateStatus, ClarificationAnswer
-from invariant_clarification.domain.errors import PersistenceConflictError
-from invariant_clarification.persistence.sqlite import (
-    SessionStore,
-    WorkspaceWriteJournal,
+from invariant_clarification.domain.errors import (
+    PersistenceConflictError,
+    StoredStateError,
 )
+from invariant_clarification.persistence.sqlite import SessionStore
 
 session_name = 'session-1'
 database_name = 'state.sqlite3'
@@ -83,7 +84,7 @@ def test_failed_artifact_write_preserves_previous_snapshot(tmp_path: Path) -> No
     store.save_snapshot(session, {'verification_set': {'requirement_id': 'approved'}})
     previous_revision = session.revision
     session.select_question((make_observations()[0],))
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute(
             'CREATE TRIGGER reject_artifact '
             'BEFORE INSERT ON project_artifact_revisions '
@@ -113,6 +114,28 @@ def test_store_is_append_only(tmp_path: Path) -> None:
     store.save(session)
 
     assert store.revisions(session_name) == (0,)
+
+
+def test_store_saves_unchanged_legacy_session_without_rewriting(tmp_path: Path) -> None:
+    """Treat omitted legacy history as empty without editing the stored bytes."""
+    database = tmp_path / database_name
+    store = SessionStore(database)
+    session = make_session(make_property(), make_candidates())
+    session.select_question(make_observations())
+    store.save(session)
+    stored = dict(session.to_dict())
+    del stored['evaluated_observations'], stored['source_references']
+    legacy = json.dumps(stored, sort_keys=True)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute('UPDATE session_revisions SET snapshot = ?', (legacy,))
+
+    store.save(store.load(session_name))
+    with pytest.raises(PersistenceConflictError, match='conflicting'):
+        store.save(session)
+
+    with closing(sqlite3.connect(database)) as connection:
+        row = connection.execute('SELECT snapshot FROM session_revisions').fetchone()
+    assert row == (legacy,)
 
 
 @SVCs('invariant-clarification:SVC_CORE_0005')
@@ -149,23 +172,19 @@ def test_store_keeps_prior_decisions(tmp_path: Path) -> None:
     assert restored.decisions[0].answer is ClarificationAnswer.ACCEPT
 
 
-@pytest.mark.parametrize('published', [False, True])
-def test_only_release_unstarted_intent(tmp_path: Path, *, published: bool) -> None:
-    """Keep the original reservation when another caller already claimed it."""
+def test_save_cannot_replace_invalid_stored_snapshot(tmp_path: Path) -> None:
+    """Replaying a valid revision must not silently overwrite corrupt history."""
     database = tmp_path / database_name
+    store = SessionStore(database)
     session = make_session(make_property(), make_candidates())
-    SessionStore(database).save(session)
-    journal = WorkspaceWriteJournal(database)
-    snapshot = {'native_preparation': {'native_files': {'docs/decision.md': 'digest'}}}
-    old = journal.begin(session, snapshot, source_revision=0, base=(0, 'base'))
-    assert old.operation_id is not None
-    if published:
-        journal.start_publication(session.session_id, old.operation_id)
-    journal.cancel(session.session_id, old.operation_id, unstarted_only=True)
+    store.save(session)
+    corrupt = 'invalid stored JSON'
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute('UPDATE session_revisions SET snapshot = ?', (corrupt,))
 
-    restarted = WorkspaceWriteJournal(database)
-    assert restarted.is_pending(session.session_id) is published
-    bound = restarted.begin(session, snapshot, source_revision=0, base=(0, 'base'))
-    assert (bound.operation_id == old.operation_id) is published
-    assert bound.artifact_snapshot is not None
-    assert json.loads(bound.artifact_snapshot) == snapshot
+    with pytest.raises(StoredStateError, match='invalid stored session snapshot'):
+        store.save(session)
+
+    with closing(sqlite3.connect(database)) as connection:
+        row = connection.execute('SELECT snapshot FROM session_revisions').fetchone()
+    assert row == (corrupt,)

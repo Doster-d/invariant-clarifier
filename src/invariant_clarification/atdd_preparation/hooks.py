@@ -44,7 +44,7 @@ class PytestPluginManager(Protocol):
     """Host plugin registration interface."""
 
     def register(self, _plugin: object, /) -> object:
-        """Register hook implementations with the host."""
+        """Make marked wrappers visible to the active host before test execution."""
         ...
 
 

@@ -1,112 +1,65 @@
-"""Rule approval operation for clarification sessions."""
+"""Candidate eligibility and persisted evidence for explicit rule approval."""
 
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from invariant_clarification.session.aggregate import ClarificationSession
-
-from dataclasses import replace
-
-from reqstool_python_decorators.decorators.decorators import Requirements
-
+from invariant_clarification.domain.candidates import OracleCandidate, Property
 from invariant_clarification.domain.enums import CandidateStatus, PropertyStatus
 from invariant_clarification.domain.errors import fail
-from invariant_clarification.models import OracleCandidate
-from invariant_clarification.session.records import ApprovedRule
+from invariant_clarification.session.records import ApprovedRule, ClarificationDecision
 
 
-def _text(candidate: object, name: str) -> str:
-    if not isinstance(candidate, str) or not candidate:
-        fail(ValueError, f'{name} required')
-    return candidate
+def require_active_candidate(
+    candidates: tuple[OracleCandidate, ...],
+    candidate_id: str,
+) -> OracleCandidate:
+    """Find the requested candidate only if it can still be approved."""
+    for candidate in candidates:
+        if (
+            candidate.candidate_id == candidate_id
+            and candidate.status is CandidateStatus.ACTIVE
+        ):
+            return candidate
+    return fail(ValueError, 'active candidate required')
 
 
-class ApprovalMixin:
-    """Provide the operation that approves a resolved candidate."""
+def validate_restored_approval(
+    property_spec: Property,
+    candidates: tuple[OracleCandidate, ...],
+    decisions: tuple[ClarificationDecision, ...],
+    approvals: tuple[ApprovedRule, ...],
+) -> None:
+    """Keep the saved approval bound to the property and its eligible candidate."""
+    expected_count = 1 if property_spec.status is PropertyStatus.APPROVED else 0
+    if len(approvals) != expected_count:
+        fail(ValueError, 'approval history does not match the property status')
+    if not approvals:
+        return
+    saved = approvals[0]
+    if (saved.property_revision, saved.scope) != (
+        property_spec.revision,
+        property_spec.scope,
+    ):
+        fail(ValueError, 'approval does not match the property revision and scope')
+    _validate_selected_rule(saved, candidates, decisions)
 
-    @Requirements('invariant-clarification:CORE_0004')
-    def approve_rule(  # noqa: WPS210
-        self: ClarificationSession,
-        *,
-        candidate_id: str,
-        scope: str,
-        source: str,
-        basis: str,
-        question_id: str,
-    ) -> ApprovedRule:
-        """Approve an active candidate as the next property revision.
 
-        Args:
-            candidate_id: Identifier of the active candidate to approve.
-            scope: Scope recorded for the approved property revision.
-            source: Authority or source for the approval.
-            basis: Reason for the approval.
-            question_id: Resolved question supporting the approval.
-
-        Returns:
-            The recorded approved rule.
-
-        Raises:
-            ValueError: If the property, candidate, question, or approval data
-                is not in an approvable state.
-        """
-        scope = _text(scope, 'scope')
-        source = _text(source, 'source')
-        basis = _text(basis, 'basis')
-        if self.property_spec.status is PropertyStatus.APPROVED:
-            fail(ValueError, 'property already approved')
-        candidate = self._active_candidate(candidate_id)
-        question = self._question(question_id)
-        if question.open:
-            fail(ValueError, 'resolved question required')
-        if not any(decision.question_id == question_id for decision in self.decisions):
-            fail(ValueError, 'decision required')
-        approval = ApprovedRule(
-            candidate_id=candidate_id,
-            rule=candidate.interpretation,
-            property_revision=self.property_spec.revision + 1,
-            scope=scope,
-            source=source,
-            basis=basis,
-            question_id=question_id,
-            observation=question.observation,
-        )
-        self._set_property_spec(
-            replace(
-                self.property_spec,
-                revision=approval.property_revision,
-                scope=scope,
-                status=PropertyStatus.APPROVED,
-            )
-        )
-        self._set_approvals((*self.approvals, approval))
-        self._set_candidates(
-            tuple(
-                candidate.with_status(CandidateStatus.SELECTED)
-                if candidate.candidate_id == candidate_id
-                else candidate
-                for candidate in self.candidates
-            )
-        )
-        self._advance_revision()
-        self._record_source_reference(source)
-        return approval
-
-    def _active_candidate(
-        self: ClarificationSession,
-        candidate_id: str,
-    ) -> OracleCandidate:
-        candidate = next(
-            (
-                candidate
-                for candidate in self.candidates
-                if candidate.candidate_id == candidate_id
-                and candidate.status is CandidateStatus.ACTIVE
-            ),
-            None,
-        )
-        if candidate is None:
-            fail(ValueError, 'active candidate required')
-        return candidate
+def _validate_selected_rule(
+    saved: ApprovedRule,
+    candidates: tuple[OracleCandidate, ...],
+    decisions: tuple[ClarificationDecision, ...],
+) -> None:
+    selected = next(
+        (
+            candidate
+            for candidate in candidates
+            if candidate.candidate_id == saved.candidate_id
+            and candidate.status is CandidateStatus.SELECTED
+        ),
+        None,
+    )
+    if selected is None:
+        fail(ValueError, 'approval candidate must be selected')
+    if any(
+        saved.candidate_id in decision.excluded_candidate_ids for decision in decisions
+    ):
+        fail(ValueError, 'approval candidate was excluded by a decision')
+    if saved.rule != selected.interpretation:
+        fail(ValueError, 'approval rule does not match the selected candidate')

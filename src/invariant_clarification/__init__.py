@@ -1,9 +1,9 @@
 # flake8: noqa: WPS201
 """Clarify software invariants and derive traceable checks with AI agents."""
 
-from invariant_clarification.demo import (
-    duplicate_removal_session as duplicate_removal_session,
-)
+from importlib import import_module
+from typing import TYPE_CHECKING
+
 from invariant_clarification.domain.candidates import OracleCandidate as OracleCandidate
 from invariant_clarification.domain.candidates import Property as Property
 from invariant_clarification.domain.enums import CandidateStatus as CandidateStatus
@@ -21,6 +21,7 @@ from invariant_clarification.domain.errors import (
 from invariant_clarification.domain.errors import (
     PersistenceConflictError as PersistenceConflictError,
 )
+from invariant_clarification.domain.errors import fail
 from invariant_clarification.domain.evaluation import (
     CommonOracleResult as CommonOracleResult,
 )
@@ -28,66 +29,37 @@ from invariant_clarification.domain.evaluation import Evaluation as Evaluation
 from invariant_clarification.domain.observation import Observation as Observation
 from invariant_clarification.domain.types import JsonObject as JsonObject
 from invariant_clarification.domain.types import JsonValue as JsonValue
-from invariant_clarification.domain.verification import (
-    AtddVerificationResult as AtddVerificationResult,
-)
-from invariant_clarification.domain.verification import (
-    AtddVerificationWrapper as AtddVerificationWrapper,
-)
-from invariant_clarification.domain.verification import (
-    DecisionBasisEvidence as DecisionBasisEvidence,
-)
-from invariant_clarification.domain.verification import (
-    GeneratedVerificationSet as GeneratedVerificationSet,
-)
-from invariant_clarification.domain.verification import (
-    ImplementationAuthorization as ImplementationAuthorization,
-)
-from invariant_clarification.domain.verification import (
-    OpenSpecChangeEvidence as OpenSpecChangeEvidence,
-)
-from invariant_clarification.domain.verification import (
-    PreparedCheckEvidence as PreparedCheckEvidence,
-)
-from invariant_clarification.domain.verification import (
-    ReadinessDiagnostic as ReadinessDiagnostic,
-)
-from invariant_clarification.domain.verification import (
-    ReadinessResult as ReadinessResult,
-)
-from invariant_clarification.domain.verification import (
-    RequirementRevision as RequirementRevision,
-)
-from invariant_clarification.domain.verification import (
-    assess_readiness as assess_readiness,
-)
-from invariant_clarification.domain.verification import (
-    authorize_implementation as authorize_implementation,
-)
-from invariant_clarification.domain.verification import (
-    generate_verification_set as generate_verification_set,
-)
-from invariant_clarification.oracle.evaluator import (
-    evaluate_candidate as evaluate_candidate,
-)
 from invariant_clarification.result import (
     validate_common_oracle_result as validate_common_oracle_result,
 )
-from invariant_clarification.session import ClarificationSession as ClarificationSession
-from invariant_clarification.session import new_session_id as new_session_id
-from invariant_clarification.session.records import ApprovedRule as ApprovedRule
-from invariant_clarification.session.records import (
-    ClarificationDecision as ClarificationDecision,
-)
-from invariant_clarification.session.records import (
-    DistinguishingQuestion as DistinguishingQuestion,
-)
-from invariant_clarification.session.records import (
-    EvaluatedObservation as EvaluatedObservation,
-)
-from invariant_clarification.session.selection import (
-    select_distinguishing_question as select_distinguishing_question,
-)
+
+if TYPE_CHECKING:
+    from invariant_clarification.demo import duplicate_removal_session
+    from invariant_clarification.oracle.evaluator import evaluate_candidate
+    from invariant_clarification.session import (
+        ApprovedRule,
+        ClarificationDecision,
+        ClarificationSession,
+        DistinguishingQuestion,
+        EvaluatedObservation,
+        new_session_id,
+        select_distinguishing_question,
+    )
+    from invariant_clarification.verification import (
+        AtddVerificationResult,
+        AtddVerificationWrapper,
+        DecisionBasisEvidence,
+        GeneratedVerificationSet,
+        ImplementationAuthorization,
+        OpenSpecChangeEvidence,
+        PreparedCheckEvidence,
+        ReadinessDiagnostic,
+        ReadinessResult,
+        RequirementRevision,
+        assess_readiness,
+        authorize_implementation,
+        generate_verification_set,
+    )
 
 __all__ = (  # noqa: WPS410, WPS412
     'ApprovedRule',
@@ -128,3 +100,38 @@ __all__ = (  # noqa: WPS410, WPS412
     'select_distinguishing_question',
     'validate_common_oracle_result',
 )
+
+
+def __getattr__(name: str) -> object:
+    """Load workflow exports on demand without initializing them for model imports."""
+    if name == 'duplicate_removal_session':
+        return import_module('.demo', __name__).duplicate_removal_session
+    if name == 'evaluate_candidate':
+        return import_module('.oracle.evaluator', __name__).evaluate_candidate
+    if name in {
+        'AtddVerificationResult',
+        'AtddVerificationWrapper',
+        'DecisionBasisEvidence',
+        'GeneratedVerificationSet',
+        'ImplementationAuthorization',
+        'OpenSpecChangeEvidence',
+        'PreparedCheckEvidence',
+        'ReadinessDiagnostic',
+        'ReadinessResult',
+        'RequirementRevision',
+        'assess_readiness',
+        'authorize_implementation',
+        'generate_verification_set',
+    }:
+        return getattr(import_module('.verification', __name__), name)
+    if name in {
+        'ApprovedRule',
+        'ClarificationDecision',
+        'ClarificationSession',
+        'DistinguishingQuestion',
+        'EvaluatedObservation',
+        'new_session_id',
+        'select_distinguishing_question',
+    }:
+        return getattr(import_module('.session', __name__), name)
+    return fail(AttributeError, f'module {__name__!r} has no attribute {name!r}')

@@ -1,0 +1,457 @@
+"""Exercise terminal rendering, decisions, approval, and reconnect."""
+
+# flake8: noqa: WPS110, WPS118, WPS202, WPS226, WPS234
+import asyncio
+import sqlite3
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager, closing
+from functools import partial
+from pathlib import Path
+from typing import Literal
+
+import pytest
+from fastmcp import Client
+from fastmcp.utilities.tests import asgi_client
+from reqstool_python_decorators.decorators.decorators import SVCs
+from tests.integration.mcp_fixtures import approve_over_client, prepared_check
+from tests.integration.workspace_fixtures import (
+    POINTER_PATH,
+    Workspace,
+    reject_sqlite_write,
+)
+from textual.widgets import Button
+
+from invariant_clarification.domain.enums import ClarificationAnswer
+from invariant_clarification.service import LocalVerificationService, create_mcp_server
+from invariant_clarification.service.models import ApprovedRuleResponse
+from invariant_clarification.tui import (
+    DuplicateRemovalApp,
+    McpVerificationClient,
+)
+
+
+@asynccontextmanager
+async def _connect(
+    service: LocalVerificationService,
+    transport: Literal['memory', 'streamable-http'] = 'memory',
+) -> AsyncGenerator[McpVerificationClient]:
+    server = create_mcp_server(service)
+    connection = (
+        Client(server)
+        if transport == 'memory'
+        else asgi_client(server, transport='streamable-http')
+    )
+    async with connection as mcp_client:
+        yield McpVerificationClient.from_fastmcp_client(mcp_client)
+
+
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0004',
+    'invariant-clarification:SVC_CORE_APP_0004.2',
+    'invariant-clarification:SVC_CORE_APP_0004.3',
+)
+@pytest.mark.parametrize('transport', ['memory', 'streamable-http'])
+def test_textual_client_renders_and_applies_answer(
+    tmp_path: Path,
+    transport: Literal['memory', 'streamable-http'],
+) -> None:
+    """Render the session and record an answer over both CLI transports."""
+    service = LocalVerificationService(tmp_path / 'service.sqlite3')
+
+    async def exercise() -> None:  # noqa: WPS430
+        async with _connect(service, transport) as client:
+            app = DuplicateRemovalApp(client)
+            async with app.run_test() as pilot:
+                assert 'Keep one copy of each value' in str(
+                    app.query_one('#candidates').render()
+                )
+                assert 'input' in str(app.query_one('#question').render())
+                await pilot.click('#accept')
+                assert 'accept' in str(app.query_one('#decisions').render())
+
+            state = await client.get_state()
+            assert state.decisions[0].answer == 'accept'
+            assert state.decisions[0].source == 'mcp:unverified:user'
+
+    asyncio.run(exercise())
+
+
+async def _exercise_keyboard_answers(service: LocalVerificationService) -> None:
+    async with _connect(service) as client:
+        app = DuplicateRemovalApp(client)
+        async with app.run_test() as pilot:
+            opened = await client.get_state()
+            assert opened.current_question is not None
+            unrelated = Button('Unrelated', id='unrelated')
+            await app.mount(unrelated)
+            unrelated.press()
+            await pilot.pause()
+            assert await client.get_state() == opened
+
+            await pilot.press('d')
+            deferred = await client.get_state()
+            assert deferred.current_question == opened.current_question
+            assert 'Decisions: defer' in str(app.query_one('#decisions').render())
+
+            await pilot.press('r')
+            rejected = await client.get_state()
+            assert rejected.current_question is None
+            assert rejected.decisions[-1].excluded_candidate_ids
+            assert 'Decisions: defer, reject' in str(
+                app.query_one('#decisions').render()
+            )
+
+
+def test_textual_keyboard_answers_preserve_or_resolve_question(tmp_path: Path) -> None:
+    """Ignore unrelated controls, defer the question, then reject it."""
+    asyncio.run(
+        _exercise_keyboard_answers(LocalVerificationService(tmp_path / 'keys.sqlite3'))
+    )
+
+
+async def _exercise_failed_answer(database: Path) -> None:
+    async with _connect(LocalVerificationService(database)) as client:
+        app = DuplicateRemovalApp(client)
+        async with app.run_test() as pilot:
+            opened = await client.get_state()
+            with reject_sqlite_write(database, 'INSERT ON session_revisions'):
+                await pilot.click('#accept')
+            assert 'State database operation failed' in str(
+                app.query_one('#errors').render()
+            )
+            assert 'Decisions: none' in str(app.query_one('#decisions').render())
+            assert await client.get_state() == opened
+
+            await pilot.press('a')
+            answered = await client.get_state()
+            assert [decision.answer for decision in answered.decisions] == ['accept']
+            assert 'Error:' not in str(app.query_one('#errors').render())
+
+
+def test_textual_rejected_write_leaves_answer_retryable(tmp_path: Path) -> None:
+    """Report a failed save without displaying or persisting an unapplied answer."""
+    asyncio.run(_exercise_failed_answer(tmp_path / 'failed-answer.sqlite3'))
+
+
+async def _exercise_proposal_without_active_candidates(database: Path) -> None:
+    async with _connect(LocalVerificationService(database)) as client:
+        app = DuplicateRemovalApp(client)
+        async with app.run_test() as pilot:
+            restored = await client.get_state()
+            assert restored.current_question is not None
+            assert all(
+                candidate.status == 'excluded' for candidate in restored.candidates
+            )
+
+            await pilot.press('n')
+            assert 'Decisions: none' in str(app.query_one('#decisions').render())
+            assert await client.get_state() == restored
+
+
+def test_textual_proposal_needs_an_active_candidate(tmp_path: Path) -> None:
+    """Do not derive a proposal from excluded candidates after reconnecting."""
+    database = tmp_path / 'no-active-candidates.sqlite3'
+    opened = LocalVerificationService(database).open_project()
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute(
+            'UPDATE session_revisions SET snapshot = json_set(snapshot, '
+            "'$.candidates[0].status', 'excluded', "
+            "'$.candidates[1].status', 'excluded') "
+            'WHERE revision = ?',
+            (opened.session_revision,),
+        )
+    asyncio.run(_exercise_proposal_without_active_candidates(database))
+
+
+async def _exercise_literal_failure(service: LocalVerificationService) -> None:
+    async with _connect(service) as client:
+        approved = await approve_over_client(client)
+        check = dict(prepared_check(approved), check_id='test_order[red]', passed=False)
+        await client.record_prepared_checks(
+            [check], 'change-1', 'basis-1', approved.session_revision
+        )
+        app = DuplicateRemovalApp(client)
+        async with app.run_test():
+            panel = str(app.query_one('#readiness').render())
+            assert 'Readiness: blocked' in panel
+            assert 'Check test_order[red] failed.' in panel
+
+
+def test_failed_check_id_is_literal(tmp_path: Path) -> None:
+    """Keep the parameter that distinguishes a failed case from its siblings."""
+    asyncio.run(
+        _exercise_literal_failure(
+            LocalVerificationService(tmp_path / 'failed.sqlite3'),
+        )
+    )
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_textual_client_reconnects_to_mcp_proposal(
+    tmp_path: Path,
+    *,
+    legacy: bool,
+) -> None:
+    """Approve the recorded candidate or require selection when provenance is absent."""
+    database = tmp_path / 'reconnect.sqlite3'
+
+    async def exercise() -> None:  # noqa: WPS430
+        async with _connect(LocalVerificationService(database)) as client:
+            opened = await client.open_project()
+            proposal = opened.candidates[0].model_dump(mode='json')
+            proposal['candidate_id'] = 'C3'
+            proposed = await client.apply_answer(
+                ClarificationAnswer.PROPOSE, opened.session_revision, proposal
+            )
+            assert proposed.decisions[-1].proposed_candidate_id == 'C3'
+
+        if legacy:
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute(
+                    'UPDATE session_revisions SET snapshot = '
+                    "json_remove(snapshot, '$.decisions[0].proposed_candidate_id') "
+                    'WHERE revision = ?',
+                    (proposed.session_revision,),
+                )
+
+        async with _connect(LocalVerificationService(database)) as client:
+            app = DuplicateRemovalApp(client)
+            async with app.run_test() as pilot:
+                await pilot.click('#approve')
+                if legacy:
+                    errors = str(app.query_one('#errors').render())
+                    assert 'select a candidate' in errors
+
+            state = await client.get_state()
+            if legacy:
+                assert state.session_revision == proposed.session_revision
+                assert state.property_spec.status == 'open'
+            else:
+                rule = next(
+                    result.artifact
+                    for result in state.artifact_results
+                    if result.kind == 'approved_rule'
+                )
+                assert isinstance(rule, ApprovedRuleResponse)
+                assert rule.candidate_id == 'C3'
+
+    asyncio.run(exercise())
+
+
+async def _exercise_answer_recovery(database: Path, refresh_key: str) -> None:
+    async with (
+        _connect(LocalVerificationService(database)) as client,
+        _connect(LocalVerificationService(database)) as writer,
+    ):
+        app = DuplicateRemovalApp(client)
+        async with app.run_test() as pilot:
+            opened = await writer.open_project()
+            deferred = await writer.apply_answer('defer', opened.session_revision)
+
+            await pilot.press(refresh_key)
+            assert 'defer' in str(app.query_one('#decisions').render())
+            assert await client.get_state() == deferred
+            if refresh_key == 'a':
+                assert 'Review the refreshed state' in str(
+                    app.query_one('#errors').render()
+                )
+
+            await pilot.click('#accept')
+            state = await client.get_state()
+            assert [decision.answer for decision in state.decisions] == [
+                'defer',
+                'accept',
+            ]
+
+
+@pytest.mark.parametrize('refresh_key', ['a', 'f5'])
+def test_textual_client_reopens_for_stale_answer_or_refresh(
+    tmp_path: Path,
+    refresh_key: str,
+) -> None:
+    """Reopen durable state without replaying the rejected answer."""
+    asyncio.run(_exercise_answer_recovery(tmp_path / 'revision.sqlite3', refresh_key))
+
+
+async def _exercise_failed_refresh(
+    app: DuplicateRemovalApp, pointer: Path, property_revision: int
+) -> None:
+    async with app.run_test() as pilot:
+        assert 'Readiness: ready (evidence mode: demo)' in str(
+            app.query_one('#readiness').render()
+        )
+        artifacts = str(app.query_one('#artifacts').render())
+        assert 'g2_authorization: authorized (evidence mode: demo,' in artifacts
+        assert f'Approved rule revision: {property_revision}' in artifacts
+        original = pointer.read_bytes()
+        pointer.write_bytes(b'{}\n')
+
+        await pilot.press('f5')
+        failure = str(app.query_one('#errors').render())
+        assert 'Error:' in failure
+        for panel in (
+            'candidates',
+            'observations',
+            'question',
+            'decisions',
+            'readiness',
+            'artifacts',
+        ):
+            assert f'{panel.capitalize()}: unavailable' in str(
+                app.query_one(f'#{panel}').render()
+            )
+        for action in ('accept', 'reject', 'defer', 'propose', 'approve'):
+            assert app.query_one(f'#{action}', Button).disabled
+
+        await pilot.press('a', 'n', 'p')
+        assert str(app.query_one('#errors').render()) == failure
+
+        pointer.write_bytes(original)
+        await pilot.press('f5')
+        assert 'Readiness: ready' in str(app.query_one('#readiness').render())
+        assert 'g2_authorization' in str(app.query_one('#artifacts').render())
+
+
+async def _exercise_workspace_repair(workspace: Workspace) -> None:
+    async with _connect(workspace.service()) as client:
+        approved = await approve_over_client(client)
+        ready = await client.record_prepared_checks(
+            [prepared_check(approved)], 'change-1', 'basis-1', approved.session_revision
+        )
+        assert ready.readiness.ready
+        assert ready.session_revision > approved.session_revision
+        await _exercise_failed_refresh(
+            DuplicateRemovalApp(client),
+            workspace.root / POINTER_PATH,
+            approved.property_spec.revision,
+        )
+
+
+def test_textual_client_hides_g2_after_failed_workspace_refresh(
+    workspace: Workspace,
+) -> None:
+    """Withdraw stale readiness and allow a fresh reopen after workspace repair."""
+    asyncio.run(_exercise_workspace_repair(workspace))
+
+
+async def _exercise_approval_recovery(database: Path) -> None:
+    async with (
+        _connect(LocalVerificationService(database)) as client,
+        _connect(LocalVerificationService(database)) as writer,
+    ):
+        app = DuplicateRemovalApp(client)
+        async with app.run_test() as pilot:
+            await pilot.click('#accept')
+            answered = await writer.open_project()
+            approved = await writer.approve_rule(
+                'C2', answered.session_revision, answered.decisions[-1].question_id
+            )
+
+            await pilot.click('#approve')
+            assert 'Review the refreshed state' in str(
+                app.query_one('#errors').render()
+            )
+            assert 'Approved rule revision:' in str(
+                app.query_one('#artifacts').render()
+            )
+            assert await client.get_state() == approved
+
+
+def test_textual_client_reopens_after_stale_mcp_approval(tmp_path: Path) -> None:
+    """Report the competing approval instead of replaying the terminal's approval."""
+    asyncio.run(_exercise_approval_recovery(tmp_path / 'revision.sqlite3'))
+
+
+def test_textual_client_approves_the_proposed_candidate(
+    tmp_path: Path,
+) -> None:
+    """Approve the candidate created by the proposal action."""
+    service = LocalVerificationService(tmp_path / 'selected.sqlite3')
+
+    async def exercise() -> None:  # noqa: WPS430
+        async with _connect(service) as client:
+            app = DuplicateRemovalApp(client)
+            async with app.run_test() as pilot:
+                await pilot.click('#propose')
+                assert 'Decisions: propose' in str(app.query_one('#decisions').render())
+                proposed = await client.get_state()
+                proposed_id = proposed.decisions[-1].proposed_candidate_id
+                assert proposed_id is not None
+                await pilot.click('#approve')
+                assert app.query_one('#approve', Button).disabled
+                await pilot.press('p')
+                assert 'select a candidate' not in str(
+                    app.query_one('#errors').render()
+                )
+
+            state = await client.get_state()
+            approved_rule = next(
+                result.artifact
+                for result in state.artifact_results
+                if result.kind == 'approved_rule'
+            )
+            assert isinstance(approved_rule, ApprovedRuleResponse)
+            assert approved_rule.candidate_id == proposed_id
+            assert approved_rule.source == 'mcp:unverified:user'
+            assert approved_rule.basis == 'Textual approval'
+
+    asyncio.run(exercise())
+
+
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0004.3',
+    'invariant-clarification:SVC_CORE_APP_0005',
+)
+def test_textual_client_preserves_observations_through_approval(
+    tmp_path: Path,
+) -> None:
+    """Render evaluated observations and distinguish approval from G2."""
+    service = LocalVerificationService(tmp_path / 'tui-observations.sqlite3')
+
+    async def exercise() -> None:  # noqa: WPS430
+        async with _connect(service) as client:
+            app = DuplicateRemovalApp(client)
+            async with app.run_test() as pilot:
+                await pilot.click('#propose')
+                await pilot.click('#accept')
+
+                observations = str(
+                    app.query_one('#observations').render(),
+                )
+                state = await client.get_state()
+                for evaluated in state.evaluated_observations:
+                    assert str(evaluated.observation.root) in observations
+                    for evaluation in evaluated.evaluations:
+                        assert (
+                            f'{evaluation.candidate_id}={evaluation.verdict}'
+                            in observations
+                        )
+
+                await pilot.click('#approve')
+                artifacts = str(app.query_one('#artifacts').render())
+                assert 'Authorization revision:' not in artifacts
+                assert 'Approved rule revision:' in artifacts
+                assert 'g2_authorization' not in artifacts
+
+    asyncio.run(exercise())
+
+
+async def _exercise_startup_failure(database: Path) -> None:
+    server = create_mcp_server(LocalVerificationService(database))
+    async with Client(server) as mcp_client:
+        client = McpVerificationClient(
+            partial(mcp_client.call_tool, raise_on_error=False)
+        )
+
+        app = DuplicateRemovalApp(client)
+        async with app.run_test():
+            error = str(app.query_one('#errors').render())
+            assert 'MCP tool open_project failed' in error
+            assert 'State database operation failed.' in error
+
+
+def test_textual_client_renders_operation_errors(tmp_path: Path) -> None:
+    """Surface an uncoded MCP startup error without exposing SQLite details."""
+    database = tmp_path / 'invalid.sqlite3'
+    database.write_bytes(b'not a SQLite database')
+    asyncio.run(_exercise_startup_failure(database))

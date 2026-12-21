@@ -12,7 +12,7 @@ from invariant_clarification.atdd_preparation import (
     PreparationEvidence,
 )
 from invariant_clarification.domain.enums import Verdict
-from invariant_clarification.native_check_binding import (
+from invariant_clarification.native_preparation.check_binding import (
     NativeCaseCheck,
     NativeCheckBindingError,
     bind_native_checks,

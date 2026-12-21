@@ -100,16 +100,29 @@ def test_expected_exception() -> None:
     assert evaluation.verdict is Verdict.P
 
 
+@pytest.mark.parametrize(
+    ('candidate', 'stage', 'completed'),
+    [
+        (_candidate('true', applicability='result =='), 'applicability', (None, None)),
+        (_candidate('true', sufficiency='result =='), 'sufficiency', (True, None)),
+        (_candidate('result =='), 'predicate', (True, True)),
+    ],
+)
 @SVCs('invariant-clarification:SVC_CORE_0001')  # noqa: WPS226
-def test_compile_error() -> None:
-    """Keep technical CEL failures separate from semantic outcomes."""
+def test_compile_error(
+    candidate: OracleCandidate,
+    stage: str,
+    completed: tuple[bool | None, bool | None],
+) -> None:
+    """Preserve completed stages and identify the stage that failed to compile."""
     evaluation = evaluate_candidate(
-        _candidate('result =='),
+        candidate,
         Observation.from_value({result_key: [1, 2, 3]}),
     )
 
     assert evaluation.verdict is Verdict.ERROR
-    assert evaluation.diagnostics
+    assert (evaluation.applicable, evaluation.sufficient) == completed
+    assert evaluation.diagnostics[0].startswith(f'{stage}:')
 
 
 @pytest.mark.parametrize('expression', ['result + 1', 'result.missing'])
@@ -122,4 +135,6 @@ def test_runtime_error(expression: str) -> None:
     )
 
     assert evaluation.verdict is Verdict.ERROR
+    assert evaluation.applicable is True
+    assert evaluation.sufficient is True
     assert evaluation.diagnostics

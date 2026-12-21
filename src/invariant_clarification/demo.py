@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from reqstool_python_decorators.decorators.decorators import Requirements
 
+from invariant_clarification.domain.candidates import OracleCandidate, Property
 from invariant_clarification.domain.errors import fail
-from invariant_clarification.models import Observation, OracleCandidate, Property
+from invariant_clarification.domain.observation import Observation
 from invariant_clarification.session import ClarificationSession
 from invariant_clarification.session.records import DistinguishingQuestion
+
+DEFAULT_PROJECT_ID = 'kt-02-control-scenario'
+DEFAULT_SESSION_ID = 'kt-02-demo'
 
 input_key = 'input'
 result_key = 'result'
@@ -33,8 +37,16 @@ def _candidate(
 
 
 @Requirements('invariant-clarification:CORE_0002')
-def duplicate_removal_session() -> tuple[ClarificationSession, DistinguishingQuestion]:
+def duplicate_removal_session(
+    *,
+    project_id: str = DEFAULT_PROJECT_ID,
+    session_id: str = DEFAULT_SESSION_ID,
+) -> tuple[ClarificationSession, DistinguishingQuestion]:
     """Build the duplicate-removal control session and first question.
+
+    Args:
+        project_id: Project that owns this control scenario.
+        session_id: Namespace for the first and all subsequent question IDs.
 
     Returns:
         A tuple containing the session and its selected question.
@@ -58,8 +70,8 @@ def duplicate_removal_session() -> tuple[ClarificationSession, DistinguishingQue
         _candidate('C2', 'Remove every repeated value', 'result == [1, 3]'),
     )
     session = ClarificationSession(
-        project_id='kt-02-control-scenario',
-        session_id='kt-02-demo',
+        project_id=project_id,
+        session_id=session_id,
         property_spec=property_spec,
         candidates=candidates,
     )

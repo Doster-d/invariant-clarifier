@@ -1,12 +1,10 @@
 """Exercise the Reqstool binding against a local, synthetic system registry."""
 
 import json
-import shutil
-import subprocess
-from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.integration.reqstool_fixtures import export_reqstool_registry
 
 from invariant_clarification.reqstool_binding import (
     ReqstoolBindingError,
@@ -16,7 +14,6 @@ from invariant_clarification.reqstool_binding import (
 _TARGET = 'sample-registry:TARGET'
 _ORDER_CASE = 'sample-registry:SVC_ORDER:variant'
 _SVCS = 'svcs'
-_CLI_TIMEOUT = 15
 _REQUIREMENTS = """\
 metadata: {urn: sample-registry, variant: system, title: Sample registry}
 imports:
@@ -94,28 +91,10 @@ requirement_annotations:
 """
 
 
-def _reqstool_output(executable: str, registry: Path, *arguments: str) -> str:
-    completed = subprocess.run(  # noqa: S603
-        [executable, *arguments],
-        cwd=registry,
-        capture_output=True,
-        check=False,
-        text=True,
-        timeout=_CLI_TIMEOUT,
-    )
-    assert completed.returncode == 0, completed.stderr or completed.stdout
-    return completed.stdout
-
-
 @pytest.fixture(scope='module')
 def native_output(tmp_path_factory: pytest.TempPathFactory) -> str:
     """Export the real registry with an annotation for only one required SVC."""
-    executable = shutil.which('reqstool')
-    if executable is None:
-        pytest.skip('Reqstool 1.1.0 is installed by the quality CI job')
     registry = tmp_path_factory.mktemp('registry')
-    version = _reqstool_output(executable, registry, '--version')
-    assert version.splitlines()[0] == '1.1.0'
     (registry / 'imported').mkdir()
     for relative_path, text in {
         'requirements.yml': _REQUIREMENTS,
@@ -126,16 +105,7 @@ def native_output(tmp_path_factory: pytest.TempPathFactory) -> str:
         'annotations.yml': _ANNOTATIONS,
     }.items():
         (registry / relative_path).write_text(text, encoding='utf-8')
-    _reqstool_output(executable, registry, 'validate', 'local', '-p', '.')
-    return _reqstool_output(
-        executable,
-        registry,
-        'export',
-        '--no-filters',
-        'local',
-        '-p',
-        '.',
-    )
+    return export_reqstool_registry(registry)
 
 
 @pytest.fixture

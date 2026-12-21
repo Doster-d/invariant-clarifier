@@ -4,10 +4,17 @@
 from typing import cast
 
 import pytest
+from tests.unit.fixtures import (
+    make_candidates,
+    make_property,
+    make_session,
+    question_for,
+)
 
 from invariant_clarification.domain.enums import ClarificationAnswer, Verdict
 from invariant_clarification.domain.evaluation import Evaluation
 from invariant_clarification.domain.observation import Observation
+from invariant_clarification.domain.types import JsonObject
 from invariant_clarification.session.records import (
     ApprovedRule,
     ClarificationDecision,
@@ -53,6 +60,22 @@ def test_decision_round_trip() -> None:
         excluded_candidate_ids=('C2',),
     )
     assert ClarificationDecision.from_dict(decision.to_dict()) == decision
+
+
+def test_legacy_proposal_keeps_absent_id() -> None:
+    """Do not invent a proposed candidate ID for legacy decisions."""
+    snapshot = {
+        'question_id': _QUESTION_ID,
+        'answer': ClarificationAnswer.PROPOSE.value,
+        'source': _OWNER_SOURCE,
+        'basis': 'alternate rule',
+        'excluded_candidate_ids': [],
+    }
+
+    decision = ClarificationDecision.from_dict(snapshot)
+
+    assert decision.proposed_candidate_id is None
+    assert decision.to_dict() == snapshot
 
 
 def test_evaluation_copies_diagnostics() -> None:
@@ -139,3 +162,34 @@ def test_records_reject_invalid_text_and_revision() -> None:
         )
     with pytest.raises(TypeError, match='property revision'):
         ApprovedRule.from_dict({'property_revision': True})
+
+
+@pytest.mark.parametrize(
+    ('changed_fields', 'error', 'diagnostic'),
+    [
+        ({'source': False}, TypeError, 'source string required'),
+        (
+            {'proposed_candidate_id': 'C3'},
+            ValueError,
+            'proposed candidate ID requires a proposal',
+        ),
+        (
+            {'excluded_candidate_ids': 'C2'},
+            TypeError,
+            'excluded_candidate_ids sequence',
+        ),
+        ({'excluded_candidate_ids': [1]}, TypeError, 'excluded_candidate_ids sequence'),
+    ],
+)
+def test_decision_rejects_invalid_evidence(
+    changed_fields: JsonObject,
+    error: type[Exception],
+    diagnostic: str,
+) -> None:
+    """Do not restore an answered question with malformed decision evidence."""
+    session = make_session(make_property(), make_candidates())
+    question = question_for(session)
+    decision = session.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
+
+    with pytest.raises(error, match=diagnostic):
+        ClarificationDecision.from_dict({**decision.to_dict(), **changed_fields})

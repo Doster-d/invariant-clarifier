@@ -1,73 +1,72 @@
-"""Client seams used by the Textual application."""
+"""Expose the terminal's verification contract over MCP."""
 
-from collections.abc import Awaitable, Callable, Mapping
-from typing import Any, Protocol, Self, cast
+from __future__ import annotations
 
-from invariant_clarification.service import LocalVerificationService
-from invariant_clarification.service.models import ReadinessResponse, StateResponse
+from collections.abc import Awaitable, Mapping
+from typing import Protocol, Self
 
-
-class AsyncToolCaller(Protocol):
-    """Call one MCP tool asynchronously."""
-
-    def __call__(
-        self,
-        name: str,
-        arguments: Mapping[str, Any],
-    ) -> Awaitable[object]:
-        """Return one asynchronous MCP result."""
+from invariant_clarification.domain.enums import ClarificationAnswer
+from invariant_clarification.service.models import (
+    DemoPreparedCheckRequest,
+    ReadinessResponse,
+    StateResponse,
+)
+from invariant_clarification.tui._client_calls import (
+    AsyncToolCaller,
+    VerificationRejectedError,
+    call_tool,
+)
 
 
 class FastMcpClientLike(Protocol):
-    """Expose the call method used by a FastMCP client."""
+    """Describe the surface needed from a connected FastMCP client."""
 
-    @property
-    def call_tool(self) -> object:
-        """Return the asynchronous MCP tool caller."""
-        ...
-
-
-async def _call_tool(
-    invoke: Callable[[str, Mapping[str, Any]], Awaitable[object]],
-    name: str,
-    arguments: Mapping[str, Any],
-) -> object:
-    tool_result = await invoke(name, arguments)
-    if getattr(tool_result, 'is_error', False):
-        error_content = getattr(tool_result, 'content', 'unknown MCP error')
-        raise RuntimeError(  # noqa: TRY003
-            f'MCP tool {name} failed: {error_content}',
-        )
-    structured_content = getattr(tool_result, 'structured_content', None)
-    if structured_content is not None:
-        return structured_content
-    tool_data = getattr(tool_result, 'data', None)
-    if tool_data is not None:
-        return tool_data
-    raise ValueError(  # noqa: TRY003
-        f'MCP tool {name} returned no structured data',
-    )
+    def call_tool(
+        self,
+        name: str,
+        arguments: dict[str, object],
+        /,
+    ) -> Awaitable[object]:
+        """Send arguments to a named tool."""
 
 
 class VerificationClient(Protocol):
-    """Provide application operations to the Textual client."""
+    """Read and update the duplicate-removal session.
 
-    async def open_project(self) -> StateResponse:
-        """Open the duplicate-removal project."""
+    Mutations require the latest ``session_revision``. After a
+    ``RevisionConflictError``, reopen the same project and session with
+    ``open_project`` and review the new state before trying again. Open the
+    project or use the bound session after ``ProjectStateError``. Inspect storage
+    or workspace state after other ``PersistenceConflictError`` cases, and
+    reconcile the workspace after ``WorkspaceReconciliationError``.
+    Correct the input after a ``VerificationRejectedError``.
+    Unexpected storage and communication failures propagate separately.
+    """
+
+    async def open_project(
+        self,
+        project_id: str | None = None,
+        session_id: str | None = None,
+    ) -> StateResponse:
+        """Open or restore the requested project and session."""
 
     async def apply_answer(
         self,
-        answer: str,
+        answer: ClarificationAnswer | str,
         expected_revision: int,
         proposed_candidate: Mapping[str, object] | None = None,
     ) -> StateResponse:
-        """Apply one answer."""
+        """Record an answer enum or wire spelling, with a candidate for proposals."""
 
     async def get_state(self) -> StateResponse:
-        """Return the current state."""
+        """Revalidate the workspace and return the bound session.
+
+        A failed check clears G2 without advancing the revision. Reopen the
+        same session to revalidate the grant.
+        """
 
     async def check_readiness(self) -> ReadinessResponse:
-        """Return readiness diagnostics."""
+        """Report blockers to implementation authorization."""
 
     async def approve_rule(
         self,
@@ -75,7 +74,7 @@ class VerificationClient(Protocol):
         expected_revision: int,
         question_id: str,
     ) -> StateResponse:
-        """Approve one candidate rule."""
+        """Approve a candidate against a resolved question."""
 
     async def record_prepared_checks(
         self,
@@ -84,81 +83,17 @@ class VerificationClient(Protocol):
         basis_id: str,
         expected_revision: int,
     ) -> StateResponse:
-        """Record external prepared checks."""
-
-
-class InProcessVerificationClient:
-    """Call the local service directly without accessing its persistence."""
-
-    def __init__(self, service: LocalVerificationService) -> None:
-        """Create a client for a state-owning service."""
-        self._service = service
-
-    async def open_project(self) -> StateResponse:
-        """Open the duplicate-removal project."""
-        return self._service.open_project()
-
-    async def get_state(self) -> StateResponse:
-        """Return the current state through the service."""
-        return self._service.get_state()
-
-    async def check_readiness(self) -> ReadinessResponse:
-        """Return readiness diagnostics through the service."""
-        return self._service.check_readiness()
-
-    async def apply_answer(
-        self,
-        answer: str,
-        expected_revision: int,
-        proposed_candidate: Mapping[str, object] | None = None,
-    ) -> StateResponse:
-        """Apply one answer through the service."""
-        return self._service.apply_answer(
-            answer,
-            expected_revision,
-            proposed_candidate=proposed_candidate,
-        )
-
-    async def approve_rule(
-        self,
-        candidate_id: str,
-        expected_revision: int,
-        question_id: str,
-    ) -> StateResponse:
-        """Approve one candidate through the service."""
-        return self._service.approve_rule(
-            candidate_id,
-            expected_revision,
-            scope='one list operation',
-            source='user',
-            basis='Textual approval',
-            question_id=question_id,
-        )
-
-    async def record_prepared_checks(
-        self,
-        checks: list[Mapping[str, object]],
-        change_id: str,
-        basis_id: str,
-        expected_revision: int,
-    ) -> StateResponse:
-        """Record external prepared checks through the service."""
-        return self._service.record_prepared_checks(
-            checks,
-            change_id=change_id,
-            basis_id=basis_id,
-            expected_revision=expected_revision,
-        )
+        """Submit demo evidence linked to a change and decision basis."""
 
 
 class McpVerificationClient:  # noqa: WPS214
-    """Adapt an asynchronous MCP invocation to the Textual client seam."""
+    """Validate structured MCP replies and expose application failures."""
 
     def __init__(
         self,
-        invoke: Callable[[str, Mapping[str, Any]], Awaitable[object]],
+        invoke: AsyncToolCaller,
     ) -> None:
-        """Create a client around an asynchronous tool invoker."""
+        """Use the supplied asynchronous invocation for all tool calls."""
         self._invoke = invoke
 
     @classmethod
@@ -166,36 +101,47 @@ class McpVerificationClient:  # noqa: WPS214
         cls,
         client: FastMcpClientLike,
     ) -> Self:
-        """Adapt a connected ``fastmcp.Client`` instance."""
-        return cls(cast(AsyncToolCaller, client.call_tool))
+        """Borrow an already-connected client without owning its lifecycle."""
+        return cls(client.call_tool)
 
-    async def open_project(self) -> StateResponse:
-        """Open the duplicate-removal project over MCP."""
+    async def open_project(
+        self,
+        project_id: str | None = None,
+        session_id: str | None = None,
+    ) -> StateResponse:
+        """Open or restore the requested session on the server."""
+        arguments: dict[str, object] = {}
+        if project_id is not None:
+            arguments['project_id'] = project_id
+        if session_id is not None:
+            arguments['session_id'] = session_id
         return StateResponse.model_validate(
-            await _call_tool(self._invoke, 'open_project', {}),
+            await call_tool(self._invoke, 'open_project', arguments),
         )
 
     async def get_state(self) -> StateResponse:
-        """Return the current state over MCP."""
+        """Revalidate the server workspace; a failed check clears G2 until reopen."""
         return StateResponse.model_validate(
-            await _call_tool(self._invoke, 'get_state', {}),
+            await call_tool(self._invoke, 'get_state', {}),
         )
 
     async def apply_answer(
         self,
-        answer: str,
+        answer: ClarificationAnswer | str,
         expected_revision: int,
         proposed_candidate: Mapping[str, object] | None = None,
     ) -> StateResponse:
-        """Apply one answer over MCP."""
+        """Send a proposal payload only when supplied."""
         arguments: dict[str, object] = {
-            'answer': answer,
+            'answer': answer.value
+            if isinstance(answer, ClarificationAnswer)
+            else answer,
             'expected_revision': expected_revision,
         }
         if proposed_candidate is not None:
             arguments['proposed_candidate'] = proposed_candidate
         return StateResponse.model_validate(
-            await _call_tool(self._invoke, 'apply_answer', arguments),
+            await call_tool(self._invoke, 'apply_answer', arguments),
         )
 
     async def approve_rule(
@@ -204,9 +150,9 @@ class McpVerificationClient:  # noqa: WPS214
         expected_revision: int,
         question_id: str,
     ) -> StateResponse:
-        """Approve one candidate over MCP."""
+        """Supply the terminal's approval scope, source, and basis."""
         return StateResponse.model_validate(
-            await _call_tool(
+            await call_tool(
                 self._invoke,
                 'approve_rule',
                 {
@@ -227,9 +173,14 @@ class McpVerificationClient:  # noqa: WPS214
         basis_id: str,
         expected_revision: int,
     ) -> StateResponse:
-        """Record external prepared checks over MCP."""
+        """Validate demo evidence locally before sending it to the server."""
+        try:
+            for check in checks:
+                DemoPreparedCheckRequest.parse_entry(check)
+        except TypeError as error:
+            raise VerificationRejectedError(str(error)) from error
         return StateResponse.model_validate(
-            await _call_tool(
+            await call_tool(
                 self._invoke,
                 'record_prepared_checks',
                 {
@@ -242,7 +193,7 @@ class McpVerificationClient:  # noqa: WPS214
         )
 
     async def check_readiness(self) -> ReadinessResponse:
-        """Read readiness over MCP."""
+        """Read the server's authorization readiness diagnostics."""
         return ReadinessResponse.model_validate(
-            await _call_tool(self._invoke, 'check_readiness', {}),
+            await call_tool(self._invoke, 'check_readiness', {}),
         )

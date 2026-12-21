@@ -68,3 +68,11 @@ def test_empty_split_advances_revision() -> None:
     assert question is None
     assert session.revision == 1
     assert len(session.evaluated_observations) == 1
+
+
+def test_selection_ignores_excluded_opposition() -> None:
+    """Do not ask a question whose opposing verdict is no longer active."""
+    excluded, active = make_candidates()
+    candidates = (excluded.with_status(CandidateStatus.EXCLUDED), active)
+
+    assert select_distinguishing_question(candidates, make_observations()) is None

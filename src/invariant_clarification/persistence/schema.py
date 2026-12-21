@@ -1,6 +1,9 @@
 """SQLAlchemy Core definitions for the private SQLite database."""
 
+import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 from sqlalchemy import (
@@ -11,10 +14,18 @@ from sqlalchemy import (
     Table,
     Text,
     create_engine,
+    inspect,
 )
 from sqlalchemy.engine import URL, Engine
 from sqlalchemy.pool import NullPool
-from sqlalchemy.schema import CreateTable
+
+from invariant_clarification.domain.errors import PersistenceConflictError, fail
+from invariant_clarification.persistence._native_snapshot import (
+    read_native_snapshot_binding,
+)
+from invariant_clarification.persistence.workspace._native_artifacts import (
+    NativeFileDigests,
+)
 
 _METADATA = MetaData()
 _SESSION_ID = 'session_id'
@@ -75,6 +86,18 @@ class WorkspaceWriteIntent:
     publication_started: bool | None
     artifact_snapshot: str | None = field(default=None, repr=False)
 
+    @property
+    def native_files(self) -> Mapping[str, NativeFileDigests] | None:
+        """Read the exact file binding from the journal, never from a retry."""
+        if self.artifact_snapshot is None:
+            fail(PersistenceConflictError, 'native edit requires a journal payload')
+        try:
+            snapshot = json.loads(self.artifact_snapshot)
+        except json.JSONDecodeError:
+            fail(PersistenceConflictError, 'invalid native workspace journal payload')
+        binding = read_native_snapshot_binding(snapshot)
+        return None if binding is None else binding.files
+
 
 def open_database(path: str | Path, *tables: Table) -> Engine:
     """Prepare missing tables without changing any existing SQLite table."""
@@ -84,6 +107,28 @@ def open_database(path: str | Path, *tables: Table) -> Engine:
         poolclass=NullPool,
     )
     with engine.begin() as connection:
-        for table in tables:
-            connection.execute(CreateTable(table, if_not_exists=True))
+        existing = inspect(connection).get_table_names()
+        if any(table.name not in existing for table in tables):
+            # Serialize first writers, then recheck under the SQLite write lock.
+            connection.exec_driver_sql('BEGIN IMMEDIATE')
+            _METADATA.create_all(connection, tables=tables)
     return engine
+
+
+class SQLiteDatabase:
+    """Bind the database location before lazily initializing its tables."""
+
+    def __init__(self, path: str | Path, *tables: Table) -> None:
+        """Resolve the path and retain the tables needed at first use."""
+        self._path = Path(path).resolve()
+        self._tables = tables
+
+    @property
+    def path(self) -> Path:
+        """Return the resolved database path without opening an engine."""
+        return self._path
+
+    @cached_property
+    def engine(self) -> Engine:
+        """Return the initialized engine for the bound database."""
+        return open_database(self._path, *self._tables)

@@ -3,16 +3,26 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
 
 from invariant_clarification.domain.enums import ClarificationAnswer
 from invariant_clarification.domain.errors import fail
 from invariant_clarification.domain.evaluation import Evaluation
 from invariant_clarification.domain.observation import Observation
-from invariant_clarification.domain.types import JsonObject
+from invariant_clarification.domain.types import JsonObject, JsonValue
+from invariant_clarification.domain.validation import required_revision
+from invariant_clarification.session.record_payload import (
+    EVALUATIONS_KEY,
+    OBSERVATION_KEY,
+    SCORE_KEY,
+    as_object,
+    decode_evaluation_payload,
+    encode_evaluation_payload,
+    evaluation_entries,
+    typed_tuple,
+)
 
-_EVALUATIONS_KEY = 'evaluations'
 _EXCLUDED_IDS_KEY = 'excluded_candidate_ids'
+_PROPOSED_ID_KEY = 'proposed_candidate_id'
 
 
 def _text(candidate: object, name: str) -> str:
@@ -20,35 +30,6 @@ def _text(candidate: object, name: str) -> str:
         fail(TypeError, f'{name} string required')
     if not candidate:
         fail(ValueError, f'{name} required')
-    return candidate
-
-
-def _typed_tuple(
-    candidate: object,
-    name: str,
-    item_type: type[object],
-) -> tuple[object, ...]:
-    if not isinstance(candidate, (list, tuple)) or not all(
-        isinstance(entry, item_type) for entry in candidate
-    ):
-        fail(TypeError, f'{name} sequence required')
-    return tuple(cast(tuple[object, ...], candidate))
-
-
-def as_object(candidate: object) -> JsonObject:
-    """Validate and return a serialized JSON object.
-
-    Args:
-        candidate: Value expected to be a dictionary.
-
-    Returns:
-        The same dictionary typed as a JSON object.
-
-    Raises:
-        TypeError: If ``candidate`` is not a dictionary.
-    """
-    if not isinstance(candidate, dict):
-        fail(TypeError, 'object required')
     return candidate
 
 
@@ -74,52 +55,37 @@ class DistinguishingQuestion:
         """Normalize evaluations to an immutable tuple."""
         object.__setattr__(
             self,
-            _EVALUATIONS_KEY,
-            cast(
-                tuple[Evaluation, ...],
-                _typed_tuple(self.evaluations, _EVALUATIONS_KEY, Evaluation),
-            ),
+            EVALUATIONS_KEY,
+            typed_tuple(self.evaluations, EVALUATIONS_KEY, Evaluation),
         )
 
     def to_dict(self) -> JsonObject:
         """Return the question as a JSON-compatible dictionary."""
-        return {
-            'question_id': self.question_id,  # noqa: WPS226
-            'observation': self.observation.to_dict(),  # noqa: WPS226
-            _EVALUATIONS_KEY: [entry.to_dict() for entry in self.evaluations],
-            'score': self.score,  # noqa: WPS226
-            'open': self.open,
-        }
+        payload = encode_evaluation_payload(
+            {'question_id': self.question_id},  # noqa: WPS226
+            self.observation,
+            self.evaluations,
+            self.score,
+        )
+        payload['open'] = self.open
+        return payload
 
     @classmethod
     def from_dict(cls, source: JsonObject) -> DistinguishingQuestion:
-        """Restore a question from a serialized JSON object.
-
-        Args:
-            source: Serialized question object.
-
-        Returns:
-            A validated distinguishing question.
-
-        Raises:
-            TypeError: If a serialized field has the wrong type.
-            ValueError: If the score is not positive or an enum is invalid.
-        """
-        entries = source.get(_EVALUATIONS_KEY)
-        if not isinstance(entries, list):
-            fail(TypeError, f'{_EVALUATIONS_KEY} list required')
+        """Decode a selected question with a positive split score."""
+        entries = evaluation_entries(source)
         open_value = source.get('open')
         if not isinstance(open_value, bool):
             fail(TypeError, 'open boolean required')
-        score = source.get('score')
+        score = source.get(SCORE_KEY)
         if not isinstance(score, int) or isinstance(score, bool) or score < 1:
             fail(ValueError, 'positive score required')
+        question_id = _text(source.get('question_id'), 'question_id')
+        payload = decode_evaluation_payload(source, entries)
         return cls(
-            question_id=_text(source.get('question_id'), 'question_id'),
-            observation=Observation.from_dict(as_object(source.get('observation'))),
-            evaluations=tuple(
-                Evaluation.from_dict(as_object(entry)) for entry in entries
-            ),
+            question_id=question_id,
+            observation=payload.observation,
+            evaluations=payload.evaluations,
             score=score,
             open=open_value,
         )
@@ -143,46 +109,27 @@ class EvaluatedObservation:
         """Normalize evaluations to an immutable tuple."""
         object.__setattr__(
             self,
-            _EVALUATIONS_KEY,
-            cast(
-                tuple[Evaluation, ...],
-                _typed_tuple(self.evaluations, _EVALUATIONS_KEY, Evaluation),
-            ),
+            EVALUATIONS_KEY,
+            typed_tuple(self.evaluations, EVALUATIONS_KEY, Evaluation),
         )
 
     def to_dict(self) -> JsonObject:
         """Return the evaluated observation as a JSON-compatible dictionary."""
-        return {
-            'observation': self.observation.to_dict(),
-            _EVALUATIONS_KEY: [entry.to_dict() for entry in self.evaluations],
-            'score': self.score,
-        }
+        return encode_evaluation_payload(
+            {}, self.observation, self.evaluations, self.score
+        )
 
     @classmethod
     def from_dict(cls, source: JsonObject) -> EvaluatedObservation:
-        """Restore an evaluated observation from a serialized JSON object.
-
-        Args:
-            source: Serialized evaluated-observation object.
-
-        Returns:
-            A validated evaluated observation.
-
-        Raises:
-            TypeError: If a serialized field has the wrong type.
-            ValueError: If the score is negative.
-        """
-        entries = source.get(_EVALUATIONS_KEY)
-        score = source.get('score')
-        if not isinstance(entries, list):
-            fail(TypeError, f'{_EVALUATIONS_KEY} list required')
+        """Decode an evaluation; a zero score means no P/F split."""
+        entries = evaluation_entries(source)
+        score = source.get(SCORE_KEY)
         if not isinstance(score, int) or isinstance(score, bool) or score < 0:
             fail(ValueError, 'non-negative score required')
+        observation, evaluations = decode_evaluation_payload(source, entries)
         return cls(
-            observation=Observation.from_dict(as_object(source.get('observation'))),
-            evaluations=tuple(
-                Evaluation.from_dict(as_object(entry)) for entry in entries
-            ),
+            observation=observation,
+            evaluations=evaluations,
             score=score,
         )
 
@@ -197,6 +144,7 @@ class ClarificationDecision:
         source: Authority or source for the answer.
         basis: Reason for the answer.
         excluded_candidate_ids: Candidate IDs excluded by the answer.
+        proposed_candidate_id: Candidate added by a proposal, if recorded.
     """
 
     question_id: str
@@ -204,58 +152,53 @@ class ClarificationDecision:
     source: str
     basis: str
     excluded_candidate_ids: tuple[str, ...]
+    proposed_candidate_id: str | None = None
 
     def __post_init__(self) -> None:
         """Normalize excluded candidate IDs to an immutable tuple."""
         object.__setattr__(
             self,
             _EXCLUDED_IDS_KEY,
-            cast(
-                tuple[str, ...],
-                _typed_tuple(self.excluded_candidate_ids, _EXCLUDED_IDS_KEY, str),
-            ),
+            typed_tuple(self.excluded_candidate_ids, _EXCLUDED_IDS_KEY, str),
         )
 
     def to_dict(self) -> JsonObject:
         """Return the clarification decision as a JSON-compatible dictionary."""
-        return {
+        payload: dict[str, JsonValue] = {
             'question_id': self.question_id,  # noqa: WPS226
             'answer': self.answer.value,
             'source': self.source,  # noqa: WPS226
             'basis': self.basis,  # noqa: WPS226
             _EXCLUDED_IDS_KEY: list(self.excluded_candidate_ids),
         }
+        if self.proposed_candidate_id is not None:
+            payload[_PROPOSED_ID_KEY] = self.proposed_candidate_id
+        return payload
 
     @classmethod
     def from_dict(cls, source: JsonObject) -> ClarificationDecision:
-        """Restore a clarification decision from a serialized JSON object.
-
-        Args:
-            source: Serialized decision object.
-
-        Returns:
-            A validated clarification decision.
-
-        Raises:
-            TypeError: If a serialized field has the wrong type.
-            ValueError: If the answer value is invalid.
-        """
-        answer = source.get('answer')
-        if not isinstance(answer, str):
+        """Decode the answer enum and optional proposal provenance."""
+        answer_value = source.get('answer')
+        if not isinstance(answer_value, str):
             fail(TypeError, 'answer string required')
+        question_id = _text(source.get('question_id'), 'question_id')
+        answer = ClarificationAnswer(answer_value)
+        proposed_id = source.get(_PROPOSED_ID_KEY)
+        if proposed_id is not None:
+            if answer is not ClarificationAnswer.PROPOSE:
+                fail(ValueError, 'proposed candidate ID requires a proposal')
+            proposed_id = _text(proposed_id, _PROPOSED_ID_KEY)
         return cls(
-            question_id=_text(source.get('question_id'), 'question_id'),
-            answer=ClarificationAnswer(answer),
+            question_id=question_id,
+            answer=answer,
             source=_text(source.get('source'), 'source'),
             basis=_text(source.get('basis'), 'basis'),
-            excluded_candidate_ids=cast(
-                tuple[str, ...],
-                _typed_tuple(
-                    source.get(_EXCLUDED_IDS_KEY),
-                    _EXCLUDED_IDS_KEY,
-                    str,
-                ),
+            excluded_candidate_ids=typed_tuple(
+                source.get(_EXCLUDED_IDS_KEY),
+                _EXCLUDED_IDS_KEY,
+                str,
             ),
+            proposed_candidate_id=proposed_id,
         )
 
 
@@ -293,23 +236,12 @@ class ApprovedRule:
             'source': self.source,
             'basis': self.basis,
             'question_id': self.question_id,
-            'observation': self.observation.to_dict(),
+            OBSERVATION_KEY: self.observation.to_dict(),
         }
 
     @classmethod
     def from_dict(cls, source: JsonObject) -> ApprovedRule:
-        """Restore an approved rule from a serialized JSON object.
-
-        Args:
-            source: Serialized approved-rule object.
-
-        Returns:
-            A validated approved rule.
-
-        Raises:
-            TypeError: If the revision or serialized field types are invalid.
-            ValueError: If a required text field is empty.
-        """
+        """Decode an approved rule with a positive property revision."""
         property_revision = source.get('property_revision')
         if not isinstance(property_revision, int) or isinstance(
             property_revision,
@@ -319,10 +251,10 @@ class ApprovedRule:
         return cls(
             candidate_id=_text(source.get('candidate_id'), 'candidate_id'),
             rule=_text(source.get('rule'), 'rule'),
-            property_revision=property_revision,
+            property_revision=required_revision(property_revision),
             scope=_text(source.get('scope'), 'scope'),
             source=_text(source.get('source'), 'source'),
             basis=_text(source.get('basis'), 'basis'),
             question_id=_text(source.get('question_id'), 'question_id'),
-            observation=Observation.from_dict(as_object(source.get('observation'))),
+            observation=Observation.from_dict(as_object(source.get(OBSERVATION_KEY))),
         )

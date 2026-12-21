@@ -1,10 +1,13 @@
-"""Pydantic response models for the local application boundary."""
+"""Validated request and response models for the local application boundary."""
 # flake8: noqa: WPS202
 
-from typing import Literal
+from collections.abc import Mapping
+from enum import StrEnum
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
@@ -12,7 +15,22 @@ from pydantic import (
     StrictBool,
     StrictInt,
     StrictStr,
+    ValidationError,
 )
+
+from invariant_clarification.domain.enums import (
+    CandidateStatus,
+    ClarificationAnswer,
+    PropertyStatus,
+    Verdict,
+)
+
+type EvidenceMode = Literal['demo', 'native']
+
+
+def _wire_enum(enum_type: type[StrEnum]) -> BeforeValidator:
+    """Convert only the JSON string spelling before strict enum validation."""
+    return BeforeValidator(lambda raw: enum_type(raw) if isinstance(raw, str) else raw)
 
 
 class _ResponseModel(BaseModel):
@@ -29,7 +47,7 @@ class PropertyResponse(_ResponseModel):
     description: StrictStr
     scope: StrictStr
     required_data: list[StrictStr]
-    status: StrictStr
+    status: Annotated[PropertyStatus, _wire_enum(PropertyStatus)]
 
 
 class CandidateResponse(_ResponseModel):
@@ -43,7 +61,7 @@ class CandidateResponse(_ResponseModel):
     applicability_expression: StrictStr
     sufficiency_expression: StrictStr
     predicate_expression: StrictStr
-    status: StrictStr
+    status: Annotated[CandidateStatus, _wire_enum(CandidateStatus)]
 
 
 class ObservationResponse(RootModel[dict[str, JsonValue]]):
@@ -56,7 +74,7 @@ class EvaluationResponse(_ResponseModel):
     """Expose one candidate evaluation."""
 
     candidate_id: StrictStr
-    verdict: StrictStr
+    verdict: Annotated[Verdict, _wire_enum(Verdict)]
     diagnostics: list[StrictStr]
     applicable: StrictBool | None
     sufficient: StrictBool | None
@@ -84,10 +102,14 @@ class DecisionResponse(_ResponseModel):
     """Expose one recorded clarification decision."""
 
     question_id: StrictStr
-    answer: StrictStr
+    answer: Annotated[ClarificationAnswer, _wire_enum(ClarificationAnswer)]
     source: StrictStr
     basis: StrictStr
     excluded_candidate_ids: list[StrictStr]
+    proposed_candidate_id: StrictStr | None = Field(
+        default=None,
+        exclude_if=lambda candidate_id: candidate_id is None,
+    )
 
 
 class ApprovedRuleResponse(_ResponseModel):
@@ -114,6 +136,7 @@ class ReadinessResponse(_ResponseModel):
     """Report whether the project can advance."""
 
     ready: StrictBool
+    evidence_mode: EvidenceMode
     diagnostics: list[ReadinessDiagnosticResponse] = Field(default_factory=list)
 
 
@@ -174,8 +197,10 @@ class BasisEvidenceResponse(_ResponseModel):
     svc_ids: list[StrictStr]
 
 
-class _PreparedCheckFields(_ResponseModel):
-    """Fields shared by both preparation outcomes."""
+class _PreparedCheckFields(BaseModel):
+    """Fields shared by demo requests and prepared-check responses."""
+
+    model_config = ConfigDict(extra='forbid', strict=True)
 
     check_id: StrictStr
     change_id: StrictStr
@@ -185,8 +210,26 @@ class _PreparedCheckFields(_ResponseModel):
     svc_ids: list[StrictStr]
 
 
-class PreparedCheckResponse(_PreparedCheckFields):
-    """Expose the legacy passing-check shape."""
+class DemoPreparedCheckRequest(_PreparedCheckFields):
+    """Accept an external demo check without trusted native outcome fields."""
+
+    passed: StrictBool
+
+    @classmethod
+    def parse_entry(cls, source: Mapping[str, object]) -> Self:
+        """Validate local input without exposing rejected values to other clients."""
+        try:
+            return cls.model_validate(source)
+        except ValidationError as error:
+            location = error.errors(include_input=False)[0]['loc']
+            field = location[0] if location else None
+            name = field if field in cls.model_fields else 'fields'
+            message = f'invalid prepared check {name}'
+            raise TypeError(message) from None
+
+
+class PassingPreparedCheckResponse(_PreparedCheckFields):
+    """Expose a passing prepared check."""
 
     passed: Literal[True]
 
@@ -202,10 +245,11 @@ class AuthorizationResponse(_ResponseModel):
     """Expose validated G2 implementation authorization."""
 
     level: StrictStr
+    evidence_mode: EvidenceMode
     change: ChangeEvidenceResponse
     requirement_revisions: list[RequirementResponse]
     basis: BasisEvidenceResponse
-    prepared_checks: list[ExpectedMismatchCheckResponse | PreparedCheckResponse]
+    prepared_checks: list[ExpectedMismatchCheckResponse | PassingPreparedCheckResponse]
     generated_set_revision: StrictInt
 
 
@@ -239,13 +283,20 @@ class StateResponse(_ResponseModel):
 
     project_id: StrictStr
     session_id: StrictStr
-    project_revision: StrictInt
+    project_revision: StrictInt = Field(description='Alias of session_revision.')
     session_revision: StrictInt
-    artifact_revision: StrictInt
+    artifact_revision: StrictInt = Field(
+        description=(
+            'Alias of session_revision. For an individual artifact revision, '
+            'use artifact_results[].revision.'
+        ),
+    )
     property_spec: PropertyResponse
     candidates: list[CandidateResponse]
     current_question: QuestionResponse | None
-    observations: list[EvaluatedObservationResponse]
+    observations: list[EvaluatedObservationResponse] = Field(
+        description='Alias of evaluated_observations; contains evaluated records.',
+    )
     evaluated_observations: list[EvaluatedObservationResponse]
     decisions: list[DecisionResponse]
     readiness: ReadinessResponse

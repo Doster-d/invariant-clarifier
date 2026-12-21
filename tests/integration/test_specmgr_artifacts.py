@@ -1,69 +1,31 @@
 """Exercise approved body edits against a disposable native SpecMgr workspace."""
 
-import asyncio
 import subprocess
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from functools import partialmethod
 from hashlib import sha256
 from os import defpath, getenv
 from pathlib import Path
+from shutil import which
+from unittest.mock import AsyncMock
 
 import pytest
+from fastmcp import Client
+from tests.integration import specmgr_fixtures as fixtures
 
 from invariant_clarification.specmgr_artifacts import (
     AuthorizedSpecMgrTarget,
     SpecMgrArtifactError,
     SpecMgrEditResult,
-    apply_specmgr_edit,
 )
 
-_DOC_ID = '2026a002-0000-4000-8000-000000000002'
-_OLD_TEXT = 'Keep exactly one copy.'
-_NEW_TEXT = 'Keep the first copy only.'
-_DEC = 'dec'
-_REVISION = '1.0.0'
-_UNUSED_EXECUTABLE = Path('/usr/bin/specmgr')
-_DOCS_ROOT = Path('native/specifications')
-_DEC_BODY = """\
-# Preserve one copy
-
-## Context and Problem Statement
-
-Duplicate values can be removed entirely or reduced to one copy.
-
-## Decision Drivers
-
-Preserve unique values.
-
-## Considered Options
-
-Keep one copy or remove every occurrence.
-
-## Decision Outcome
-
-Keep exactly one copy.
-
-### Consequences
-
-Ordering still matters.
-
-### Confirmation
-
-Execute the registered test case.
-
-## Roles and Responsibilities
-
-### Accountable
-
-The synthetic fixture owner.
-
-### Responsible
-
-- The acceptance runner.
-
-## Source
-
-Synthetic acceptance fixture.
-"""
+_SPECMGR_VERSION = '0.40.0'
+_PRIVATE_TOOL_TEXT = 'raw native response must stay private'
+_TOOL_CALL = Client.call_tool_mcp
+_CALL_METHOD = 'call_tool_mcp'
+_LIST = 'list_dec'
+_GET = 'get_dec'
+_RESULT_FIELD = 'result'
 _QA_BODY = """\
 # Preserve one copy
 
@@ -104,86 +66,106 @@ Keep exactly one copy.
 
 
 @pytest.fixture(scope='module')
-def native_executable() -> Path:
-    """Use the pinned installation; CI must exercise the native binary."""
-    executable = Path.home() / '.local/bin/specmgr'
-    if not executable.is_file():
-        if getenv('CI'):
-            pytest.fail('CI requires the pinned SpecMgr CLI at ~/.local/bin/specmgr')
-        pytest.skip('Pinned SpecMgr CLI is unavailable at ~/.local/bin/specmgr')
+def native_executable(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Resolve and verify the pinned CLI once outside any target workspace."""
+    override = getenv('SPECMGR_EXECUTABLE')
+    if override and not Path(override).is_absolute():
+        pytest.fail('SPECMGR_EXECUTABLE must be an absolute path')
+    discovered = which(override or 'specmgr')
+    if discovered is None:
+        if override or getenv('CI'):
+            pytest.fail('Pinned SpecMgr CLI must be executable')
+        pytest.skip('Pinned SpecMgr CLI is unavailable on PATH')
+    executable = Path(discovered).resolve(strict=True)
+    home = tmp_path_factory.mktemp('specmgr-version')
     version = subprocess.run(  # noqa: S603
         [str(executable), 'version'],
+        cwd=home,
         env={
+            'HOME': str(home),
             'PATH': defpath,
             'PYTHONDONTWRITEBYTECODE': '1',
             'PYTHON_DOTENV_DISABLED': '1',
         },
         capture_output=True,
-        check=True,
+        check=False,
         text=True,
         timeout=10,
     )
-    if version.stdout.strip() != '0.40.0':
-        if getenv('CI'):
-            pytest.fail('CI requires SpecMgr 0.40.0')
-        pytest.skip('Native MCP tests require SpecMgr 0.40.0')
+    if version.returncode != 0 or version.stdout.strip() != _SPECMGR_VERSION:
+        pytest.fail(f'Native MCP tests require SpecMgr {_SPECMGR_VERSION}')
     return executable
 
 
-def _document(
-    workspace: Path,
-    kind: str = _DEC,
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _ReplyFault:
+    tool: str
+    after_edit: bool
+    rejected: bool = False
+    raw: bool = False
+    response: dict[str, object] | None = None
+    message: str
+
+    def matches_edit_state(self, target: AuthorizedSpecMgrTarget) -> bool:
+        edited = sha256(target.path.read_bytes()).hexdigest() != target.baseline_sha256
+        return edited is self.after_edit
+
+
+async def _corrupt_reply(
+    client: Client,
+    name: str,
+    arguments: dict[str, object],
     *,
-    body: str = _DEC_BODY,
-    revision: str = _REVISION,
-) -> AuthorizedSpecMgrTarget:
-    path = workspace / _DOCS_ROOT / kind / 'en' / '20' / f'{_DOC_ID}-sample.md'
-    path.parent.mkdir(parents=True, exist_ok=True)
-    status = (
-        'classification: null\nstatus: accepted' if kind == _DEC else 'status: active'
-    )
-    version = f'version: {revision}\n' if revision else ''
-    file_bytes = (
-        '---\n'
-        "created: '2026-01-01T00:00:00.000Z'\n"
-        f'id: {_DOC_ID}\n'
-        f'{status}\n'
-        f'type: {kind}\n'
-        "updated: '2026-01-01T00:00:00.000Z'\n"
-        f'{version}---\n\n{body}'
-    ).encode()
-    path.write_bytes(file_bytes)
-    return AuthorizedSpecMgrTarget(
-        kind=kind,
-        path=path,
-        document_id=_DOC_ID,
-        baseline_sha256=sha256(file_bytes).hexdigest(),
-    )
-
-
-def _apply(
-    workspace: Path,
     target: AuthorizedSpecMgrTarget,
+    fault: _ReplyFault,
+):
+    reply = await _TOOL_CALL(client, name, arguments)
+    if name != fault.tool or not fault.matches_edit_state(target):
+        return reply
+    if fault.raw:
+        if arguments.get('raw') is True:
+            reply.content.clear()
+        return reply
+    block = reply.content[0]
+    assert block.type == 'text'
+    block.text = _PRIVATE_TOOL_TEXT
+    reply.structured_content = fault.response
+    reply.is_error = fault.rejected
+    return reply
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _DiskFault:
+    after_edit: bool
+    suffix: bytes | None
+    message: str
+
+
+async def _alter_disk(
+    client: Client,
+    name: str,
+    arguments: dict[str, object],
     *,
-    executable: Path = _UNUSED_EXECUTABLE,
-    old_text: str = _OLD_TEXT,
-    new_text: str = _NEW_TEXT,
-) -> SpecMgrEditResult:
-    return asyncio.run(
-        apply_specmgr_edit(
-            workspace,
-            target,
-            executable=executable,
-            docs_root=_DOCS_ROOT,
-            replacement=(old_text, new_text),
-        )
-    )
+    path: Path,
+    fault: _DiskFault,
+):
+    reply = await _TOOL_CALL(client, name, arguments)
+    if name == _GET and arguments.get('raw') is True:
+        edited = fixtures.NEW_TEXT in path.read_text(encoding='utf-8')
+        if edited is fault.after_edit:
+            if fault.suffix is None:
+                path.unlink()
+            else:
+                path.write_bytes(path.read_bytes() + fault.suffix)
+    return reply
 
 
 class TestNativeEdits:
     """Use the real native CLI against an owned synthetic document tree."""
 
-    @pytest.mark.parametrize(('kind', 'body'), [(_DEC, _DEC_BODY), ('qa', _QA_BODY)])
+    @pytest.mark.parametrize(
+        ('kind', 'body'), [(fixtures.DEC, fixtures.DEC_BODY), ('qa', _QA_BODY)]
+    )
     def test_only_authorized_path_changes(
         self,
         tmp_path: Path,
@@ -193,14 +175,16 @@ class TestNativeEdits:
         body: str,
     ) -> None:
         """Use the explicit operator binary and docs root despite ambient overrides."""
-        target = _document(tmp_path, kind, body=body)
-        decoy = _document(tmp_path / 'decoy', kind, body=body)
+        target = fixtures.document(tmp_path, kind, body=body)
+        decoy = fixtures.document(tmp_path / 'decoy', kind, body=body)
         decoy_baseline = decoy.path.read_bytes()
         monkeypatch.setenv('PATH', str(tmp_path / 'decoy/bin'))
-        monkeypatch.setenv('SPECMGR_DOCS_DIR', str(tmp_path / 'decoy' / _DOCS_ROOT))
+        monkeypatch.setenv(
+            'SPECMGR_DOCS_DIR', str(tmp_path / 'decoy' / fixtures.DOCS_ROOT)
+        )
         monkeypatch.setenv('SPECMGR_MCP_TRANSPORT', 'sse')
 
-        report = _apply(
+        report = fixtures.apply(
             tmp_path,
             replace(target, path=target.path.relative_to(tmp_path)),
             executable=native_executable,
@@ -208,25 +192,42 @@ class TestNativeEdits:
 
         edited = target.path.read_bytes()
         assert edited.partition(b'\n---\n')[2] == (
-            f'\n{body.replace(_OLD_TEXT, _NEW_TEXT)}'.encode()
+            f'\n{body.replace(fixtures.OLD_TEXT, fixtures.NEW_TEXT)}'.encode()
         )
         assert decoy.path.read_bytes() == decoy_baseline
         assert report == SpecMgrEditResult(
-            target.path, _REVISION, edited, sha256(edited).hexdigest()
+            target.path, fixtures.REVISION, edited, sha256(edited).hexdigest()
         )
         with pytest.raises(SpecMgrArtifactError, match='stale'):
-            _apply(tmp_path, target, executable=native_executable)
+            fixtures.apply(tmp_path, target, executable=native_executable)
         assert target.path.read_bytes() == edited
+
+    def test_native_accepts_escaped_quoted_metadata(
+        self, tmp_path: Path, native_executable: Path
+    ) -> None:
+        """A YAML-escaped scalar still represents the approved native metadata."""
+        target = fixtures.document(tmp_path)
+        baseline = target.path.read_bytes().replace(
+            b'status: accepted', rb'status: "accep\x74ed"'
+        )
+        target.path.write_bytes(baseline)
+        approved = replace(target, baseline_sha256=sha256(baseline).hexdigest())
+
+        report = fixtures.apply(tmp_path, approved, executable=native_executable)
+
+        assert b'\nstatus: accepted\n' in report.file_bytes
+        assert b'\nKeep the first copy only.\n' in report.file_bytes
+        assert report.file_bytes == target.path.read_bytes()
 
     def test_native_validation_refuses_edit(
         self, tmp_path: Path, native_executable: Path
     ) -> None:
         """The native validator leaves the file byte-identical on error."""
-        target = _document(tmp_path)
+        target = fixtures.document(tmp_path)
         baseline = target.path.read_bytes()
 
         with pytest.raises(SpecMgrArtifactError, match='SpecMgr validation'):
-            _apply(
+            fixtures.apply(
                 tmp_path,
                 target,
                 executable=native_executable,
@@ -241,20 +242,20 @@ class TestNativeEdits:
         self, tmp_path: Path, native_executable: Path, *, different_uuid: bool
     ) -> None:
         """Neither an ambiguous UUID nor one at a sibling path can receive the edit."""
-        target = _document(tmp_path)
+        target = fixtures.document(tmp_path)
         baseline = target.path.read_bytes()
-        sibling = target.path.with_name(f'{_DOC_ID}-alternate.md')
+        sibling = target.path.with_name(f'{fixtures.DOC_ID}-alternate.md')
         sibling.write_bytes(baseline)
         if different_uuid:
             target.path.write_bytes(
                 baseline.replace(
-                    _DOC_ID.encode(), b'2026a003-0000-4000-8000-000000000003'
+                    fixtures.DOC_ID.encode(), b'2026a003-0000-4000-8000-000000000003'
                 )
             )
         approved_bytes = target.path.read_bytes()
 
         with pytest.raises(SpecMgrArtifactError, match=r'authorized path|UUID'):
-            _apply(
+            fixtures.apply(
                 tmp_path,
                 replace(target, baseline_sha256=sha256(approved_bytes).hexdigest()),
                 executable=native_executable,
@@ -263,104 +264,166 @@ class TestNativeEdits:
         assert sibling.read_bytes() == baseline
         assert target.path.read_bytes() == approved_bytes
 
-
-class TestApprovalBoundary:
-    """Reject invalid inputs before any process or filesystem mutation."""
-
-    @pytest.mark.parametrize('line_ending', ['\r', '\r\n'])
-    def test_requires_lf_before_write(self, tmp_path: Path, line_ending: str) -> None:
-        """Refuse carriage returns before the native write can normalize them."""
-        target = _document(tmp_path)
-        baseline = target.path.read_bytes()
-
-        with pytest.raises(SpecMgrArtifactError, match='LF line endings'):
-            _apply(
-                tmp_path,
-                target,
-                new_text=f'Keep one copy.{line_ending}Preserve its position.',
-            )
-
-        assert target.path.read_bytes() == baseline
-
-    def test_unknown_yaml_is_not_discarded(self, tmp_path: Path) -> None:
-        """An otherwise valid artifact with additional metadata remains intact."""
-        target = _document(tmp_path)
-        baseline = target.path.read_bytes().replace(
-            b'---\n\n#', b'audit-owner: preserve this key\n---\n\n#'
-        )
-        target.path.write_bytes(baseline)
-
-        with pytest.raises(SpecMgrArtifactError, match='unsupported YAML frontmatter'):
-            _apply(
-                tmp_path,
-                replace(target, baseline_sha256=sha256(baseline).hexdigest()),
-            )
-
-        assert target.path.read_bytes() == baseline
-
     @pytest.mark.parametrize(
-        ('revision', 'body', 'message'),
+        'fault',
         [
-            ('', _DEC_BODY, 'revision'),
-            (_REVISION, f'{_DEC_BODY}\n{_OLD_TEXT}\n', 'unique'),
-            (_REVISION, _DEC_BODY.replace(_OLD_TEXT, 'Different wording.'), 'unique'),
+            _ReplyFault(
+                tool=_LIST,
+                after_edit=False,
+                rejected=True,
+                message='path lookup:.*rejected',
+            ),
+            _ReplyFault(
+                tool=_LIST,
+                after_edit=False,
+                rejected=False,
+                message='path lookup:.*malformed success',
+            ),
+            _ReplyFault(
+                tool=_GET,
+                after_edit=True,
+                rejected=False,
+                message=(
+                    'post-edit verification.*discard.*metadata read:.*malformed success'
+                ),
+            ),
+            _ReplyFault(
+                tool=_LIST,
+                after_edit=False,
+                response={'results': {}, 'total': 1},
+                message='path lookup:.*malformed success',
+            ),
+            _ReplyFault(
+                tool=_LIST,
+                after_edit=False,
+                response={'results': [fixtures.DOC_ID], 'total': 1},
+                message='unique authorized path',
+            ),
+            _ReplyFault(
+                tool=_GET,
+                after_edit=False,
+                response={_RESULT_FIELD: {'frontmatter': None}},
+                message='metadata read:.*malformed success',
+            ),
+            _ReplyFault(
+                tool=_GET,
+                after_edit=False,
+                response={
+                    _RESULT_FIELD: {
+                        'frontmatter': {
+                            'type': fixtures.DEC,
+                            'id': fixtures.DOC_ID,
+                            'version': '2.0.0',
+                        },
+                    },
+                },
+                message='kind, UUID or revision does not match approval',
+            ),
+            _ReplyFault(
+                tool=_GET,
+                after_edit=False,
+                raw=True,
+                message='body read:.*exact body',
+            ),
+            _ReplyFault(
+                tool='edit',
+                after_edit=True,
+                response={_RESULT_FIELD: None},
+                message='edit:.*malformed success.*discard',
+            ),
+            _ReplyFault(
+                tool='edit',
+                after_edit=True,
+                response={_RESULT_FIELD: {'updated': None}},
+                message='edit:.*malformed success.*discard',
+            ),
+            _ReplyFault(
+                tool='edit',
+                after_edit=True,
+                response={_RESULT_FIELD: {'updated': '2026-04-04T00:00:00.000Z'}},
+                message=(
+                    'post-edit verification.*discard.*unexpected document frontmatter'
+                ),
+            ),
         ],
     )
-    def test_requires_revision_and_unique_match(
-        self, tmp_path: Path, revision: str, body: str, message: str
+    def test_native_response_refusal_is_safe(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        native_executable: Path,
+        fault: _ReplyFault,
     ) -> None:
-        """Neither an absent revision nor a non-unique match authorizes a write."""
-        target = _document(tmp_path, body=body, revision=revision)
+        """Distinguish refused and malformed replies without exposing their content."""
+        target = fixtures.document(tmp_path)
+        bad_call = partialmethod(_corrupt_reply, target=target, fault=fault)
+        monkeypatch.setattr(Client, _CALL_METHOD, bad_call)
+        with pytest.raises(SpecMgrArtifactError, match=fault.message) as error:
+            fixtures.apply(tmp_path, target, executable=native_executable)
+
+        assert _PRIVATE_TOOL_TEXT not in str(error.value)
+        assert fault.matches_edit_state(target)
+
+    def test_interrupted_lookup_can_be_retried(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        native_executable: Path,
+    ) -> None:
+        """An interrupted lookup keeps the approval usable without exposing content."""
+        target = fixtures.document(tmp_path)
         baseline = target.path.read_bytes()
+        failed_call = AsyncMock(side_effect=RuntimeError(_PRIVATE_TOOL_TEXT))
+        monkeypatch.setattr(Client, _CALL_METHOD, failed_call)
+        with pytest.raises(
+            SpecMgrArtifactError, match='tool call did not complete'
+        ) as error:
+            fixtures.apply(tmp_path, target, executable=native_executable)
 
-        with pytest.raises(SpecMgrArtifactError, match=message):
-            _apply(tmp_path, target)
-
+        assert _PRIVATE_TOOL_TEXT not in str(error.value)
         assert target.path.read_bytes() == baseline
 
-    def test_requires_kind_and_digest(self, tmp_path: Path) -> None:
-        """A different kind or an empty baseline digest cannot authorize a write."""
-        target = _document(tmp_path)
+        monkeypatch.setattr(Client, _CALL_METHOD, _TOOL_CALL)
+        report = fixtures.apply(tmp_path, target, executable=native_executable)
+        assert b'\nKeep the first copy only.\n' in report.file_bytes
+
+
+class TestNativeDiskState:
+    """Keep MCP's verified snapshot bound to the bytes actually on disk."""
+
+    @pytest.mark.parametrize(
+        'fault',
+        [
+            _DiskFault(after_edit=False, suffix=b'unapproved\n', message='stale'),
+            _DiskFault(
+                after_edit=True,
+                suffix=b'unapproved\n',
+                message='discard.*did not persist the exact approved edit',
+            ),
+            _DiskFault(after_edit=True, suffix=None, message='discard the workspace'),
+        ],
+    )
+    def test_disk_drift_is_not_reported_as_success(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        native_executable: Path,
+        fault: _DiskFault,
+    ) -> None:
+        """Recheck disk after native reads, before mutation and reporting success."""
+        target = fixtures.document(tmp_path)
         baseline = target.path.read_bytes()
+        corrupt_disk = partialmethod(_alter_disk, path=target.path, fault=fault)
+        monkeypatch.setattr(Client, _CALL_METHOD, corrupt_disk)
 
-        with pytest.raises(SpecMgrArtifactError, match='kind'):
-            _apply(tmp_path, replace(target, kind='qa'))
-        with pytest.raises(SpecMgrArtifactError, match='revision'):
-            _apply(tmp_path, replace(target, baseline_sha256=''))
+        with pytest.raises(SpecMgrArtifactError, match=fault.message):
+            fixtures.apply(tmp_path, target, executable=native_executable)
 
-        assert target.path.read_bytes() == baseline
-
-    def test_rejects_outside_and_linked_paths(self, tmp_path: Path) -> None:
-        """Neither a symlink nor a hard link can route writes outside the workspace."""
-        outside = _document(tmp_path / 'peer')
-        baseline = outside.path.read_bytes()
-        workspace = tmp_path / 'workspace'
-        target = _document(workspace)
-        alias = target.path.with_name(f'{_DOC_ID}-link.md')
-        alias.symlink_to(outside.path)
-
-        with pytest.raises(SpecMgrArtifactError, match='outside'):
-            _apply(workspace, outside)
-        with pytest.raises(SpecMgrArtifactError, match='symlink'):
-            _apply(workspace, replace(target, path=alias))
-        with pytest.raises(SpecMgrArtifactError, match='symlink'):
-            _apply(workspace, target)
-        assert target.path.read_bytes() == baseline
-
-        target.path.unlink()
-        target.path.hardlink_to(outside.path)
-        with pytest.raises(SpecMgrArtifactError, match='hard links'):
-            _apply(workspace, target)
-
-        assert outside.path.read_bytes() == baseline
-
-    def test_binary_must_be_absolute_and_external(self, tmp_path: Path) -> None:
-        """An executable inside the target or resolved from PATH is not authorized."""
-        target = _document(tmp_path)
-        baseline = target.path.read_bytes()
-
-        for executable in (Path('specmgr'), tmp_path / 'specmgr'):
-            with pytest.raises(SpecMgrArtifactError, match='operator-trusted'):
-                _apply(tmp_path, target, executable=executable)
-
-        assert target.path.read_bytes() == baseline
+        if fault.suffix is None:
+            assert not target.path.exists()
+        elif fault.after_edit:
+            disk = target.path.read_bytes()
+            assert disk.endswith(b'\n\nSynthetic acceptance fixture.\nunapproved\n')
+            assert b'\nKeep the first copy only.\n' in disk
+        else:
+            assert target.path.read_bytes() == baseline + fault.suffix

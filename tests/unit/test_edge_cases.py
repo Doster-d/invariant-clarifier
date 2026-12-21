@@ -33,6 +33,7 @@ _INVALID_JSON_VALUES = (
     object(),
     b'bytes',
     bytearray(b'bytes'),
+    memoryview(b'bytes'),
 )
 
 
@@ -41,6 +42,28 @@ def test_observation_rejects_invalid_json_values(bad_value: object) -> None:
     """Reject values outside the JSON observation contract."""
     with pytest.raises(InvalidObservationError, match='JSON-compatible'):
         Observation.from_value({RESULT_KEY: bad_value})
+
+
+def test_observation_rejects_cycles_through_arrays() -> None:
+    """Report a typed validation error when a nested array points to its parent."""
+    entries: list[object] = []
+    observation = {RESULT_KEY: entries}
+    entries.append(observation)
+
+    with pytest.raises(InvalidObservationError, match='cyclic'):
+        Observation.from_value(observation)
+
+
+def test_observation_accepts_shared_containers() -> None:
+    """Keep both occurrences when a JSON container is shared but not cyclic."""
+    shared = {'count': [1]}
+    observation = Observation.from_value({INPUT_KEY: shared, RESULT_KEY: shared})
+    shared['count'].append(2)
+
+    assert observation.to_dict() == {
+        INPUT_KEY: {'count': [1]},
+        RESULT_KEY: {'count': [1]},
+    }
 
 
 def test_observation_accepts_immutable_sequences() -> None:

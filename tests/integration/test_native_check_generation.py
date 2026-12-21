@@ -17,8 +17,8 @@ from invariant_clarification import (
     generate_verification_set,
 )
 from invariant_clarification.atdd_preparation import ExpectedCheck
-from invariant_clarification.native_check_binding import NativeCaseCheck
-from invariant_clarification.native_check_generation import (
+from invariant_clarification.native_preparation.check_binding import NativeCaseCheck
+from invariant_clarification.native_preparation.check_generation import (
     NativeCheckGenerationError,
     NativeCheckPlan,
     PythonReturnTarget,
@@ -143,22 +143,63 @@ def test_external_check_preserves_input_order(tmp_path: Path) -> None:
     assert evidence == [0, 'passed', 'P', _CEL_ID, [_SVC_ID]]
 
 
-def test_generation_does_not_import_target(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Only the external wrapper may import the project's target."""
-    (tmp_path / 'generation_probe.py').write_text(
-        'from pathlib import Path\n'
-        'Path(__file__).with_suffix(".imported").touch()\n'
-        'def probe(payload):\n    return payload["points"] + 1\n',
-        encoding='utf-8',
+class TestCheckPlan:
+    """Keep the supplied collection path and defer imports to the external runner."""
+
+    def test_generation_does_not_import_target(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only the external wrapper may import the project's target."""
+        (tmp_path / 'generation_probe.py').write_text(
+            'from pathlib import Path\n'
+            'Path(__file__).with_suffix(".imported").touch()\n'
+            'def probe(payload):\n    return payload["points"] + 1\n',
+            encoding='utf-8',
+        )
+        monkeypatch.syspath_prepend(str(tmp_path))
+        target = PythonReturnTarget('generation_probe', 'probe')
+
+        generate_native_check(_verification_set(), _GOAL, target, _EXAMPLE)
+
+        assert not (tmp_path / 'generation_probe.imported').exists()
+
+    def test_missing_candidate_cannot_emit_check(self) -> None:
+        """A valid example alone does not supply an executable interpretation."""
+        draft = replace(_verification_set(), candidate=None)
+        with pytest.raises(NativeCheckGenerationError, match='usable oracle candidate'):
+            generate_native_check(draft, _GOAL, _TARGET, _EXAMPLE)
+
+    @pytest.mark.parametrize('stem', ['points_test', 'api-v2/pkg.1/test_points'])
+    def test_cel_files_follow_collection_path(self, stem: str) -> None:
+        """Both pytest naming conventions keep sibling expressions beside the file."""
+        node_id = f'{stem}.py::test_increment'
+        goal = replace(_GOAL, check=ExpectedCheck(node_id, _CEL_ID))
+        plan = generate_native_check(_verification_set(), goal, _TARGET, _EXAMPLE)
+        assert plan.files.keys() == {
+            f'{stem}.py',
+            f'{stem}.applicability.cel',
+            f'{stem}.sufficiency.cel',
+            f'{stem}.predicate.cel',
+        }
+
+    @pytest.mark.parametrize(
+        'filename',
+        [
+            '/test_points.py',
+            'api//test_points.py',
+            'api/./test_points.py',
+            'api/../test_points.py',
+            'api/.hidden/test_points.py',
+            'api/points.py',
+        ],
     )
-    monkeypatch.syspath_prepend(str(tmp_path))
-    target = PythonReturnTarget('generation_probe', 'probe')
-
-    generate_native_check(_verification_set(), _GOAL, target, _EXAMPLE)
-
-    assert not (tmp_path / 'generation_probe.imported').exists()
+    def test_rejects_noncanonical_file(self, filename: str) -> None:
+        """Do not alias a different collection node by normalizing its path."""
+        check = ExpectedCheck(f'{filename}::test_increment', _CEL_ID)
+        with pytest.raises(NativeCheckGenerationError, match='project-relative'):
+            generate_native_check(
+                _verification_set(), replace(_GOAL, check=check), _TARGET, _EXAMPLE
+            )
 
 
 @pytest.mark.parametrize(

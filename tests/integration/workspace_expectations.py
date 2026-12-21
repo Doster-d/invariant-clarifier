@@ -1,5 +1,7 @@
 """Assertions for the workspace service's observable results."""
 
+from pathlib import Path
+
 from tests.integration.workspace_fixtures import (
     NOTES_FILE,
     STAGED_NOTES,
@@ -8,9 +10,19 @@ from tests.integration.workspace_fixtures import (
 )
 from tests.integration.workspace_git import git_bytes
 
-from invariant_clarification.service.models import ReadinessResponse, StateResponse
+from invariant_clarification.service import (
+    LocalVerificationService,
+    ReadinessResponse,
+    StateResponse,
+)
 
 MANAGED_KINDS = ('authorization', 'change', 'decision', 'requirement', 'verification')
+
+
+def assert_local_restart(database: Path, expected: StateResponse) -> None:
+    """Reopen the same project and session through a new local service."""
+    reader = LocalVerificationService(database)
+    assert reader.open_project(expected.project_id, expected.session_id) == expected
 
 
 def assert_blocked(readiness: ReadinessResponse) -> None:
@@ -27,14 +39,13 @@ def assert_no_authorized_results(state: StateResponse) -> None:
     assert all(entry.commit_id is None for entry in state.artifact_results)
 
 
-def assert_g2(state: StateResponse, check_id: str) -> None:
-    """Require G2 based on the submitted check, not an earlier one."""
+def assert_g2(state: StateResponse, check_id: str, *additional_ids: str) -> None:
+    """Require G2 based on exactly the submitted checks, in their original order."""
     assert state.readiness.ready
     assert state.authorization is not None
     assert state.authorization.level == 'G2'
-    assert [check.check_id for check in state.authorization.prepared_checks] == [
-        check_id,
-    ]
+    observed = tuple(check.check_id for check in state.authorization.prepared_checks)
+    assert observed == (check_id, *additional_ids)
 
 
 def assert_managed_revision(

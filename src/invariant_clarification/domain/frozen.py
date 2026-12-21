@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import ClassVar, NoReturn, overload
 
 from invariant_clarification.domain.errors import fail
-from invariant_clarification.domain.types import JsonValue
+from invariant_clarification.domain.types import JsonValue, is_json_array
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -103,3 +103,28 @@ def frozen_mapping(entries: Mapping[str, JsonValue]) -> FrozenDict:
 def frozen_sequence(entries: Iterable[JsonValue]) -> FrozenList:
     """Create an immutable sequence from a defensive copy."""
     return FrozenList(tuple(entries))
+
+
+def same_json(stored: object, expected: object) -> bool:
+    """Compare frozen and plain JSON without coercing booleans or revision numbers."""
+    if isinstance(expected, Mapping):
+        if not isinstance(stored, Mapping) or stored.keys() != expected.keys():
+            return False
+        return all(same_json(stored[key], expected[key]) for key in expected)
+    if is_json_array(expected):
+        if not is_json_array(stored) or len(stored) != len(expected):
+            return False
+        return all(
+            same_json(left, right) for left, right in zip(stored, expected, strict=True)
+        )
+    return _same_scalar(stored, expected)
+
+
+def _same_scalar(stored: object, expected: object) -> bool:
+    if isinstance(stored, bool) or isinstance(expected, bool):
+        return stored is expected
+    if isinstance(expected, int):
+        return isinstance(stored, int) and stored == expected
+    if isinstance(expected, float):
+        return isinstance(stored, float) and stored == expected
+    return stored == expected

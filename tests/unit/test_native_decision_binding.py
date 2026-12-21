@@ -4,11 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from invariant_clarification.domain.verification import (
-    RequirementRevision,
-    generate_verification_set,
-)
-from invariant_clarification.native_decision_binding import (
+from invariant_clarification.native_preparation.decision_binding import (
     NativeAuthorityPaths,
     NativeDecisionBindingError,
     NativeDecisionEvidence,
@@ -18,6 +14,10 @@ from invariant_clarification.native_decision_binding import (
     native_rule_stamp,
 )
 from invariant_clarification.reqstool_binding import ReqstoolBinding
+from invariant_clarification.verification import (
+    RequirementRevision,
+    generate_verification_set,
+)
 
 _DEC = '2026a002-0000-4000-8000-000000000002'
 _QA = '2026a001-0000-4000-8000-000000000001'
@@ -29,14 +29,26 @@ _PATHS = NativeAuthorityPaths(
     'registry/requirements.yml',
     'registry/software_verification_cases.yml',
 )
+_CASE_NONE = 'sample:SVC_NONE'
 _REQUIREMENT = ReqstoolBinding(
     'sample:REPEATS',
     '2.10.3',
     'Remove repeated values.',
-    (('sample:SVC_NONE', '1.0.4'), ('sample:SVC_ONE', '2.0.0')),
+    ((_CASE_NONE, '1.0.4'), ('sample:SVC_ONE', '2.0.0')),
 )
 _DIGEST = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 _STAMP = NativeRuleStamp(4, _DIGEST)
+_LOCAL_RULE = RequirementRevision(
+    requirement_id=_REQUIREMENT.requirement_id,
+    revision=4,
+    description='Remove repeated values.',
+    scope='one list operation',
+    required_data=('input', 'result'),
+    svc_ids=_REQUIREMENT.svc_ids,
+    applicability_expression='true',
+    sufficiency_expression='true',
+    predicate_expression='result == [1, 3]',
+)
 _APPROVAL = f"""**Native approval**
 
 - Change: `{_CHANGE}`
@@ -86,7 +98,7 @@ def test_binds_actual_native_dec_revision() -> None:
     [
         pytest.param('2.10.3', '2.10.2', id='stale-requirement'),
         pytest.param('1.0.4', '1.0.3', id='stale-case'),
-        pytest.param('sample:SVC_NONE', 'another:SVC_NONE', id='wrong-case-namespace'),
+        pytest.param(_CASE_NONE, 'another:SVC_NONE', id='wrong-case-namespace'),
         pytest.param(_QA, _DEC, id='unrelated-qa'),
         pytest.param('- Verification: `sample:SVC_ONE@2.0.0`', '', id='missing-case'),
         pytest.param('**Native approval**', _APPROVAL, id='duplicate-block'),
@@ -130,26 +142,137 @@ def test_rejects_incompatible_frontmatter(before: str, after: str) -> None:
         )
 
 
-@pytest.mark.parametrize(
-    'other_path',
-    [
-        'openspec/changes/other-change/tasks.md',
-        'openspec/changes/./remove-repeats/tasks.md',
-    ],
-)
-def test_rejects_a_different_tasks_path(other_path: str) -> None:
-    """Even exact task contents must come from the selected OpenSpec change."""
-    files = _files()
-    files[other_path] = files.pop(_PATHS.tasks_path)
-    with pytest.raises(NativeDecisionBindingError, match='tasks path'):
-        bind_native_decision(
-            _DEC,
-            _CHANGE,
-            _REQUIREMENT,
-            replace(_PATHS, tasks_path=other_path),
-            files,
-            rule_stamp=_STAMP,
-        )
+class TestNativeAuthorityInputs:
+    """Only distinct, tested inputs can supply authority for the selected change."""
+
+    @pytest.mark.parametrize(
+        'other_path',
+        [
+            'openspec/changes/other-change/tasks.md',
+            'openspec/changes/./remove-repeats/tasks.md',
+        ],
+    )
+    def test_rejects_a_different_tasks_path(self, other_path: str) -> None:
+        """Even exact task contents must come from the selected OpenSpec change."""
+        files = _files()
+        files[other_path] = files.pop(_PATHS.tasks_path)
+        with pytest.raises(NativeDecisionBindingError, match='tasks path'):
+            bind_native_decision(
+                _DEC,
+                _CHANGE,
+                _REQUIREMENT,
+                replace(_PATHS, tasks_path=other_path),
+                files,
+                rule_stamp=_STAMP,
+            )
+
+    @pytest.mark.parametrize(
+        ('paths', 'error'),
+        [
+            pytest.param(
+                replace(_PATHS, qa_path='other/qa/en/20/question.md'),
+                'one SpecMgr docs root',
+                id='split-docs-roots',
+            ),
+            pytest.param(
+                replace(_PATHS, qa_path='native/specifications/qa/question.md'),
+                'SpecMgr document layout',
+                id='wrong-doc-layout',
+            ),
+            pytest.param(
+                replace(_PATHS, svc_path=_PATHS.requirements_path),
+                'authority paths must be distinct',
+                id='reused-source',
+            ),
+            pytest.param(
+                replace(_PATHS, svc_path='registry/./cases.yml'),
+                'canonical native authority path',
+                id='path-alias',
+            ),
+            pytest.param(
+                replace(_PATHS, svc_path='registry/cases\n.yml'),
+                'canonical native authority path',
+                id='control-character',
+            ),
+        ],
+    )
+    def test_rejects_misplaced_authority(
+        self, paths: NativeAuthorityPaths, error: str
+    ) -> None:
+        """Valid contents cannot make a misplaced or reused file authoritative."""
+        files = _files()
+        files[paths.qa_path] = files[_PATHS.qa_path]
+        files[paths.svc_path] = files[_PATHS.svc_path]
+        with pytest.raises(NativeDecisionBindingError, match=error):
+            bind_native_decision(
+                _DEC, _CHANGE, _REQUIREMENT, paths, files, rule_stamp=_STAMP
+            )
+
+    @pytest.mark.parametrize(
+        ('path', 'blob', 'error'),
+        [
+            (_PATHS.qa_path, None, 'QA was not tested'),
+            (_PATHS.tasks_path, None, 'tasks were not tested'),
+            (_PATHS.svc_path, None, 'source files were not tested'),
+            (_PATHS.tasks_path, b'\xff', 'sources must use UTF-8'),
+            (_PATHS.qa_path, b'\xff', 'invalid native QA frontmatter'),
+            (_PATHS.decision_path, b'# Decision\n', 'invalid native DEC frontmatter'),
+            (
+                _PATHS.qa_path,
+                f'---\ntype: qa\nid: {_QA.upper()}\nstatus: active\n---\n'.encode(),
+                'QA must have a canonical UUID',
+            ),
+        ],
+    )
+    def test_refuses_bad_authority_file(
+        self, path: str, blob: bytes | None, error: str
+    ) -> None:
+        """Authority named by its path must still be tested and readable."""
+        files = _files()
+        if blob is None:
+            files.pop(path)
+        else:
+            files[path] = blob
+        with pytest.raises(NativeDecisionBindingError, match=error):
+            bind_native_decision(
+                _DEC, _CHANGE, _REQUIREMENT, _PATHS, files, rule_stamp=_STAMP
+            )
+
+    @pytest.mark.parametrize(
+        'cases',
+        [(), ((_CASE_NONE, '1.0.4'), (_CASE_NONE, '2.0.0'))],
+        ids=['no-automated-cases', 'repeated-case-at-two-revisions'],
+    )
+    def test_rejects_incomplete_case_binding(
+        self, cases: tuple[tuple[str, str], ...]
+    ) -> None:
+        """Even a DEC spelling out the full export cannot approve an invalid set."""
+        requirement = replace(_REQUIREMENT, svc_revisions=cases)
+        files = _files(native_approval_section(_CHANGE, _QA, requirement, _STAMP))
+        with pytest.raises(
+            NativeDecisionBindingError, match='distinct automated cases'
+        ):
+            bind_native_decision(
+                _DEC, _CHANGE, requirement, _PATHS, files, rule_stamp=_STAMP
+            )
+
+    @pytest.mark.parametrize(
+        ('revision', 'digest', 'error'),
+        [(0, _DIGEST, 'revision'), (True, _DIGEST, 'revision'), (4, 'abc', 'SHA-256')],
+    )
+    def test_rejects_unrepresentable_rule_stamp(
+        self, revision: int, digest: str, error: str
+    ) -> None:
+        """Only positive revisions and complete canonical digests can be approved."""
+        with pytest.raises(NativeDecisionBindingError, match=error):
+            NativeRuleStamp(revision, digest)
+
+    @pytest.mark.parametrize('artifact', ['property', 'candidate'])
+    def test_draft_rule_cannot_get_an_approval_stamp(self, artifact: str) -> None:
+        """A missing property or candidate cannot acquire a native approval stamp."""
+        draft = replace(generate_verification_set(_LOCAL_RULE), **{artifact: None})
+        with pytest.raises(NativeDecisionBindingError, match='complete local rule'):
+            native_rule_stamp(draft)
 
 
 @pytest.mark.parametrize(
@@ -163,6 +286,7 @@ def test_rejects_a_different_tasks_path(other_path: str) -> None:
             b'/registry/requirements.yml', b'/absent/requirements.yml', id='absent'
         ),
         pytest.param(b'/registry/', b'/alternate/', id='other-tested-registry'),
+        pytest.param(b'../../../registry/', b'/registry/', id='absolute'),
         pytest.param(b'../../../registry/', b'../../../../registry/', id='outside'),
         pytest.param(b'../../../registry/', b'https://example.org/', id='remote'),
         pytest.param(b'requirements.yml)', b'requirements.yml#row)', id='fragment'),
@@ -210,19 +334,8 @@ def test_rejects_unlinked_reqstool_identities(before: bytes, after: bytes) -> No
 )
 def test_rejects_a_different_local_cel_rule(field: str) -> None:
     """Unchanged external and local revision numbers cannot approve new CEL."""
-    local_rule = RequirementRevision(
-        requirement_id=_REQUIREMENT.requirement_id,
-        revision=4,
-        description='Remove repeated values.',
-        scope='one list operation',
-        required_data=('input', 'result'),
-        svc_ids=_REQUIREMENT.svc_ids,
-        applicability_expression='true',
-        sufficiency_expression='true',
-        predicate_expression='result == [1, 3]',
-    )
-    reviewed = native_rule_stamp(generate_verification_set(local_rule))
-    changed = replace(local_rule, **{field: f' {getattr(local_rule, field)}'})
+    reviewed = native_rule_stamp(generate_verification_set(_LOCAL_RULE))
+    changed = replace(_LOCAL_RULE, **{field: f' {getattr(_LOCAL_RULE, field)}'})
     fresh_stamp = native_rule_stamp(generate_verification_set(changed))
     files = _files(native_approval_section(_CHANGE, _QA, _REQUIREMENT, reviewed))
     bind_native_decision(

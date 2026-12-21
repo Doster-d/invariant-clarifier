@@ -40,6 +40,8 @@ def test_observation_immutable() -> None:  # noqa: WPS204
 
     with pytest.raises(TypeError):  # noqa: WPS204
         cast(list[int], observed_items).append(4)
+    with pytest.raises(TypeError, match='immutable JSON value'):
+        cast(list[int], observed_items)[0] = 4
     with pytest.raises(TypeError):
         list.__setitem__(
             cast(list[int], observed_items),
