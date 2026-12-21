@@ -1,39 +1,65 @@
 # Навигация (генерируется из docs-outline.yaml; редактируй outline)
 
 - [Главная](index.md)
-- Введение
-  - [Введение](introduction/index.md)
-  - [Функциональный обзор](introduction/functional-overview.md)
-  - [Технологический обзор](introduction/technology-overview.md)
-  - [Терминология](introduction/glossary.md)
-  - [Лицензии](introduction/license.md)
 - Быстрый старт
   - [Быстрый старт](quickstart/index.md)
-  - [Первый запуск](quickstart/first-run.md)
+  - [Согласовать первое правило](quickstart/first-run.md)
 - Установка
   - [Установка](installation/index.md)
   - [Системные требования](installation/requirements.md)
-  - [Установка](installation/install.md)
+  - [Установить из репозитория](installation/install.md)
+- Руководство пользователя
+  - [Руководство пользователя](usage/index.md)
+  - [Открыть и восстановить сессию](usage/session.md)
+  - [Сравнить трактовки и принять решение](usage/decisions.md)
+- Практические руководства
+  - [Практические руководства](guides/index.md)
+  - [Подготовить проверку Python-функции](guides/prepare-checks.md)
+  - [Зафиксировать согласованные файлы](guides/git-workspace.md)
+- Интеграции
+  - [Интеграции](integrations/index.md)
+  - [MCP](integrations/mcp.md)
+  - [Reqstool](integrations/reqstool.md)
+  - [SpecMgr](integrations/specmgr.md)
+  - [OpenSpec](integrations/openspec.md)
+  - [CEL](integrations/cel.md)
+  - [pytest](integrations/pytest.md)
+  - [Git](integrations/git.md)
+- Справочник
+  - [Справочник](reference/index.md)
+  - [Команды терминала](reference/cli.md)
+  - [Инструменты MCP](reference/mcp.md)
+  - [Интерфейсы Python](reference/python.md)
+- Устранение неисправностей
+  - [Устранение неисправностей](troubleshooting/index.md)
+  - [Диагностика и восстановление](troubleshooting/common.md)
 - Архитектура
   - [Архитектура](architecture/index.md)
-  - [Архитектурный обзор](architecture/overview.md)
+  - [Текущая архитектура](architecture/overview.md)
+  - [Состояние и восстановление](architecture/state.md)
+  - [Целевая архитектура](architecture/target.md)
+- Безопасность
+  - [Безопасность](security/index.md)
+  - [Границы доступа и исполнения](security/overview.md)
 - Разработка
   - [Разработка](development/index.md)
   - [Начало разработки](development/getting-started.md)
-  - [Тестирование](development/testing.md)
+  - [Проверки кода и требований](development/testing.md)
   - [Ручной протокол приемки](development/manual-acceptance.md)
-  - Справочник API
-    - [Справочник API](development/api-reference/index.md)
-    - [Как читать справочник](development/api-reference/guide.md)
-- Безопасность
-  - [Безопасность](security/index.md)
-  - [Модель безопасности](security/overview.md)
-- Устранение неисправностей
-  - [Устранение неисправностей](troubleshooting/index.md)
-  - [Диагностика](troubleshooting/common.md)
-- Состояние проекта
-  - [Состояние проекта](project-status/index.md)
-  - [Жизненные циклы](project-status/lifecycle.md)
+  - [Сборка документации](development/documentation.md)
+  - Python API
+    - [Python API](development/api-reference/index.md)
+    - [Модели и форматы Python API](development/api-reference/guide.md)
+    - [Модули Python](development/api-reference/invariant_clarification/)
+- О продукте
+  - [О продукте](introduction/index.md)
+  - [Область применения](introduction/functional-overview.md)
+  - [Технологии](introduction/technology-overview.md)
+  - [Терминология](introduction/glossary.md)
+  - [Лицензии](introduction/license.md)
+- Исследование и развитие
+  - [Исследование и развитие](project-status/index.md)
+  - [Планируемые жизненные циклы](project-status/lifecycle.md)
 - Контракты
   - [Контракты](contracts/index.md)
-  - [Первый инкремент](contracts/first-increment.md)
+  - [Контракт первого инкремента](contracts/first-increment.md)

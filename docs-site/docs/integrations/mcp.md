@@ -1,0 +1,102 @@
+---
+type: integration
+description: Подключение отдельного Python-клиента к локальному MCP-серверу.
+---
+
+# Интеграция MCP
+
+Отдельный клиент может через MCP открывать сессию, читать состояние, записывать решения
+и проверять готовность к реализации. Сервис хранит состояние в SQLite. При изменении открытой
+сессии клиент передает редакцию, полученную при чтении. См. [справочник MCP](../reference/mcp.md).
+
+Команда `tui` без `--url` использует этот же контракт в своем процессе, без HTTP. Для отдельного
+процесса `serve` принимает Streamable HTTP на `/mcp`. См. [параметры CLI](../reference/cli.md).
+
+## Подключить отдельный клиент на loopback { #loopback-example }
+
+Понадобятся Python и `uv`, как в [быстром старте](../quickstart/first-run.md), два терминала
+в корне репозитория и свободный порт `8765`. Пример использует синтетическую сессию.
+
+!!! warning "Запускайте HTTP только среди доверенных процессов"
+    Сервер принимает соединения только на loopback и не проверяет личность клиента.
+    Не подключайте к нему рабочую базу и не передавайте `--project-root` для этого примера.
+    См. [границы безопасности](../security/overview.md).
+
+1. В первом терминале создайте каталог временной базы и запустите сервер. Дождитесь сообщения
+    о прослушивании `127.0.0.1:8765`. Если порт занят, остановитесь: клиент может попасть в другой
+    экземпляр сервиса.
+
+    ```bash
+    demo_dir=$(mktemp -d) && uv run --locked invariant-clarifier serve \
+      --host 127.0.0.1 --port 8765 --database "$demo_dir/state.sqlite3"
+    ```
+
+2. Во втором терминале откройте сессию, примите наблюдение из текущего вопроса и проверьте
+    готовность. Запустите этот шаг один раз на новой базе.
+
+    ```bash
+    NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 uv run --locked python - <<'PY'
+    import asyncio
+
+    from fastmcp import Client
+
+    from invariant_clarification.service import ReadinessResponse, StateResponse
+
+
+    async def main():
+        async with Client('http://127.0.0.1:8765/mcp') as client:
+            reply = await client.call_tool('open_project', {})
+            opened = StateResponse.model_validate(reply.structured_content)
+            question = opened.current_question
+            assert question is not None, 'Start with a fresh demo database.'
+
+            reply = await client.call_tool('apply_answer', {
+                'answer': 'accept',
+                'question_id': question.question_id,
+                'expected_revision': opened.session_revision,
+                'source': 'local-demo',
+                'basis': 'The selected observation is valid for this example.',
+            })
+            updated = StateResponse.model_validate(reply.structured_content)
+            assert updated.current_question is None
+            assert updated.authorization is None
+            assert updated.session_revision == opened.session_revision + 1
+
+            reply = await client.call_tool('check_readiness', {})
+            readiness = ReadinessResponse.model_validate(reply.structured_content)
+            assert not readiness.ready and readiness.evidence_mode == 'demo'
+            decision = updated.decisions[-1]
+            print(f'{updated.project_id} / {updated.session_id}')
+            print(f'revision: {opened.session_revision} -> {updated.session_revision}')
+            print(f'decision: {decision.answer} ({decision.source})')
+            print(f'ready: {readiness.ready} ({readiness.evidence_mode})')
+
+
+    asyncio.run(main())
+    PY
+    ```
+
+3. Сравните вывод:
+
+    ```text
+    kt-02-control-scenario / kt-02-demo
+    revision: 1 -> 2
+    decision: accept (mcp:unverified:local-demo)
+    ready: False (demo)
+    ```
+
+4. В первом терминале нажмите `Ctrl+C` и дождитесь завершения сервера. Для повторного прогона
+    создайте новый временный каталог. Если снимки больше не нужны, удалите только каталог,
+    созданный в этом примере и указанный в `$demo_dir`.
+
+**Результат:** отдельный клиент сохранил решение в SQLite. Вопрос закрылся.
+Правило еще не утверждено. Проверки не запускались. Сервис вернул `authorization: null`.
+
+## После подключения { #next-steps }
+
+- При ошибке соединения проверьте адрес `/mcp`, порт и журнал первого терминала.
+- При конфликте редакции получите состояние через `open_project` с той же парой и просмотрите
+  вопрос до принятия нового решения. См. [ошибки инструментов](../reference/mcp.md#tool-errors).
+- Для публикации результатов проверок по файлам проекта используйте
+  [доверенный Python API](../development/api-reference/index.md#native-api).
+  Демонстрационный MCP-инструмент `record_prepared_checks` не выполняет такую подготовку.

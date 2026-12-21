@@ -1,0 +1,38 @@
+<svg class="rich-terminal" viewBox="0 0 714 297" xmlns="http://www.w3.org/2000/svg">
+  <!-- Viewport fragments from the original Rich terminal capture. -->
+  <style>
+    .terminal-2058361580-matrix {
+        font-family: Fira Code, monospace;
+        font-size: 20px;
+        line-height: 24.4px;
+        font-variant-east-asian: full-width;
+    }
+    .terminal-2058361580-r2 { fill: #e0e0e0 }
+  </style>
+  <defs>
+    <clipPath id="terminal-2058361580-line-6"><rect x="0" y="147.9" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-2058361580-line-9"><rect x="0" y="221.1" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-2058361580-line-12"><rect x="0" y="294.3" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-2058361580-line-17"><rect x="0" y="416.3" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-2058361580-line-18"><rect x="0" y="440.7" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-2058361580-line-19"><rect x="0" y="465.1" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-2058361580-line-20"><rect x="0" y="489.5" width="1073.6" height="24.65"/></clipPath>
+  </defs>
+  <svg y="0" width="714" height="176" viewBox="9 185 714 176" overflow="hidden">
+    <rect x="9" y="185" width="714" height="176" fill="#121212"/>
+    <g class="terminal-2058361580-matrix" transform="translate(9, 41)">
+      <text class="terminal-2058361580-r2" x="12.2" y="166.4" textLength="219.6" clip-path="url(#terminal-2058361580-line-6)">Question:&#160;resolved</text>
+      <text class="terminal-2058361580-r2" x="12.2" y="239.6" textLength="207.4" clip-path="url(#terminal-2058361580-line-9)">Decisions:&#160;accept</text>
+      <text class="terminal-2058361580-r2" x="12.2" y="312.8" textLength="488" clip-path="url(#terminal-2058361580-line-12)">Readiness:&#160;blocked&#160;(evidence&#160;mode:&#160;demo)</text>
+    </g>
+  </svg>
+  <svg y="188" width="714" height="109" viewBox="9 453 714 109" overflow="hidden">
+    <rect x="9" y="453" width="714" height="109" fill="#121212"/>
+    <g class="terminal-2058361580-matrix" transform="translate(9, 41)">
+      <text class="terminal-2058361580-r2" x="12.2" y="434.8" textLength="122" clip-path="url(#terminal-2058361580-line-17)">Artifacts:</text>
+      <text class="terminal-2058361580-r2" x="12.2" y="459.2" textLength="683.2" clip-path="url(#terminal-2058361580-line-18)">verification_set_revision:&#160;blocked&#160;(artifact&#160;revision&#160;3)</text>
+      <text class="terminal-2058361580-r2" x="12.2" y="483.6" textLength="561.2" clip-path="url(#terminal-2058361580-line-19)">approved_rule:&#160;committed&#160;(artifact&#160;revision&#160;3)</text>
+      <text class="terminal-2058361580-r2" x="12.2" y="508" textLength="305" clip-path="url(#terminal-2058361580-line-20)">Approved&#160;rule&#160;revision:&#160;2</text>
+    </g>
+  </svg>
+</svg>

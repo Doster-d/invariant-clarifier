@@ -1,75 +1,200 @@
+# Проверка документации на Zensical 0.1.7.
+# Все 106 HTML-страниц проверены в Chromium: 390 и 1440 px, светлая и темная темы.
+# Строгая сборка проверила навигацию и якоря. Проверка ссылок охватила 42 внешних адреса.
+# Сценарии продукта запускали на Linux с синтетическими данными.
+# Статус verified относится к указанным проверкам страницы, без оценки результатов исследования.
 pages:
   index.md:
-    status: draft
-    evidence: ["Содержание сверено с README.md, ROADMAP.md и архитектурными материалами; Zensical build и браузерная проверка не выполнялись."]
-  introduction/index.md:
-    status: draft
-    evidence: ["Содержание сверено с README.md и docs/README.md; рендер не проверен."]
-  introduction/functional-overview.md:
-    status: draft
-    evidence: ["Содержание сверено с docs/research/problem.md, ROADMAP.md и SRS; рендер не проверен."]
-  introduction/technology-overview.md:
-    status: draft
-    evidence: ["Содержание сверено с pyproject.toml и SAD; совместимость Python 3.14 не проверена."]
-  introduction/glossary.md:
-    status: draft
-    evidence: ["Термины сверены с SRS, SAD и контрактом первого инкремента."]
-  introduction/license.md:
-    status: draft
-    evidence: ["Содержание сверено с LICENSE, THIRD_PARTY_NOTICES.md и архитектурными заметками."]
+    status: verified
+    evidence:
+      - "src/invariant_clarification/demo.py; запись встроенной демонстрации; главные маршруты сайта."
   quickstart/index.md:
-    status: draft
-    evidence: ["Команды сверены с CONTRIBUTING.md; запуск не выполнялся на этой странице."]
+    status: verified
+    evidence:
+      - "Встроенная демонстрация и команды первого запуска."
   quickstart/first-run.md:
-    status: draft
-    evidence: ["Команды сверены с CONTRIBUTING.md и README.md; отдельный smoke-run не выполнялся."]
+    status: verified
+    evidence:
+      - "Linux PTY: принятие примера, утверждение и повторное открытие временной базы. Вкладку PowerShell проверили только в браузере."
   installation/index.md:
-    status: draft
-    evidence: ["Содержание сверено с docs/SETUP.md."]
+    status: verified
+    evidence:
+      - "README.md, CONTRIBUTING.md и pyproject.toml."
   installation/requirements.md:
-    status: draft
-    evidence: ["Версии сверены с pyproject.toml, README.md и архитектурным документом."]
+    status: verified
+    evidence:
+      - "pyproject.toml, uv.lock и конфигурация CI. Проверку других платформ не проводили."
   installation/install.md:
-    status: draft
-    evidence: ["Команды сверены с CONTRIBUTING.md и docs/SETUP.md."]
-  architecture/index.md:
-    status: draft
-    evidence: ["Содержание сверено с docs/architecture/SAD.md."]
-  architecture/overview.md:
-    status: draft
-    evidence: ["Диаграмма сверена с SAD; Zensical rendering не проверен."]
-  development/index.md:
-    status: draft
-    evidence: ["Ссылки сверены с навигацией docs-site."]
-  development/getting-started.md:
-    status: draft
-    evidence: ["Команды сверены с CONTRIBUTING.md и docs/QUALITY_GATES.md."]
-  development/testing.md:
-    status: draft
-    evidence: ["Reqstool IDs и проверки сверены с реестрами и локальными командами."]
-  security/index.md:
-    status: draft
-    evidence: ["Содержание сверено с SAD и docs/research/experiment-protocol.md."]
-  security/overview.md:
-    status: draft
-    evidence: ["Ограничения сверены с SAD и протоколом эксперимента."]
+    status: verified
+    evidence:
+      - "Linux: uv sync --locked в новом окружении и запуск CLI --help. Команды PowerShell не запускали."
+  usage/index.md:
+    status: verified
+    evidence:
+      - "Панели и клавиши терминального интерфейса; маршруты руководства."
+  usage/session.md:
+    status: verified
+    evidence:
+      - "Linux PTY: открытие, перечитывание и повторное открытие временной базы."
+  usage/decisions.md:
+    status: verified
+    evidence:
+      - "Linux PTY: принятие, отклонение, отсрочка, предложение и утверждение. Снимки реального интерфейса."
+  guides/index.md:
+    status: verified
+    evidence:
+      - "Границы встроенной демонстрации и подготовки проверок для файлов проекта."
+  guides/prepare-checks.md:
+    status: verified
+    evidence:
+      - "Интеграционные прогоны подготовки: ожидаемое нарушение, отрицательные исходы, версии и привязка свидетельства."
+  guides/git-workspace.md:
+    status: verified
+    evidence:
+      - "Прогон на временном Git-репозитории: локальный коммит, исключенные файлы, повторное открытие."
+  integrations/index.md:
+    status: verified
+    evidence:
+      - "Распределение ответственности сверено с точками входа адаптеров."
+  integrations/mcp.md:
+    status: verified
+    evidence:
+      - "Локальный прогон сервера и клиента с отдельной базой; изменение редакции сессии и чтение состояния."
+  integrations/reqstool.md:
+    status: verified
+    evidence:
+      - "Интеграционные прогоны чтения версий, связей требования и сценариев проверки."
+  integrations/specmgr.md:
+    status: verified
+    evidence:
+      - "Интеграционный прогон утвержденной правки тела документа и отрицательных исходов."
+  integrations/openspec.md:
+    status: verified
+    evidence:
+      - "Интеграционный прогон проверки ссылок в tasks.md. Внешний OpenSpec CLI не входит в этот сценарий."
+  integrations/cel.md:
+    status: verified
+    evidence:
+      - "Исходный код исполнителя и прогон проверки вердиктов на синтетических данных."
+  integrations/pytest.md:
+    status: verified
+    evidence:
+      - "Интеграционный прогон внешнего pytest и проверки квитанции запуска."
+  integrations/git.md:
+    status: verified
+    evidence:
+      - "Прогон локальной публикации и проверка состава коммита в отдельном репозитории."
+  reference/index.md:
+    status: verified
+    evidence:
+      - "Точки входа CLI, Python и MCP; ссылки на справочник."
+  reference/cli.md:
+    status: verified
+    evidence:
+      - "Реальный вывод CLI --help, tui --help и mcp --help; запуск обеих команд в Linux."
+  reference/mcp.md:
+    status: verified
+    evidence:
+      - "Транспорт, модели ответов, проверки локального клиента и реальные ответы сервера."
+  reference/python.md:
+    status: verified
+    evidence:
+      - "Выполнение примера ядра и истории SQLite; сверка имен с публичными экспортами и автосправочником."
   troubleshooting/index.md:
-    status: draft
-    evidence: ["Ссылки сверены с навигацией docs-site."]
+    status: verified
+    evidence:
+      - "Сверка рекомендуемых маршрутов диагностики с зависимыми руководствами."
   troubleshooting/common.md:
-    status: draft
-    evidence: ["Состояния сверены с текущим репозиторием и pyproject.toml."]
+    status: verified
+    evidence:
+      - "Коды диагностики сверены с сервисом, восстановление сессии проверено в демонстрации. Снимок из реального TUI."
+  architecture/index.md:
+    status: verified
+    evidence:
+      - "Границы текущих компонентов и целевой архитектуры сверены с исходным кодом и SAD."
+  architecture/overview.md:
+    status: verified
+    evidence:
+      - "Точки входа, сервис, хранилище, внешние процессы и режимы сверены с исходным кодом."
+  architecture/state.md:
+    status: verified
+    evidence:
+      - "Снимки SQLite, история, фиксация Git и условия восстановления сверены с сервисом и тестами восстановления."
+  architecture/target.md:
+    status: verified
+    evidence:
+      - "Целевые роли и ограничения сверены с SAD и ROADMAP.md. Страница описывает планы."
+  security/index.md:
+    status: verified
+    evidence:
+      - "Границы доступа разделены по клиентам и месту исполнения."
+  security/overview.md:
+    status: verified
+    evidence:
+      - "Проверки путей, локальный транспорт, доверенный код и хранение сверены с реализацией и протоколом эксперимента."
+  development/index.md:
+    status: verified
+    evidence:
+      - "Маршруты разработчика сверены с CONTRIBUTING.md и командной оболочкой проекта."
+  development/getting-started.md:
+    status: verified
+    evidence:
+      - "Порядок установки, сборки и изменения сверены с pyproject.toml, Makefile и CONTRIBUTING.md."
+  development/testing.md:
+    status: verified
+    evidence:
+      - "Сверены реестры требований и команды проверок. make spec-check выполнена локально."
+  development/manual-acceptance.md:
+    status: verified
+    evidence:
+      - "Синтетический прогон TUI и MCP, публикация в отдельном Git-репозитории, повторное открытие и конфликт редакций. Ручную приемку исследования не регистрировали."
+  development/documentation.md:
+    status: verified
+    evidence:
+      - "Выполнены make docs-nav, docs-nav-check, docs-api и docs-check. Развертывание GitHub Pages не запускали."
+  development/api-reference/index.md:
+    status: verified
+    evidence:
+      - "Страницы модулей видны в навигации. Сигнатуры сопоставлены с экспортами."
+  development/api-reference/guide.md:
+    status: verified
+    evidence:
+      - "Сверка моделей, редакций и вердиктов с исходным кодом и примером Python API."
+  introduction/index.md:
+    status: verified
+    evidence:
+      - "Сценарии применения и ограничения сверены с демонстрацией и точками входа."
+  introduction/functional-overview.md:
+    status: verified
+    evidence:
+      - "Матрица возможностей сверена с реализацией и результатами прогонов."
+  introduction/technology-overview.md:
+    status: verified
+    evidence:
+      - "Технологии сверены с pyproject.toml, uv.lock и точками вызова адаптеров."
+  introduction/glossary.md:
+    status: verified
+    evidence:
+      - "Термины сверены с предметными моделями, пользовательскими сценариями и договоренностями о языке."
+  introduction/license.md:
+    status: verified
+    evidence:
+      - "LICENSE и THIRD_PARTY_NOTICES.md."
   project-status/index.md:
-    status: draft
-    evidence: ["Содержание сверено с ROADMAP.md и SAD."]
+    status: verified
+    evidence:
+      - "Канонические ссылки и различие между реализацией, экспериментом и его результатами сверены с EPP и протоколом."
   project-status/lifecycle.md:
-    status: draft
-    evidence: ["Жизненные циклы сверены с SAD."]
+    status: verified
+    evidence:
+      - "Планируемые состояния сверены с SAD и ROADMAP.md; границы работающего сценария – с кодом."
   contracts/index.md:
-    status: draft
-    evidence: ["Ссылки сверены с контрактом первого инкремента."]
+    status: verified
+    evidence:
+      - "Источник и область каждого контракта сверены с утвержденными материалами."
   contracts/first-increment.md:
-    status: draft
-    evidence: ["Содержание сверено с docs/architecture/first-increment-contract.md и контрольным сценарием."]
+    status: verified
+    evidence:
+      - "Выбор вопроса, данные и вердикты сверены с реализацией, историческим контрактом и наблюдаемым результатом демонстрации."
 unknown: {}
 unplanned: {}

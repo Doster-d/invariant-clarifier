@@ -4,6 +4,7 @@ language: ru
 site_name: Invariant Clarifier
 repo_url: https://github.com/Doster-d/invariant-clarifier
 unreleased: true
+# Порядок и состав страниц определяет docs-site/docs-outline.yaml.
 profiles: [service]
 capabilities:
   licensing:
@@ -13,70 +14,49 @@ capabilities:
     state: present
     evidence: [pyproject.toml, src/invariant_clarification]
   public-code-api:
-    state: unknown
-    reason: Публичный прикладной API еще не определен; текущий пакет содержит только каркас.
+    state: present
+    evidence: [src/invariant_clarification/__init__.py, src/invariant_clarification/service/api.py]
   domain-workflow:
-    state: unknown
-    reason: Жизненные циклы определены в архитектуре, но код ядра еще не реализован.
+    state: present
+    evidence: [src/invariant_clarification/session/aggregate.py, tests/unit/test_core_acceptance.py]
   data-schema:
-    state: unknown
-    reason: JSON Schema предусмотрена архитектурой, но контракты продукта еще не реализованы.
+    state: present
+    evidence: [src/invariant_clarification/service/models.py, src/invariant_clarification/session/serialization.py]
   sql:
-    state: unknown
-    reason: SQLite принято в целевой архитектуре, но текущий код не создает базу данных.
+    state: present
+    evidence: [src/invariant_clarification/persistence/schema.py, tests/integration/test_storage.py]
   filesystem:
-    state: unknown
-    reason: Рабочий проект использует файлы, но правила хранения состояния еще не реализованы.
+    state: present
+    evidence: [src/invariant_clarification/persistence/workspace, tests/integration/test_workspace_service.py]
   mcp-server:
-    state: unknown
-    reason: MCP-сервер входит в P1, но текущий репозиторий содержит только конфигурацию внешних MCP-инструментов.
+    state: present
+    evidence: [src/invariant_clarification/service/transport.py, tests/integration/test_loopback.py]
   mcp-client:
-    state: unknown
-    reason: MCP-клиент входит в целевую архитектуру, но прикладной клиент еще не реализован.
+    state: present
+    evidence: [src/invariant_clarification/tui/client.py, tests/integration/test_local_clients.py]
   tui:
-    state: unknown
-    reason: TUI входит в P1, но прикладной TUI еще не реализован.
+    state: present
+    evidence: [src/invariant_clarification/tui/app.py, tests/integration/test_terminal_app.py]
   llm:
-    state: unknown
-    reason: LLM-операции определены в архитектуре, но адаптер и рабочий сценарий еще не реализованы.
+    state: absent
+    reason: В текущем приложении нет вызовов языковой модели. Дорожная карта относит их к этапу 04.
   external-integration:
-    state: unknown
-    reason: Интеграции SpecMgr, Reqstool и OpenSpec определены как целевые границы, но прикладной оркестратор еще не реализован.
+    state: present
+    evidence: [src/invariant_clarification/reqstool_binding.py, src/invariant_clarification/specmgr_artifacts.py, src/invariant_clarification/native_preparation]
   self-hosted:
-    state: unknown
-    reason: Локальный сервис выбран целевой архитектурой, но способ запуска сервиса еще не реализован.
+    state: present
+    evidence: [src/invariant_clarification/cli.py, src/invariant_clarification/service/transport.py]
   container:
     state: absent
     evidence: ["В репозитории отсутствуют Dockerfile и compose-файлы текущей ревизии"]
   cli:
-    state: absent
-    evidence: ["В pyproject.toml отсутствуют console scripts текущей ревизии"]
+    state: present
+    evidence: [pyproject.toml, src/invariant_clarification/cli.py, tests/unit/test_cli.py]
   rest:
     state: absent
     evidence: ["В текущем исходном коде отсутствуют HTTP-маршруты REST"]
   web-ui:
     state: absent
     evidence: ["В текущем репозитории отсутствует web frontend"]
-extra_sections:
-  - id: project-status
-    title: Состояние проекта
-    type: landing
-    summary: Что реализовано и какие состояния поддерживаются
-    pages:
-      - id: lifecycle
-        title: Жизненные циклы
-        type: states
-        summary: Целевая модель состояний проекта, изменений и свойств
-        profiles: [service]
-  - id: contracts
-    title: Контракты
-    type: landing
-    summary: Контракт первого инкремента и формат наблюдений
-    pages:
-      - id: first-increment
-        title: Первый инкремент
-        type: format
-        summary: Наблюдения, вердикты и операции ядра
-        profiles: [service]
 exclude:
   architecture/decisions: Архитектурные решения хранятся в SpecMgr и SAD до отдельной публикации.

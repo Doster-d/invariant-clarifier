@@ -1,17 +1,21 @@
 [project]
 site_name = "Invariant Clarifier"
+site_url = "https://doster-d.github.io/invariant-clarifier/"
 docs_dir = "docs"
 site_dir = "site"
 strict = true
 extra_css = ["assets/stylesheets/docs.css"]
+
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true
 
 [project.theme]
 variant = "modern"
 language = "ru"
 font = false
 features = [
-  "navigation.tabs", "navigation.sections", "navigation.indexes",
-  "navigation.top", "navigation.path", "navigation.footer",
+  "navigation.indexes", "navigation.top", "navigation.path", "navigation.footer",
   "content.code.copy", "content.tabs.link", "search.highlight", "toc.follow",
 ]
 

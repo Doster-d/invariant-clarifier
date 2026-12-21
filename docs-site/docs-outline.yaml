@@ -5,58 +5,139 @@ site_name: Invariant Clarifier
 repo_url: https://github.com/Doster-d/invariant-clarifier
 unreleased: true
 sections:
-- id: introduction
-  title: Введение
-  type: landing
-  summary: Назначение, область применения и ограничения
-  pages:
-  - id: functional-overview
-    title: Функциональный обзор
-    type: overview
-    summary: Задачи, функции, пользователи и ограничения
-  - id: technology-overview
-    title: Технологический обзор
-    type: tech-overview
-    summary: Стек и зависимости
-  - id: glossary
-    title: Терминология
-    type: glossary
-    summary: Термины предметной области
-  - id: license
-    title: Лицензии
-    type: policy
-    summary: Условия использования и зависимости
 - id: quickstart
   title: Быстрый старт
   type: landing
-  summary: Первый проверяемый результат
+  summary: Первый результат в терминале
   pages:
   - id: first-run
-    title: Первый запуск
+    title: Согласовать первое правило
     type: quickstart
-    summary: Минимальный рабочий сценарий
+    summary: Демонстрация удаления повторов с сохранением результата
 - id: installation
   title: Установка
   type: landing
-  summary: Требования, получение и запуск продукта
+  summary: Получение и запуск продукта
   pages:
   - id: requirements
     title: Системные требования
     type: install
-    summary: Поддерживаемые версии и зависимости
+    summary: Версии Python, платформы и зависимости
   - id: install
-    title: Установка
+    title: Установить из репозитория
     type: install
-    summary: Способы получения и проверки работоспособности
+    summary: Установка и проверка команды запуска
+- id: usage
+  title: Руководство пользователя
+  type: landing
+  summary: Работа с сессией в терминале
+  pages:
+  - id: session
+    title: Открыть и восстановить сессию
+    type: task
+    summary: Сохранение и повторное открытие базы
+  - id: decisions
+    title: Сравнить трактовки и принять решение
+    type: task
+    summary: Вопрос, ответ, утверждение и готовность проверок
+- id: guides
+  title: Практические руководства
+  type: landing
+  summary: Проверки и работа с файлами проекта
+  pages:
+  - id: prepare-checks
+    title: Подготовить проверку Python-функции
+    type: task
+    summary: Проверка CEL и pytest, ожидаемое нарушение и привязка версий
+  - id: git-workspace
+    title: Зафиксировать согласованные файлы
+    type: task
+    summary: Подготовка локального коммита и проверка его привязки
+- id: integrations
+  title: Интеграции
+  type: landing
+  summary: Внешние инструменты и границы обмена
+  pages:
+  - id: mcp
+    title: MCP
+    type: integration
+    summary: Подключение внешнего клиента к локальному сервису
+  - id: reqstool
+    title: Reqstool
+    type: integration
+    summary: Версии требований и сценарии проверки
+  - id: specmgr
+    title: SpecMgr
+    type: integration
+    summary: Согласованные вопросы и решения
+  - id: openspec
+    title: OpenSpec
+    type: integration
+    summary: Задачи изменения и ссылки на требования
+  - id: cel
+    title: CEL
+    type: integration
+    summary: Вычисление вердикта по наблюдению
+  - id: pytest
+    title: pytest
+    type: integration
+    summary: Внешнее выполнение теста и сбор свидетельств
+  - id: git
+    title: Git
+    type: integration
+    summary: Локальная фиксация файлов и контроль изменений
+- id: reference
+  title: Справочник
+  type: landing
+  summary: Команды, интерфейсы и форматы
+  pages:
+  - id: cli
+    title: Команды терминала
+    type: command
+    summary: Синтаксис команд и параметры запуска
+  - id: mcp
+    title: Инструменты MCP
+    type: api
+    summary: Операции, запросы, ответы и ошибки
+  - id: python
+    title: Интерфейсы Python
+    type: api
+    summary: Точки входа, форматы и сгенерированный API
+- id: troubleshooting
+  title: Устранение неисправностей
+  type: landing
+  summary: Диагностика по симптому и восстановление
+  pages:
+  - id: common
+    title: Диагностика и восстановление
+    type: troubleshooting
+    summary: Запуск, конкурирующая запись, база данных и Git
 - id: architecture
   title: Архитектура
   type: landing
-  summary: Компоненты, зависимости и решения
+  summary: Текущие компоненты, состояние и планы
   pages:
   - id: overview
-    title: Архитектурный обзор
+    title: Текущая архитектура
     type: architecture
-    summary: Контекст, компоненты, интерфейсы
+    summary: Интерфейсы, локальный сервис и выполнение проверок
+  - id: state
+    title: Состояние и восстановление
+    type: states
+    summary: Редакции, хранение и порядок восстановления после сбоя
+  - id: target
+    title: Целевая архитектура
+    type: architecture
+    summary: Запланированные компоненты и границы реализации
+- id: security
+  title: Безопасность
+  type: landing
+  summary: Границы доверия, доступ и защита данных
+  pages:
+  - id: overview
+    title: Границы доступа и исполнения
+    type: policy
+    summary: Локальные клиенты, Python, файлы и хранение
 - id: development
   title: Разработка
   type: landing
@@ -65,58 +146,70 @@ sections:
   - id: getting-started
     title: Начало разработки
     type: developer-guide
-    summary: Сборка, окружение, отладка и тесты
+    summary: Окружение, пакет, сборка и вклад в проект
   - id: testing
-    title: Тестирование
+    title: Проверки кода и требований
     type: test-guide
-    summary: Типы тестов, запуск, fixtures и критерии
+    summary: Виды тестов, запуск и прослеживаемость
   - id: manual-acceptance
     title: Ручной протокол приемки
     type: test-guide
-    summary: Полный сценарий через Streamable HTTP и TUI
+    summary: Сценарий через локальный MCP и терминальный интерфейс
+  - id: documentation
+    title: Сборка документации
+    type: developer-guide
+    summary: Навигация, справочник, проверка и публикация сайта
   - id: api-reference
-    title: Справочник API
+    title: Python API
     type: landing
-    summary: Автоматически собранный публичный Python API
+    summary: Практическое использование и сигнатуры из исходного кода
     pages:
     - id: guide
-      title: Как читать справочник
+      title: Модели и форматы Python API
       type: api
-      summary: Группы модулей, сигнатуры и Google-style docstring
-      generated: false
-- id: security
-  title: Безопасность
+      summary: Входные модели, вердикты и редакции
+    - id: invariant_clarification
+      title: Модули Python
+      type: generated-reference
+      summary: Сигнатуры и описания из исходного кода
+      generated: true
+      generated_directory: true
+- id: introduction
+  title: О продукте
   type: landing
-  summary: Границы доверия, доступ и защита данных
+  summary: Назначение, область применения и ограничения
   pages:
-  - id: overview
-    title: Модель безопасности
+  - id: functional-overview
+    title: Область применения
+    type: overview
+    summary: Возможности, пользователи и ограничения
+  - id: technology-overview
+    title: Технологии
+    type: tech-overview
+    summary: Компоненты, библиотеки и внешние инструменты
+  - id: glossary
+    title: Терминология
+    type: glossary
+    summary: Термины предметной области
+  - id: license
+    title: Лицензии
     type: policy
-    summary: Активы, границы доверия и ограничения
-- id: troubleshooting
-  title: Устранение неисправностей
-  type: landing
-  summary: Симптомы, причины, проверяемые решения
-  pages:
-  - id: common
-    title: Диагностика
-    type: troubleshooting
-    summary: Подтвержденные проблемы и способы проверки
+    summary: Условия использования и зависимости
 - id: project-status
-  title: Состояние проекта
+  title: Исследование и развитие
   type: landing
-  summary: Что реализовано и какие состояния поддерживаются
+  summary: Метод исследования, границы разработки и дальнейшее развитие
   pages:
   - id: lifecycle
-    title: Жизненные циклы
+    title: Планируемые жизненные циклы
     type: states
     summary: Целевая модель состояний проекта, изменений и свойств
 - id: contracts
   title: Контракты
   type: landing
-  summary: Контракт первого инкремента и формат наблюдений
+  summary: Источники и области действия контрактов
   pages:
   - id: first-increment
-    title: Первый инкремент
+    title: Контракт первого инкремента
     type: format
     summary: Наблюдения, вердикты и операции ядра

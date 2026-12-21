@@ -123,6 +123,9 @@ sort_by_size = true
 respect-gitignore = true
 exclude = ["docs/presentation/examples/**", "docs-site/docs/SUMMARY.md", ".venv/**", "dist/**"]
 
+[tool.rumdl.per-file-flavor]
+"docs-site/docs/**/*.md" = "mkdocs"
+
 [tool.rumdl.MD013]
 line-length = 100
 code-blocks = false

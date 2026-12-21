@@ -51,7 +51,10 @@ def _render_entry(outline_entry: OutlineEntry, prefix: str, level: int) -> list[
             f'{indentation}  - [{title}]({path}/index.md)',
             *_navigation(children, f'{path}/', level + 1),
         ]
-    path += '.md' if level else '/index.md'
+    if outline_entry.get('generated_directory') is True:
+        path = f'{path}/'
+    else:
+        path += '.md' if level else '/index.md'
     return [f'{indentation}- [{title}]({path})']
 
 

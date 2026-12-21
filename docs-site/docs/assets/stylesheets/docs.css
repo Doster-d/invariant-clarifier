@@ -1,6 +1,27 @@
 /* Только локальные стили. Не подменяют оформление темы. */
-.md-typeset figure { margin: 1.4em auto; max-width: 100%; }
-.md-typeset figure img { max-width: 100%; height: auto; }
-.md-typeset figcaption { font-size: .85em; }
-.md-typeset video { max-width: 100%; height: auto; display: block; margin: 1em auto; }
-.md-typeset .doc-capture img { border: 1px solid var(--md-default-fg-color--lightest); border-radius: .3rem; }
+.md-typeset figure {
+  margin: 1.4em auto;
+  max-width: 100%;
+}
+
+.md-typeset figure img {
+  height: auto;
+  max-width: 100%;
+}
+
+.md-typeset figcaption {
+  font-size: .85em;
+  margin-top: .5em;
+}
+
+.md-typeset video {
+  display: block;
+  height: auto;
+  margin: 0 auto;
+  width: min(100%, 46rem);
+}
+
+.md-typeset .doc-capture img {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: .3rem;
+}

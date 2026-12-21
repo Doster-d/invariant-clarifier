@@ -5,9 +5,10 @@ description: Лицензия проекта и внешние материал�
 
 # Лицензии
 
-Собственный код и документация проекта распространяются по лицензии MIT. Условия внешних материалов
-перечислены в
-[`THIRD_PARTY_NOTICES.md`](https://github.com/Doster-d/invariant-clarifier/blob/main/THIRD_PARTY_NOTICES.md).
+Код, конфигурация и документация Invariant Clarifier распространяются по лицензии
+[MIT](https://github.com/Doster-d/invariant-clarifier/blob/main/LICENSE).
 
-SpecMgr имеет лицензию AGPL-3.0-or-later. Совместимость лицензий проверяется для фактической схемы
-поставки и интеграции.
+Для материалов, перечисленных в
+[`THIRD_PARTY_NOTICES.md`](https://github.com/Doster-d/invariant-clarifier/blob/main/THIRD_PARTY_NOTICES.md),
+действуют указанные там условия. Условия отдельных инструментов уточняйте в их репозиториях.
+Обзор этих инструментов см. в разделе [Интеграции](../integrations/index.md).

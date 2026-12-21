@@ -1,0 +1,31 @@
+<svg class="rich-terminal" viewBox="0 0 740 259" xmlns="http://www.w3.org/2000/svg">
+  <!-- Viewport fragments from the original Rich terminal capture. -->
+  <style>
+    .terminal-1856345084-matrix {
+        font-family: Fira Code, monospace;
+        font-size: 20px;
+        line-height: 24.4px;
+        font-variant-east-asian: full-width;
+    }
+    .terminal-1856345084-r2 { fill: #e0e0e0 }
+  </style>
+  <defs>
+    <clipPath id="terminal-1856345084-line-5"><rect x="0" y="123.5" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-1856345084-line-6"><rect x="0" y="147.9" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-1856345084-line-9"><rect x="0" y="221.1" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-1856345084-line-12"><rect x="0" y="294.3" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-1856345084-line-13"><rect x="0" y="318.7" width="1073.6" height="24.65"/></clipPath>
+    <clipPath id="terminal-1856345084-line-14"><rect x="0" y="343.1" width="1073.6" height="24.65"/></clipPath>
+  </defs>
+  <svg y="0" width="740" height="259" viewBox="9 155 740 259" overflow="hidden">
+    <rect x="9" y="155" width="740" height="259" fill="#121212"/>
+    <g class="terminal-1856345084-matrix" transform="translate(9, 41)">
+      <text class="terminal-1856345084-r2" x="12.2" y="142" textLength="622.2" clip-path="url(#terminal-1856345084-line-5)">Question:&#160;{&#x27;input&#x27;:&#160;[1,&#160;2,&#160;2,&#160;3],&#160;&#x27;result&#x27;:&#160;[1,&#160;3]}</text>
+      <text class="terminal-1856345084-r2" x="12.2" y="166.4" textLength="244" clip-path="url(#terminal-1856345084-line-6)">Verdicts:&#160;C1=F,&#160;C2=P</text>
+      <text class="terminal-1856345084-r2" x="12.2" y="239.6" textLength="195.2" clip-path="url(#terminal-1856345084-line-9)">Decisions:&#160;defer</text>
+      <text class="terminal-1856345084-r2" x="12.2" y="312.8" textLength="488" clip-path="url(#terminal-1856345084-line-12)">Readiness:&#160;blocked&#160;(evidence&#160;mode:&#160;demo)</text>
+      <text class="terminal-1856345084-r2" x="12.2" y="337.2" textLength="146.4" clip-path="url(#terminal-1856345084-line-13)">Diagnostics:</text>
+      <text class="terminal-1856345084-r2" x="12.2" y="361.6" textLength="707.6" clip-path="url(#terminal-1856345084-line-14)">open_question:&#160;Resolve&#160;the&#160;current&#160;clarification&#160;question.</text>
+    </g>
+  </svg>
+</svg>

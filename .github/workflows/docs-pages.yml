@@ -61,7 +61,6 @@ jobs:
       - name: Check generated navigation
         run: uv run --locked python scripts/generate_docs_navigation.py --check
 
-
       - name: Install documentation dependencies
         working-directory: docs-site
         run: uv sync --locked
@@ -69,6 +68,13 @@ jobs:
       - name: Build documentation
         working-directory: docs-site
         run: uv run --locked zensical build --strict --config-file zensical.toml
+
+      - name: Check published API navigation and demo media
+        run: |
+          api=development/api-reference/invariant_clarification/service
+          test -s "docs-site/site/$api/index.html"
+          grep -Eq "href=\"(\./)?$api/\"" docs-site/site/index.html
+          test -s docs-site/site/assets/media/tui/clarification-demo.mp4
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
