@@ -272,7 +272,8 @@ docs_check() {
         return 1
     fi
     build_latexmk ppp -g -Werror
-    build_latexmk presentation -g -Werror
+    build_latexmk presentation -g -Werror -jobname=main-check \
+        -usepretex='\def\PresentationCheck{1}'
     build_latexmk plan -g -Werror
     build_latexmk srs -g -Werror
 }

@@ -29,10 +29,11 @@ make setup
 
 ## Документы LaTeX
 
-Для сборки документов установите XeLaTeX. Презентации нужен шрифт
-[HSE Sans](https://www.hse.ru/info/brandbook/#font). Для PPP, EPP и ТЗ нужны latexmk и Cambria или
-Tinos. Для индивидуального плана нужен Tinos для кириллицы. Aptos используется как основной шрифт
-при его наличии.
+Для сборки документов установите XeLaTeX. Для `make presentation` нужен шрифт
+[HSE Sans](https://www.hse.ru/info/brandbook/#font). Если его нет, `make docs-check` собирает
+проверочную копию с Carlito в `docs/presentation/build/main-check.pdf`.
+Для PPP, EPP и ТЗ нужны latexmk и Cambria или Tinos. Для индивидуального плана нужен Tinos для
+кириллицы. Aptos используется как основной шрифт при его наличии.
 
 На Windows установите MiKTeX, нужные пакеты и Perl для latexmk (например,
 [Strawberry Perl](https://strawberryperl.com/)). Перезапустите VS Code и терминал после установки.

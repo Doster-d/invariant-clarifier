@@ -7,7 +7,14 @@
 \usepackage{HSE-theme/beamerthemeHSE}
 \usepackage[english,russian]{babel}
 \usepackage[no-math]{fontspec}
-\setsansfont{HSE Sans}
+\newcommand{\PresentationFont}{HSE Sans}
+\ifdefined\PresentationCheck
+  \IfFontExistsTF{HSE Sans}{}{%
+    \renewcommand{\PresentationFont}{Carlito}%
+    \typeout{Presentation check: using Carlito instead of HSE Sans.}%
+  }
+\fi
+\setsansfont{\PresentationFont}
 % Static Inter instances avoid XeTeX embedding errors with variable system fonts.
 % Inter is proportional; this family is used only for short code fragments.
 \setmonofont{Inter}[
@@ -17,8 +24,8 @@
   BoldFont = Inter-Regular.ttf,
 BoldItalicFont = Inter-Italic.ttf]
 \usepackage{mathspec}
-\setmathsfont(Digits,Latin,Greek)[Numbers={Lining,Proportional}]{HSE Sans}
-\setmathrm[Numbers={Lining,Proportional}]{HSE Sans}
+\setmathsfont(Digits,Latin,Greek)[Numbers={Lining,Proportional}]{\PresentationFont}
+\setmathrm[Numbers={Lining,Proportional}]{\PresentationFont}
 \uselanguage{russian}
 \languagepath{russian}
 \graphicspath{{images/}}

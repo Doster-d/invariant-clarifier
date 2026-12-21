@@ -21,6 +21,10 @@ bash scripts/project.sh presentation
 `build/main.pdf`. Два прохода нужны для общего количества слайдов. На Windows сборка находит MiKTeX
 в PATH или в стандартных каталогах установки.
 
+Команда `make docs-check` проверяет те же слайды и сохраняет их в `build/main-check.pdf`.
+Если HSE Sans не установлен, только для этой проверки используется Carlito. Перед отправкой
+соберите `build/main.pdf` командой `make presentation` и проверьте размещение текста.
+
 По умолчанию `build/main.pdf` содержит 11 слайдов без заметок, в формате 16:9.
 Для отправки используйте название `YYYYMMDD_PPP_Presentation_Alekseev_DA.pdf`, для отдельных
 заметок – `YYYYMMDD_PPP_Notes_Alekseev_DA.pdf`, для краткой карточки –
