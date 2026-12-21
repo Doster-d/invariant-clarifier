@@ -2,6 +2,6 @@
   "name": "invariant-clarifier-mermaid",
   "private": true,
   "dependencies": {
-    "@mermaid-js/mermaid-cli": "11.15.0"
+    "@mermaid-js/mermaid-cli": "12.2.0"
   }
 }

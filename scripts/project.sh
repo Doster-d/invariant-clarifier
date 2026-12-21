@@ -4,6 +4,8 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 readonly ppp_job=PPP_Alekseev_DA epp_job=EPP_Alekseev_DA plan_job=Individual_Project_Plan_Alekseev_DA
 readonly srs_job=SRS_Alekseev_DA
+readonly mermaid_dir="$PWD/scripts/mermaid"
+readonly mermaid_cli="$mermaid_dir/node_modules/.bin/mmdc"
 
 run() {
     uv run --locked "$@"
@@ -183,8 +185,15 @@ render_srs_figures() (
         name=${name%.*}.pdf
         output="build/figures/$name"
         if [[ -f "$source" && -s "$output" && ! "$source" -nt "$output" &&
-            ! ../../scripts/project.sh -nt "$output" ]]; then
+            ! ../../scripts/project.sh -nt "$output" &&
+            ( "$source" != *.mmd || ( ! "$mermaid_dir/package-lock.json" -nt "$output" &&
+            ! "$mermaid_cli" -nt "$output" ) ) ]]; then
             continue
+        fi
+        if [[ -z "$staging" && "$source" == *.mmd ]] &&
+            ! npm ls --prefix "$mermaid_dir" --depth=0 --silent > /dev/null; then
+            echo 'Run npm ci --prefix scripts/mermaid --ignore-scripts from the repository root.' >&2
+            exit 1
         fi
         if [[ -z "$staging" ]]; then
             mkdir -p build/figures
@@ -199,7 +208,7 @@ render_srs_figures() (
                     browser=$(command -v google-chrome-stable || command -v chromium); then
                     export PUPPETEER_EXECUTABLE_PATH="$browser"
                 fi
-                mmdc -i "$source" -o "$temporary" -f
+                "$mermaid_cli" -i "$source" -o "$temporary"
                 ;;
             *.puml)
                 PLANTUML_SECURITY_PROFILE=SANDBOX plantuml -charset UTF-8 -tsvg -pipe < "$source" |
@@ -311,7 +320,8 @@ sync_gitlab() {
 
 
 doctor() {
-    for program in git uv bash make code xelatex latexmk biber mmdc plantuml rsvg-convert; do
+    local program
+    for program in git uv bash make code xelatex latexmk biber node npm "$mermaid_cli" plantuml rsvg-convert; do
         command -v "$program" || echo "$program: MISSING"
     done
     uv python find

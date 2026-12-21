@@ -118,4 +118,4 @@ jobs:
         run: uv sync --locked
       - name: Build LaTeX documents
         shell: bash
-        run: PATH="$GITHUB_WORKSPACE/scripts/mermaid/node_modules/.bin:$PATH" make docs-check
+        run: make docs-check

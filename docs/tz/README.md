@@ -37,8 +37,8 @@ make srs
 ```
 
 Для текста нужны XeLaTeX, latexmk, шрифт Cambria или Tinos и [пакеты TeX](../SETUP.md#документы-latex).
-Для схем нужны Mermaid CLI (`mmdc`) с Chrome или Chromium, PlantUML и `rsvg-convert`.
-Если `mmdc` не находит установленный браузер, укажите путь к нему в `PUPPETEER_EXECUTABLE_PATH`.
+Для схем установите [локальный Mermaid CLI](../SETUP.md#документы-latex), Chrome или Chromium,
+PlantUML и `rsvg-convert`.
 
 Редактируйте исходники в `figures/`: рисунки 1–4 написаны на Mermaid, рисунок 5 – на PlantUML.
 `make srs` создает векторные PDF в `build/figures/` и собирает документ `build/SRS_Alekseev_DA.pdf`.

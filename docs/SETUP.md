@@ -42,11 +42,20 @@ Tinos. Для индивидуального плана нужен Tinos для 
 На Ubuntu зависимости TeX и замену шрифтов можно установить так:
 
 ```bash
-sudo apt-get install -y latexmk biber plantuml librsvg2-bin nodejs npm \
+sudo apt-get install -y latexmk biber plantuml librsvg2-bin \
   texlive-xetex texlive-latex-extra texlive-bibtex-extra texlive-lang-cyrillic \
   fonts-croscore fonts-crosextra-carlito fonts-dejavu-mono
-npm install --global @mermaid-js/mermaid-cli@11.15.0
 ```
+
+Для схем ТЗ установите Node.js 22.13.0 или новее, npm и Chrome или Chromium.
+Из корня репозитория установите Mermaid CLI по зафиксированным версиям:
+
+```bash
+npm ci --prefix scripts/mermaid --ignore-scripts
+```
+
+Сборка использует локальный `mmdc` из `scripts/mermaid/node_modules/.bin`.
+Если браузер не найден, укажите путь к нему в `PUPPETEER_EXECUTABLE_PATH`.
 
 Сборка из корня репозитория:
 
