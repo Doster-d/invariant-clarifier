@@ -35,9 +35,9 @@ Invariant Clarifier позволяет сравнить возможные тр�
 
 ## Демонстрация
 
-[Видео демонстрации (MP4, 24 с)](docs/assets/readme/clarification-demo.mp4)
+<https://github.com/user-attachments/assets/339e1112-e845-452b-875a-89ab60a2cf53>
 
-![Уточнение и утверждение правила в терминале](docs/assets/readme/clarification-demo.gif)
+[Файл MP4 (24 с)](docs/assets/readme/clarification-demo.mp4)
 
 В демонстрационном сценарии можно:
 
