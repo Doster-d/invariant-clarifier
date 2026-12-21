@@ -9,6 +9,7 @@ __pycache__/
 .rumdl_cache/
 .ty_cache/
 .hypothesis/
+.desloppify/
 .coverage
 .coverage.*
 htmlcov/
