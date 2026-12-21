@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
+from collections.abc import Sequence
 from pathlib import Path
+from shutil import copymode
 
 import yaml
 
@@ -14,13 +17,8 @@ type OutlineEntry = dict[str, object]
 type ValidatedEntry = tuple[str, str, list[OutlineEntry]]
 
 
-def _page_path(outline_entry: OutlineEntry, prefix: str, level: int) -> str:
-    """Return the documentation path for one outline entry."""
-    entry_id = str(outline_entry['id'])
-    children = outline_entry.get('pages', [])
-    is_section = level == 0 or bool(children)
-    suffix = '/index.md' if is_section else '.md'
-    return f'{prefix}{entry_id}{suffix}'
+class NavigationError(ValueError):
+    """Report an invalid outline or stale generated navigation."""
 
 
 def _validated_entry(outline_entry: OutlineEntry) -> ValidatedEntry:
@@ -29,27 +27,31 @@ def _validated_entry(outline_entry: OutlineEntry) -> ValidatedEntry:
     title = outline_entry.get('title')
     children = outline_entry.get('pages', [])
     if not isinstance(entry_id, str) or not entry_id:
-        sys.exit('Documentation entry id must be a non-empty string')
+        message = 'Documentation entry id must be a non-empty string'
+        raise NavigationError(message)
     if not isinstance(title, str) or not title:
-        sys.exit(f'Documentation title is invalid: {entry_id}')
+        message = f'Documentation title is invalid: {entry_id}'
+        raise NavigationError(message)
     if not isinstance(children, list) or not all(
         isinstance(child, dict) for child in children
     ):
-        sys.exit(f'Documentation pages are invalid: {entry_id}')
+        message = f'Documentation pages are invalid: {entry_id}'
+        raise NavigationError(message)
     return entry_id, title, children
 
 
 def _render_entry(outline_entry: OutlineEntry, prefix: str, level: int) -> list[str]:
     """Render one outline entry and its children."""
     entry_id, title, children = _validated_entry(outline_entry)
-    path = _page_path(outline_entry, prefix, level)
+    path = f'{prefix}{entry_id}'
     indentation = '  ' * level
     if children:
         return [
             f'{indentation}- {title}',
-            f'{indentation}  - [{title}]({path})',
-            *_navigation(children, f'{prefix}{entry_id}/', level + 1),
+            f'{indentation}  - [{title}]({path}/index.md)',
+            *_navigation(children, f'{path}/', level + 1),
         ]
+    path += '.md' if level else '/index.md'
     return [f'{indentation}- [{title}]({path})']
 
 
@@ -64,13 +66,15 @@ def _navigation(
 
 
 def _render() -> str:
-    """Render the complete navigation file."""
+    """Validate the outline before formatting a complete, newline-terminated summary."""
     outline = yaml.safe_load(OUTLINE_PATH.read_text(encoding='utf-8'))
     sections = outline.get('sections') if isinstance(outline, dict) else None
     if not isinstance(sections, list):
-        sys.exit('Documentation outline must contain a sections list')
+        message = 'Documentation outline must contain a sections list'
+        raise NavigationError(message)
     if not all(isinstance(section, dict) for section in sections):
-        sys.exit('Documentation sections must be mappings')
+        message = 'Documentation sections must be mappings'
+        raise NavigationError(message)
     lines = [
         '# Навигация (генерируется из docs-outline.yaml; редактируй outline)',
         '',
@@ -85,20 +89,29 @@ def _write_or_check(*, check: bool) -> None:
     """Write the navigation or fail when the committed file is stale."""
     rendered = _render()
     if check:
-        current = SUMMARY_PATH.read_text(encoding='utf-8')
-        if current != rendered:
-            sys.exit(f'Generated navigation is stale: {SUMMARY_PATH}')
+        if SUMMARY_PATH.read_text(encoding='utf-8') != rendered:
+            message = f'Generated navigation is stale: {SUMMARY_PATH}'
+            raise NavigationError(message)
         return
-    SUMMARY_PATH.write_text(rendered, encoding='utf-8')
+    summary = SUMMARY_PATH.resolve()
+    with tempfile.TemporaryDirectory(dir=summary.parent) as directory:
+        candidate = Path(directory) / summary.name
+        candidate.write_text(rendered, encoding='utf-8')
+        if summary.exists():
+            copymode(summary, candidate)
+        candidate.replace(summary)
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     """Run the documentation navigation generator."""
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     _write_or_check(check=args.check)
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except NavigationError as error:
+        sys.exit(str(error))
