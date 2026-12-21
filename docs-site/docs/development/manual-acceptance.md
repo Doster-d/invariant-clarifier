@@ -127,9 +127,9 @@ Bash, Git и свободный порт `8000`. Используйте толь
     `Readiness: ready (evidence mode: demo)` и `Implementation authorization: authorized`.
     Номер в строке `Authorization revision:` должен совпасть с
     `authorization.generated_set_revision`.
-5. В `artifact_results` найдите управляемые записи с непустым `commit_id`. Сопоставьте содержимое
-    файла `authorization.json` с полем `authorization` верхнего уровня. Для записи о разрешении
-    проверьте статус `authorized`. Сверьте `commit_id` каждой управляемой записи с
+5. В `artifact_results` найдите запись с `kind: authorization` и непустым `commit_id`.
+    Сверьте ее поле `artifact` с полем `authorization` верхнего уровня. Проверьте статус
+    `authorized`. Сверьте `commit_id` каждой управляемой записи с
     `git -C "$workspace" rev-parse HEAD` и сохраните их `revision`.
     Сверьте множество `changed_paths` с выводом
     `git -C "$workspace" show --format= --name-only <commit_id>`, подставив полученный ID.
