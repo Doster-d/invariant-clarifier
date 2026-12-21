@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 import fastmcp
 import pytest
 from fastmcp.utilities.tests import asgi_client
+from tests.terminal_actions import click_button
 
 from invariant_clarification import cli
 from invariant_clarification.service import LocalVerificationService, create_mcp_server
@@ -18,9 +19,9 @@ _TEST_URL = 'http://example.test/terminal/mcp'
 
 async def _accept_in_terminal(app: DuplicateRemovalApp) -> None:
     async with app.run_test() as pilot:
-        await pilot.click('#accept')
+        await click_button(pilot, '#accept')
         assert 'accept' in str(app.query_one('#decisions').render())
-        await pilot.click('#approve')
+        await click_button(pilot, '#approve')
 
 
 def _connect_to_test_server(

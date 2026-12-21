@@ -19,6 +19,7 @@ from tests.integration.workspace_fixtures import (
     Workspace,
     reject_sqlite_write,
 )
+from tests.terminal_actions import click_button
 from textual.widgets import Button
 
 from invariant_clarification.domain.enums import ClarificationAnswer
@@ -66,7 +67,7 @@ def test_textual_client_renders_and_applies_answer(
                     app.query_one('#candidates').render()
                 )
                 assert 'input' in str(app.query_one('#question').render())
-                await pilot.click('#accept')
+                await click_button(pilot, '#accept')
                 assert 'accept' in str(app.query_one('#decisions').render())
 
             state = await client.get_state()
@@ -115,7 +116,7 @@ async def _exercise_failed_answer(database: Path) -> None:
         async with app.run_test() as pilot:
             opened = await client.get_state()
             with reject_sqlite_write(database, 'INSERT ON session_revisions'):
-                await pilot.click('#accept')
+                await click_button(pilot, '#accept')
             assert 'State database operation failed' in str(
                 app.query_one('#errors').render()
             )
@@ -217,7 +218,7 @@ def test_textual_client_reconnects_to_mcp_proposal(
         async with _connect(LocalVerificationService(database)) as client:
             app = DuplicateRemovalApp(client)
             async with app.run_test() as pilot:
-                await pilot.click('#approve')
+                await click_button(pilot, '#approve')
                 if legacy:
                     errors = str(app.query_one('#errors').render())
                     assert 'select a candidate' in errors
@@ -256,7 +257,7 @@ async def _exercise_answer_recovery(database: Path, refresh_key: str) -> None:
                     app.query_one('#errors').render()
                 )
 
-            await pilot.click('#accept')
+            await click_button(pilot, '#accept')
             state = await client.get_state()
             assert [decision.answer for decision in state.decisions] == [
                 'defer',
@@ -341,13 +342,13 @@ async def _exercise_approval_recovery(database: Path) -> None:
     ):
         app = DuplicateRemovalApp(client)
         async with app.run_test() as pilot:
-            await pilot.click('#accept')
+            await click_button(pilot, '#accept')
             answered = await writer.open_project()
             approved = await writer.approve_rule(
                 'C2', answered.session_revision, answered.decisions[-1].question_id
             )
 
-            await pilot.click('#approve')
+            await click_button(pilot, '#approve')
             assert 'Review the refreshed state' in str(
                 app.query_one('#errors').render()
             )
@@ -372,12 +373,12 @@ def test_textual_client_approves_the_proposed_candidate(
         async with _connect(service) as client:
             app = DuplicateRemovalApp(client)
             async with app.run_test() as pilot:
-                await pilot.click('#propose')
+                await click_button(pilot, '#propose')
                 assert 'Decisions: propose' in str(app.query_one('#decisions').render())
                 proposed = await client.get_state()
                 proposed_id = proposed.decisions[-1].proposed_candidate_id
                 assert proposed_id is not None
-                await pilot.click('#approve')
+                await click_button(pilot, '#approve')
                 assert app.query_one('#approve', Button).disabled
                 await pilot.press('p')
                 assert 'select a candidate' not in str(
@@ -412,8 +413,8 @@ def test_textual_client_preserves_observations_through_approval(
         async with _connect(service) as client:
             app = DuplicateRemovalApp(client)
             async with app.run_test() as pilot:
-                await pilot.click('#propose')
-                await pilot.click('#accept')
+                await click_button(pilot, '#propose')
+                await click_button(pilot, '#accept')
 
                 observations = str(
                     app.query_one('#observations').render(),
@@ -427,7 +428,7 @@ def test_textual_client_preserves_observations_through_approval(
                             in observations
                         )
 
-                await pilot.click('#approve')
+                await click_button(pilot, '#approve')
                 artifacts = str(app.query_one('#artifacts').render())
                 assert 'Authorization revision:' not in artifacts
                 assert 'Approved rule revision:' in artifacts
