@@ -2,9 +2,11 @@
 
 ## Подготовка окружения
 
-Контрольные проверки выполняются в Linux на Ubuntu 24.04. Локальные команды также можно запускать в
-Windows через Git Bash или PowerShell; Makefile выбирает Git Bash автоматически. Установка описана в
-[docs/SETUP.md](docs/SETUP.md).
+Полный набор проверок запускается на Ubuntu 24.04. Задание `windows-git` в
+`.github/workflows/quality.yml` проверяет обмен данными с Git, тайм-аут и восстановление
+после записи коммита на Windows Server 2025. Локальные команды можно выполнять
+в Git Bash или PowerShell. Makefile выбирает Git Bash автоматически.
+Установка описана в [docs/SETUP.md](docs/SETUP.md).
 
 ```bash
 git clone git@github.com:Doster-d/invariant-clarifier.git
