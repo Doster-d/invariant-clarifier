@@ -15,7 +15,7 @@ from invariant_clarification.domain.errors import (
     WorkspaceReconciliationError,
     fail,
 )
-from invariant_clarification.persistence import _session_snapshots
+from invariant_clarification.persistence import _session_snapshots, _snapshot_payloads
 from invariant_clarification.persistence.schema import (
     ARTIFACT_SNAPSHOTS,
     MANAGED_REVISIONS,
@@ -26,6 +26,8 @@ from invariant_clarification.persistence.schema import (
     WorkspaceWriteIntent,
 )
 from invariant_clarification.session import ClarificationSession
+
+_SQLITE_MAX_REVISION = 0x7FFFFFFFFFFFFFFF
 
 
 def _pending_write(connection: Connection, session_id: str):
@@ -65,7 +67,7 @@ def _finish_workspace_write(
             fail(PersistenceConflictError, 'workspace operation is pending')
         return
     mode = 'exact' if pending is None or pending.commit_id is None else 'bound-intent'
-    if pending is None or not _session_snapshots.matches_session_snapshot(
+    if pending is None or not _snapshot_payloads.matches_session_snapshot(
         pending.session_snapshot,
         session_snapshot,
         mode=mode,
@@ -133,25 +135,43 @@ class SessionStore:
         )
 
     @Requirements('invariant-clarification:CORE_0005')
-    def load(self, session_id: str) -> ClarificationSession:
-        """Load the latest stored revision for a session.
+    def load(
+        self,
+        session_id: str,
+        *,
+        revision: int | None = None,
+    ) -> ClarificationSession:
+        """Load a session snapshot without falling back from an exact revision.
 
         Args:
             session_id: Identifier of the session to restore.
+            revision: Non-negative session revision, or None for the latest.
 
         Returns:
-            The session represented by the highest stored revision.
+            The session represented by the selected stored revision.
 
         Raises:
-            KeyError: If no revision is stored for ``session_id``.
+            KeyError: If the requested snapshot does not exist.
+            TypeError: If a supplied revision is not a non-negative integer.
             StoredStateError: If the stored session snapshot is malformed.
         """
+        if revision is not None and (
+            not isinstance(revision, int) or isinstance(revision, bool) or revision < 0
+        ):
+            fail(TypeError, 'non-negative revision integer required')
+        # A larger revision cannot exist and cannot be bound as a SQLite INTEGER.
+        if revision is not None and revision > _SQLITE_MAX_REVISION:
+            fail(KeyError, 'unknown session revision')
+        statement = (
+            _session_snapshots.latest_snapshot(SESSION_REVISIONS, session_id)
+            if revision is None
+            else _session_snapshots.snapshot_at_revision(session_id, revision)
+        )
         with self.database.engine.connect() as connection:
-            stored = connection.execute(
-                _session_snapshots.latest_snapshot(SESSION_REVISIONS, session_id)
-            ).first()
+            stored = connection.execute(statement).one_or_none()
         if stored is None:
-            fail(KeyError, 'unknown session')
+            subject = 'session' if revision is None else 'session revision'
+            fail(KeyError, f'unknown {subject}')
         return _session_snapshots.decode_session(
             stored.snapshot, session_id, stored.revision
         )
@@ -179,28 +199,26 @@ class SessionStore:
         )
         if stored.artifact_snapshot is None:
             return session, None
-        return session, _session_snapshots.decode_artifacts(
+        return session, _snapshot_payloads.decode_artifacts(
             stored.artifact_snapshot, stored.artifact_revision
         )
 
     @Requirements('invariant-clarification:CORE_0005')
     def save(self, session: ClarificationSession) -> None:
-        """Store a session revision unless it already exists.
+        """Append a session revision or replay an existing snapshot.
 
         Args:
             session: Session snapshot to store.
 
         Raises:
-            PersistenceConflictError: If the same revision has a different snapshot.
+            PersistenceConflictError: If the snapshot conflicts with saved history.
         """
-        snapshot = json.dumps(session.to_dict(), sort_keys=True)
+        payload = session.to_dict()
+        snapshot = json.dumps(payload, sort_keys=True)
         with self.database.engine.begin() as connection:
-            _session_snapshots.save_revision(
-                connection,
-                SESSION_REVISIONS,
-                session.session_id,
-                session.revision,
-                snapshot,
+            connection.exec_driver_sql('BEGIN IMMEDIATE')
+            _session_snapshots.save_session_revision(
+                connection, session, payload, snapshot
             )
 
     @Requirements('invariant-clarification:CORE_0005')
@@ -230,7 +248,7 @@ class SessionStore:
             ).first()
         if stored is None:
             fail(KeyError, 'unknown artifact revision')
-        return _session_snapshots.decode_artifacts(stored.snapshot, stored.revision)
+        return _snapshot_payloads.decode_artifacts(stored.snapshot, stored.revision)
 
     def revisions(self, session_id: str) -> tuple[int, ...]:
         """Return stored revisions for a session in ascending order."""
@@ -260,7 +278,8 @@ def saving_snapshot(
             _session_snapshots.latest_snapshot(SESSION_REVISIONS, session.session_id)
         ):
             fail(RevisionConflictError, 'expected revision is no longer current')
-        session_snapshot = json.dumps(session.to_dict(), sort_keys=True)
+        payload = session.to_dict()
+        session_snapshot = json.dumps(payload, sort_keys=True)
         artifact_state = {**artifacts, 'revision': session.revision}
         if workspace_commit_id is not None:
             artifact_state['workspace_commit_id'] = workspace_commit_id
@@ -272,16 +291,11 @@ def saving_snapshot(
             artifacts,
             workspace_commit_id,
         )
-        _session_snapshots.save_revision(
-            connection,
-            SESSION_REVISIONS,
-            session.session_id,
-            session.revision,
-            session_snapshot,
+        _session_snapshots.save_session_revision(
+            connection, session, payload, session_snapshot
         )
-        _session_snapshots.save_revision(
+        _session_snapshots.save_artifact_revision(
             connection,
-            ARTIFACT_SNAPSHOTS,
             session.session_id,
             session.revision,
             artifact_snapshot,
@@ -355,7 +369,7 @@ class WorkspaceWriteJournal:
             mode = 'exact' if pending.commit_id is None else 'bound-intent'
             if (
                 pending.source_revision != source_revision
-                or not _session_snapshots.matches_session_snapshot(
+                or not _snapshot_payloads.matches_session_snapshot(
                     pending.session_snapshot,
                     session_snapshot,
                     mode=mode,

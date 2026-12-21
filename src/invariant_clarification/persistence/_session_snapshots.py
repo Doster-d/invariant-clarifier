@@ -1,7 +1,6 @@
 """Query, validate, and store revisioned SQLite session snapshots."""
 
-import json
-from typing import Literal, cast
+from typing import cast
 
 from sqlalchemy import Connection, Integer, Nullable, Select, Table, Text, and_, select
 from sqlalchemy.dialects.sqlite import insert
@@ -13,27 +12,35 @@ from invariant_clarification.domain.errors import (
     fail,
 )
 from invariant_clarification.domain.types import JsonObject
+from invariant_clarification.persistence import _snapshot_payloads
 from invariant_clarification.persistence.schema import (
     ARTIFACT_SNAPSHOTS,
     SESSION_REVISIONS,
 )
 from invariant_clarification.session import ClarificationSession
 
-_INVALID_SESSION = 'invalid stored session snapshot'
-_DECODE_ERRORS = (KeyError, RecursionError, TypeError, ValueError)
-
 
 def latest_snapshot(table: Table, session_id: str) -> Select[tuple[int, str]]:
     """Select the latest row identity and snapshot in one table."""
     return (
-        select(
-            type_coerce(table.c.revision, Integer).label('revision'),
-            type_coerce(table.c.snapshot, Text).label('snapshot'),
-        )
-        .where(table.c.session_id == session_id)
+        _snapshots_for_session(table, session_id)
         .order_by(table.c.revision.desc())
         .limit(1)
     )
+
+
+def snapshot_at_revision(session_id: str, revision: int) -> Select[tuple[int, str]]:
+    """Select the session snapshot at the exact composite key."""
+    return _snapshots_for_session(SESSION_REVISIONS, session_id).where(
+        SESSION_REVISIONS.c.revision == revision,
+    )
+
+
+def _snapshots_for_session(table: Table, session_id: str) -> Select[tuple[int, str]]:
+    return select(
+        type_coerce(table.c.revision, Integer).label('revision'),
+        type_coerce(table.c.snapshot, Text).label('snapshot'),
+    ).where(table.c.session_id == session_id)
 
 
 def project_snapshot(
@@ -69,70 +76,65 @@ def project_snapshot(
     )
 
 
-def _decode_object(snapshot: str, message: str) -> dict[str, object]:
-    try:
-        decoded = json.loads(snapshot)
-    except _DECODE_ERRORS as error:
-        raise StoredStateError(message) from error
-    if not isinstance(decoded, dict):
-        fail(StoredStateError, message)
-    return decoded
-
-
 def decode_session(
     snapshot: str, session_id: str, revision: int
 ) -> ClarificationSession:
     """Decode a session and check its identity against the stored row."""
-    payload = _decode_object(snapshot, _INVALID_SESSION)
+    payload = _snapshot_payloads.decode_object(
+        snapshot, _snapshot_payloads.INVALID_SESSION
+    )
     try:
         session = ClarificationSession.from_dict(cast(JsonObject, payload))
-    except _DECODE_ERRORS as error:
-        raise StoredStateError(_INVALID_SESSION) from error
+    except _snapshot_payloads.DECODE_ERRORS as error:
+        raise StoredStateError(_snapshot_payloads.INVALID_SESSION) from error
     if session.session_id != session_id or session.revision != revision:
-        fail(StoredStateError, _INVALID_SESSION)
+        fail(StoredStateError, _snapshot_payloads.INVALID_SESSION)
     return session
 
 
-def decode_artifacts(snapshot: str, revision: int) -> dict[str, object]:
-    """Decode artifact state with the revision from its stored row."""
-    artifacts = _decode_object(snapshot, 'invalid stored artifact snapshot')
-    artifacts['revision'] = revision
-    return artifacts
-
-
-def matches_session_snapshot(
-    stored: str,
-    snapshot: str,
-    *,
-    mode: Literal['session-revision', 'bound-intent', 'exact'],
-) -> bool:
-    """Match exact bytes or, where allowed, two omitted empty history fields."""
-    if stored == snapshot:
-        return True
-    if mode == 'exact':
-        return False
-    try:
-        legacy = _decode_object(stored, _INVALID_SESSION)
-    except StoredStateError:
-        # A malformed journal snapshot is still a conflicting intent.
-        if mode == 'bound-intent':
-            return False
-        raise
-    if 'evaluated_observations' in legacy and 'source_references' in legacy:
-        return False
-    legacy.setdefault('evaluated_observations', [])
-    legacy.setdefault('source_references', [])
-    return json.dumps(legacy, sort_keys=True) == snapshot
-
-
-def save_revision(
+def save_session_revision(
     connection: Connection,
-    table: Table,
+    session: ClarificationSession,
+    payload: JsonObject,
+    snapshot: str,
+) -> None:
+    """Append to saved history or replay a revision under the SQLite write lock."""
+    session_id, revision = session.session_id, session.revision
+    latest = connection.execute(
+        latest_snapshot(SESSION_REVISIONS, session_id)
+    ).one_or_none()
+    if latest is not None and revision <= latest.revision:
+        stored = (
+            latest
+            if revision == latest.revision
+            else connection.execute(
+                snapshot_at_revision(session_id, revision)
+            ).one_or_none()
+        )
+        if stored is None or not _snapshot_payloads.matches_session_snapshot(
+            stored.snapshot, snapshot, mode='session-revision'
+        ):
+            fail(PersistenceConflictError, 'conflicting revision in session_revisions')
+        return
+    if latest is not None and not _snapshot_payloads.extends_history(
+        latest.snapshot, latest.revision, payload
+    ):
+        fail(PersistenceConflictError, 'conflicting session history')
+    connection.execute(
+        SESSION_REVISIONS.insert().values(
+            session_id=session_id, revision=revision, snapshot=snapshot
+        )
+    )
+
+
+def save_artifact_revision(
+    connection: Connection,
     session_id: str,
     revision: int,
     snapshot: str,
 ) -> None:
-    """Insert a revision or verify that the stored snapshot matches it."""
+    """Insert an artifact revision or verify that the stored snapshot matches it."""
+    table = ARTIFACT_SNAPSHOTS
     connection.execute(
         insert(table)
         .values(session_id=session_id, revision=revision, snapshot=snapshot)
@@ -144,6 +146,5 @@ def save_revision(
             table.c.revision == revision,
         ),
     )
-    mode = 'session-revision' if table is SESSION_REVISIONS else 'exact'
-    if stored is None or not matches_session_snapshot(stored, snapshot, mode=mode):
+    if stored != snapshot:
         fail(PersistenceConflictError, f'conflicting revision in {table.name}')
