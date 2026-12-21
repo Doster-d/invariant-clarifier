@@ -18,6 +18,7 @@ build/
 dist/
 .cache/
 .tools/
+/scripts/mermaid/node_modules/
 
 # Local credentials and experiment outputs
 .env

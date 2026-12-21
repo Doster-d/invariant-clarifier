@@ -80,8 +80,6 @@ jobs:
             fonts-dejavu-mono \
             latexmk \
             librsvg2-bin \
-            nodejs \
-            npm \
             plantuml \
             texlive-bibtex-extra \
             texlive-lang-cyrillic \
@@ -89,7 +87,9 @@ jobs:
             texlive-xetex
       - name: Install Mermaid CLI
         shell: bash
-        run: npm install --global @mermaid-js/mermaid-cli@11.15.0
+        working-directory: scripts/mermaid
+        # scripts/project.sh uses Chrome already installed on the runner.
+        run: npm ci --ignore-scripts
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -100,4 +100,4 @@ jobs:
         run: uv sync --locked
       - name: Build LaTeX documents
         shell: bash
-        run: make docs-check
+        run: PATH="$GITHUB_WORKSPACE/scripts/mermaid/node_modules/.bin:$PATH" make docs-check
