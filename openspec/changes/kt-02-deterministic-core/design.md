@@ -38,6 +38,9 @@ become ERROR diagnostics.
 Use immutable typed records for properties, candidates, observations,
 evaluations, questions, decisions, approvals, and common results. Validate JSON
 values at the boundary and return mutable copies only for serialization.
+Bind new candidates to the session's single property. Reject a different
+property ID or revision before selection, on proposal, and on restore.
+Applicability is an executable condition, not a comparison of scope labels.
 
 ### Evaluation order
 
@@ -57,12 +60,23 @@ and ERROR do not form semantic opposition.
 Accept excludes F candidates. Reject excludes P candidates. Defer keeps the
 question open. Propose adds a candidate without approving it. Excluding every
 active candidate raises a conflict. Rule approval remains separate.
+Keep the original property on each answer, including deferrals. Approval may
+change its scope and advances its revision by one. It does not reassign the
+candidates or answers. A proposed interpretation must respect earlier definite
+answers in the same context. A proposal alone does not accept an observation.
+Retain an incompatible proposal as excluded and identify the first conflicting
+question. A conflict with no active candidates is not a zero-score search.
 
 ### Persistence
 
 Use append-only SQLite snapshots keyed by session ID and revision. Identical
 same-revision snapshots are idempotent. Divergent snapshots raise a conflict.
 The domain session owns revision changes.
+Omitting the revision reads the latest snapshot. An exact lookup never falls
+back to another version. Preserve absent legacy fields on round trips; do not
+reconstruct past scopes from an approval.
+A later snapshot must preserve the recorded questions, answers and approvals.
+Reading a historical revision does not authorize replacing newer decisions.
 
 ### Evidence boundary
 

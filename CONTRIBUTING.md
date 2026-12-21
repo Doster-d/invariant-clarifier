@@ -89,6 +89,46 @@ uv run --locked pytest tests/integration
 изменения и привести результат `make check-local`. CI на Ubuntu 24.04 запускает ту же команду
 `make check`.
 
+## Проверка КТ-02 без языковой модели
+
+Из корня репозитория запустите [контрольные сценарии ядра](ROADMAP.md#контрольные-сценарии-ядра):
+
+```bash
+uv run --locked pytest -q \
+  tests/unit/test_{candidate_binding,selection,evaluation,core_acceptance}.py \
+  tests/unit/test_{answers,approval,approval_history,history_links,proposal_replay}.py \
+  tests/integration/test_{demo,storage,revision_history,session_lineage}.py \
+  tests/integration/test_{decision_context,legacy_decisions}.py
+```
+
+С-01–С-05 и С-10 проверяют выбор примера, пять вердиктов и исключение кандидатов.
+С-06 и С-07 проверяют конфликт и отсрочку. В С-08 после утверждения правила доступны
+исходная область действия и предыдущие версии сессии. С-09 относится к этапу 04.
+
+Чтобы увидеть вопрос и отдельно утвердить правило на учебном примере, выполните в Bash:
+
+```bash
+uv run --locked python - <<'PY'
+from invariant_clarification import ClarificationAnswer, duplicate_removal_session
+
+session, question = duplicate_removal_session()
+print(question.observation.to_dict(), question.score)
+print({entry.candidate_id: entry.verdict.value for entry in question.evaluations})
+decision = session.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
+print(decision.excluded_candidate_ids, session.property_spec.status.value)
+rule = session.approve_rule(
+    candidate_id='C2', scope='one list operation', source='demo',
+    basis='remove all occurrences of repeated values', question_id=question.question_id,
+)
+print(rule.rule, rule.scope, rule.property_revision)
+PY
+```
+
+Для входа `[1, 2, 2, 3]` ядро выбирает результат `[1, 3]` с баллом 1.
+Кандидат `C1` требует оставить по одной копии каждого значения и даёт `F`.
+Кандидат `C2` требует удалить все вхождения повторяющихся значений и даёт `P`.
+После принятия примера свойство остаётся открытым. Только `approve_rule` создаёт редакцию 2.
+
 ## Сообщения коммитов
 
 Используется [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/). Формат:

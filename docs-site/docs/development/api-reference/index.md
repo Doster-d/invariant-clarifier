@@ -24,7 +24,7 @@ from invariant_clarification import (
 session, question = duplicate_removal_session()
 print(question.observation.value)
 
-session.apply_answer(
+decision = session.apply_answer(
     question.question_id,
     ClarificationAnswer.ACCEPT,
     source='operator',
@@ -34,6 +34,9 @@ session.apply_answer(
 
 Сессия сохраняет решение и исключает кандидата с противоположным вердиктом.
 Один пример не утверждает правило автоматически.
+Поле `decision.property_spec` хранит свойство на момент ответа. При добавлении новой трактовки
+сессия учитывает и предыдущие ответы. Если они исключают трактовку, `conflicting_question_id`
+указывает на первый вопрос, ответ на который ей противоречит.
 
 Чтобы сравнить наблюдения без изменения сессии, вызовите
 `select_distinguishing_question` из `invariant_clarification.session.selection`.
@@ -61,6 +64,7 @@ property_spec = Property(
 candidate = OracleCandidate(
     candidate_id='keep-one',
     interpretation='Keep one copy of each value',
+    property_id=property_spec.property_id,
     property_revision=property_spec.revision,
     scope=property_spec.scope,
     required_data=property_spec.required_data,
@@ -83,16 +87,25 @@ assert evaluation.verdict is Verdict.P
 
 ```python
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from invariant_clarification import duplicate_removal_session
+from invariant_clarification import ClarificationAnswer, duplicate_removal_session
 from invariant_clarification.persistence.sqlite import SessionStore
 
-session, _ = duplicate_removal_session()
-store = SessionStore(Path('state.sqlite3'))
-store.save(session)
-restored = store.load(session.session_id)
-assert restored.to_dict() == session.to_dict()
+session, question = duplicate_removal_session()
+with TemporaryDirectory() as work:
+    store = SessionStore(Path(work) / 'state.sqlite3')
+    store.save(session)
+    before = session.revision
+    session.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
+    store.save(session)
+    assert store.load(session.session_id, revision=before).current_question == question
+    assert store.load(session.session_id).current_question is None
 ```
+
+Параметр `revision` задаёт версию сессии, а не редакцию свойства.
+`store.revisions(session.session_id)` возвращает номера сохранённых версий.
+Если указанной версии нет, `load` вызывает `KeyError`.
 
 ## Контракт исходов
 
@@ -142,8 +155,8 @@ MCP сохраняет источник с префиксом `mcp:unverified:`.
 Откройте проект через `open_project`. Передавайте `session_revision` как
 `expected_revision` в `apply_answer`, `approve_rule` и `record_prepared_checks`.
 Для ответа `propose` передайте `proposed_candidate`. Для других ответов не передавайте
-это поле. Статус нового кандидата можно опустить: сервис присваивает ему `active`.
-Указать другой статус нельзя.
+это поле. Сервис принимает предложение без статуса или со статусом `active`.
+Ядро исключает трактовку, если она противоречит ранее принятому решению.
 `expected_revision` принимает только целые числа. `revision_conflict` означает, что
 нужно снова открыть сессию и получить новую редакцию. При `project_precondition` откройте
 проект или запустите другой экземпляр сервиса для другой сессии. При `persistence_conflict`

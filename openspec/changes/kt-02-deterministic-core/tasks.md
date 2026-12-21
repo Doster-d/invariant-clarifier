@@ -40,3 +40,10 @@
 - [x] 6.3 Enforce branch coverage of at least 90% in the project gate.
 - [x] 6.4 Review immutable boundaries, aliases, conflicts, and serialization.
 - [x] 6.5 Record residual risks and autonomous decisions outside the repository.
+
+## 7. KT-02 acceptance checks
+
+- [x] 7.1 Reject candidates from a different property or revision at each boundary.
+- [x] 7.2 Retain the original decision context and reuse definite answers after restart.
+- [x] 7.3 Read exact saved revisions, including zero, without replacing history.
+- [x] 7.4 Exercise the control scenarios C-01 through C-08 and C-10 without an LLM.

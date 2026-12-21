@@ -15,7 +15,8 @@ approval, persistence, and common results.
 - Select a distinguishing observation with deterministic tie-breaking.
 - Apply accept, reject, defer, and propose decisions with source and basis.
 - Approve a general rule as a separate property revision.
-- Persist and restore one clarification session through SQLite snapshots.
+- Bind candidates and answers to the property under discussion.
+- Restore the latest SQLite snapshot or a specific saved session revision.
 - Preserve the common oracle result format for modes A through D.
 - Add Reqstool annotations for CORE_0001 through CORE_0006 and their SVCs.
 
