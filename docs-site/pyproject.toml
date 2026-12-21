@@ -10,3 +10,7 @@ dependencies = [
 
 [tool.uv]
 package = false
+exclude-newer = "7 days"
+# Keep the CVE-2026-142207 fix. Remove the shorter cooldown when this pin is seven days old.
+constraint-dependencies = ["pyyaml==6.0.5"]
+exclude-newer-package = { pyyaml = "72 hours" }
