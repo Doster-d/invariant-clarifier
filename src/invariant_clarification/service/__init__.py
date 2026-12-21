@@ -22,16 +22,6 @@ if TYPE_CHECKING:
         run_mcp_server,
     )
 
-_IMPLEMENTATION_MODULES = {
-    'ArtifactRecord': '.artifacts',
-    'ArtifactRepository': '.artifacts',
-    'LocalVerificationService': '.api',
-    'SQLiteArtifactRepository': '.artifacts',
-    'WorkspaceArtifactRepository': '.artifacts',
-    'create_mcp_server': '.transport',
-    'run_mcp_server': '.transport',
-}
-
 __all__ = (
     'ArtifactRecord',
     'ArtifactRepository',
@@ -47,8 +37,16 @@ __all__ = (
 
 def __getattr__(name: str) -> object:
     """Load server and storage exports only when requested."""
-    module = _IMPLEMENTATION_MODULES.get(name)
-    if module is not None:
-        return getattr(import_module(module, __name__), name)
+    if name == 'LocalVerificationService':
+        return getattr(import_module('invariant_clarification.service.api'), name)
+    if name in {
+        'ArtifactRecord',
+        'ArtifactRepository',
+        'SQLiteArtifactRepository',
+        'WorkspaceArtifactRepository',
+    }:
+        return getattr(import_module('invariant_clarification.service.artifacts'), name)
+    if name in {'create_mcp_server', 'run_mcp_server'}:
+        return getattr(import_module('invariant_clarification.service.transport'), name)
     message = f'module {__name__!r} has no attribute {name!r}'
     raise AttributeError(message)
