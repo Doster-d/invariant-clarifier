@@ -267,6 +267,17 @@ class TestNativeAuthorityInputs:
         with pytest.raises(NativeDecisionBindingError, match=error):
             NativeRuleStamp(revision, digest)
 
+    def test_stamp_preserves_implicit_owner(self) -> None:
+        """A DEC approved before candidate ownership still identifies the rule."""
+        artifacts = generate_verification_set(_LOCAL_RULE)
+        assert artifacts.candidate is not None
+        previous = replace(artifacts.candidate, property_id=None)
+        reviewed = native_rule_stamp(replace(artifacts, candidate=previous))
+        assert native_rule_stamp(artifacts) == reviewed
+
+        foreign = replace(previous, property_id='sample:OTHER:property')
+        assert native_rule_stamp(replace(artifacts, candidate=foreign)) != reviewed
+
     @pytest.mark.parametrize('artifact', ['property', 'candidate'])
     def test_draft_rule_cannot_get_an_approval_stamp(self, artifact: str) -> None:
         """A missing property or candidate cannot acquire a native approval stamp."""

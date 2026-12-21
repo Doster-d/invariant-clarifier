@@ -1,23 +1,18 @@
 """Candidate changes implied by a clarification answer."""
 
-from types import MappingProxyType
-from typing import NamedTuple
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, NamedTuple
 
 from invariant_clarification.domain.candidates import OracleCandidate
-from invariant_clarification.domain.enums import (
-    CandidateStatus,
-    ClarificationAnswer,
-    Verdict,
-)
+from invariant_clarification.domain.enums import CandidateStatus, ClarificationAnswer
 from invariant_clarification.domain.errors import CandidateConflictError, fail
+from invariant_clarification.session import replay
+from invariant_clarification.session.binding import bind_candidate
 from invariant_clarification.session.records import DistinguishingQuestion
 
-_EXCLUDED_VERDICTS = MappingProxyType(
-    {
-        ClarificationAnswer.ACCEPT: Verdict.F,
-        ClarificationAnswer.REJECT: Verdict.P,
-    }
-)
+if TYPE_CHECKING:
+    from invariant_clarification.session.aggregate import ClarificationSession
 
 
 class CandidateUpdate(NamedTuple):
@@ -26,6 +21,7 @@ class CandidateUpdate(NamedTuple):
     candidates: tuple[OracleCandidate, ...]
     excluded_ids: tuple[str, ...] = ()
     proposed_id: str | None = None
+    conflicting_question_id: str | None = None
 
 
 def _require_new_candidate(
@@ -42,21 +38,41 @@ def _require_new_candidate(
     return proposed
 
 
+def _proposal_update(
+    session: ClarificationSession,
+    proposed_candidate: OracleCandidate | None,
+) -> CandidateUpdate:
+    proposed = bind_candidate(
+        _require_new_candidate(session.candidates, proposed_candidate),
+        session.property_spec,
+    )
+    conflict = replay.first_conflict(session, proposed)
+    if conflict is not None:
+        if not session.active_candidates:
+            fail(CandidateConflictError, 'proposal leaves no active candidate')
+        proposed = proposed.with_status(CandidateStatus.EXCLUDED)
+    return CandidateUpdate(
+        (*session.candidates, proposed),
+        () if conflict is None else (proposed.candidate_id,),
+        proposed.candidate_id,
+        conflict,
+    )
+
+
 def candidates_after_answer(
-    candidates: tuple[OracleCandidate, ...],
+    session: ClarificationSession,
     question: DistinguishingQuestion,
     answer: ClarificationAnswer,
     proposed_candidate: OracleCandidate | None,
 ) -> CandidateUpdate:
     """Return candidate state, excluded IDs, and new proposal provenance."""
     if answer is ClarificationAnswer.PROPOSE:
-        proposed = _require_new_candidate(candidates, proposed_candidate)
-        return CandidateUpdate(
-            (*candidates, proposed), proposed_id=proposed.candidate_id
-        )
+        return _proposal_update(session, proposed_candidate)
     if proposed_candidate is not None:
         fail(ValueError, 'a candidate requires a proposal answer')
-    remaining, excluded_ids = _exclude_contradictory(candidates, question, answer)
+    remaining, excluded_ids = _exclude_contradictory(
+        session.candidates, question, answer
+    )
     return CandidateUpdate(remaining, excluded_ids)
 
 
@@ -66,7 +82,7 @@ def _exclude_contradictory(
     answer: ClarificationAnswer,
 ) -> tuple[tuple[OracleCandidate, ...], tuple[str, ...]]:
     """Return the surviving candidate state and exclusions in evaluation order."""
-    verdict = _EXCLUDED_VERDICTS.get(answer)
+    verdict = replay.EXCLUDED_VERDICTS.get(answer)
     if verdict is None:
         return candidates, ()
     excluded = tuple(

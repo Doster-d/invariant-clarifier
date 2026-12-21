@@ -25,6 +25,7 @@ def make_candidate(
     return OracleCandidate(
         candidate_id=candidate_id,
         interpretation=interpretation,
+        property_id='deduplicate',
         property_revision=1,
         scope='one list operation',
         required_data=('input', 'result'),

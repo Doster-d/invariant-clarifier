@@ -164,7 +164,7 @@ class NativeRuleStamp:
     def from_verification(
         cls, verification_set: GeneratedVerificationSet
     ) -> 'NativeRuleStamp':
-        """Identify exact property and CEL source, without normalizing rule bytes."""
+        """Identify exact property and CEL source in the native-rule-v1 format."""
         property_model = verification_set.property
         candidate = verification_set.candidate
         if property_model is None or candidate is None:
@@ -176,7 +176,7 @@ class NativeRuleStamp:
             'revision': verification_set.revision,
             'svc_ids': verification_set.svc_ids,
             'property': property_model.to_dict(),
-            'candidate': candidate.to_dict(),
+            'candidate': candidate.to_dict(enclosing_property=property_model),
         }
         source = json.dumps(
             record, ensure_ascii=False, sort_keys=True, separators=(',', ':')

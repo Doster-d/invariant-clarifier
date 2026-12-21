@@ -62,6 +62,10 @@ class CandidateResponse(_ResponseModel):
     sufficiency_expression: StrictStr
     predicate_expression: StrictStr
     status: Annotated[CandidateStatus, _wire_enum(CandidateStatus)]
+    property_id: StrictStr | None = Field(
+        default=None,
+        exclude_if=lambda property_id: property_id is None,
+    )
 
 
 class ObservationResponse(RootModel[dict[str, JsonValue]]):
@@ -109,6 +113,14 @@ class DecisionResponse(_ResponseModel):
     proposed_candidate_id: StrictStr | None = Field(
         default=None,
         exclude_if=lambda candidate_id: candidate_id is None,
+    )
+    property_spec: PropertyResponse | None = Field(
+        default=None,
+        exclude_if=lambda property_spec: property_spec is None,
+    )
+    conflicting_question_id: StrictStr | None = Field(
+        default=None,
+        exclude_if=lambda question_id: question_id is None,
     )
 
 

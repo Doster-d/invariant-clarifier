@@ -14,7 +14,7 @@ from invariant_clarification.domain._traceability import (
 )
 from invariant_clarification.domain.enums import CandidateStatus, PropertyStatus
 from invariant_clarification.domain.errors import fail
-from invariant_clarification.domain.types import JsonObject
+from invariant_clarification.domain.types import JsonObject, JsonValue
 from invariant_clarification.domain.validation import (
     required_revision,
     required_string,
@@ -47,6 +47,8 @@ def _validate_property(model: Property) -> None:  # noqa: WPS213
 def _validate_candidate(model: OracleCandidate) -> None:  # noqa: WPS213
     required_string(model.candidate_id, _CANDIDATE_ID)
     required_string(model.interpretation, _INTERPRETATION)
+    if model.property_id is not None:
+        required_string(model.property_id, _PROPERTY_ID)
     required_revision(model.property_revision)
     required_string(model.scope, SCOPE)
     object.__setattr__(
@@ -126,6 +128,7 @@ class OracleCandidate:
         sufficiency_expression: CEL expression that returns data sufficiency.
         predicate_expression: CEL expression that returns the property result.
         status: Candidate lifecycle status.
+        property_id: Owning property, assigned when a local candidate joins a session.
     """
 
     candidate_id: str
@@ -137,6 +140,7 @@ class OracleCandidate:
     sufficiency_expression: str
     predicate_expression: str
     status: CandidateStatus = CandidateStatus.ACTIVE
+    property_id: str | None = None
 
     def __post_init__(self) -> None:
         """Reject missing CEL expressions before storing candidate data."""
@@ -146,9 +150,9 @@ class OracleCandidate:
         """Return a copy with the requested lifecycle status."""
         return replace(self, status=status)
 
-    def to_dict(self) -> JsonObject:
-        """Return the candidate as a JSON-compatible dictionary."""
-        return {
+    def to_dict(self, *, enclosing_property: Property | None = None) -> JsonObject:
+        """Serialize ownership unless the enclosing record already identifies it."""
+        payload: dict[str, JsonValue] = {
             _CANDIDATE_ID: self.candidate_id,
             _INTERPRETATION: self.interpretation,
             'property_revision': self.property_revision,
@@ -159,6 +163,12 @@ class OracleCandidate:
             _PREDICATE: self.predicate_expression,
             _STATUS: self.status.value,
         }
+        property_id = self.property_id
+        if property_id is not None and (
+            enclosing_property is None or property_id != enclosing_property.property_id
+        ):
+            payload[_PROPERTY_ID] = property_id
+        return payload
 
     @classmethod
     def from_dict(cls, source: Mapping[str, object]) -> OracleCandidate:
@@ -169,6 +179,9 @@ class OracleCandidate:
         return cls(
             candidate_id=cast(str, source.get(_CANDIDATE_ID)),
             interpretation=cast(str, source.get(_INTERPRETATION)),
+            property_id=required_string(source[_PROPERTY_ID], _PROPERTY_ID)
+            if _PROPERTY_ID in source
+            else None,
             property_revision=cast(int, source.get('property_revision')),
             scope=cast(str, source.get(SCOPE)),
             required_data=cast(tuple[str, ...], source.get(REQUIRED_DATA)),

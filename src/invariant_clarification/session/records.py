@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from invariant_clarification.domain.candidates import Property
 from invariant_clarification.domain.enums import ClarificationAnswer
 from invariant_clarification.domain.errors import fail
 from invariant_clarification.domain.evaluation import Evaluation
@@ -23,6 +24,8 @@ from invariant_clarification.session.record_payload import (
 
 _EXCLUDED_IDS_KEY = 'excluded_candidate_ids'
 _PROPOSED_ID_KEY = 'proposed_candidate_id'
+_CONTEXT_KEY = 'property_spec'
+_CONFLICT_KEY = 'conflicting_question_id'
 
 
 def _text(candidate: object, name: str) -> str:
@@ -145,6 +148,8 @@ class ClarificationDecision:
         basis: Reason for the answer.
         excluded_candidate_ids: Candidate IDs excluded by the answer.
         proposed_candidate_id: Candidate added by a proposal, if recorded.
+        property_spec: Property as presented, absent only on older records.
+        conflicting_question_id: Earlier definite answer that ruled out the proposal.
     """
 
     question_id: str
@@ -153,6 +158,8 @@ class ClarificationDecision:
     basis: str
     excluded_candidate_ids: tuple[str, ...]
     proposed_candidate_id: str | None = None
+    property_spec: Property | None = None
+    conflicting_question_id: str | None = None
 
     def __post_init__(self) -> None:
         """Normalize excluded candidate IDs to an immutable tuple."""
@@ -173,6 +180,10 @@ class ClarificationDecision:
         }
         if self.proposed_candidate_id is not None:
             payload[_PROPOSED_ID_KEY] = self.proposed_candidate_id
+        if self.property_spec is not None:
+            payload[_CONTEXT_KEY] = self.property_spec.to_dict()
+        if self.conflicting_question_id is not None:
+            payload[_CONFLICT_KEY] = self.conflicting_question_id
         return payload
 
     @classmethod
@@ -199,6 +210,12 @@ class ClarificationDecision:
                 str,
             ),
             proposed_candidate_id=proposed_id,
+            property_spec=Property.from_dict(as_object(source[_CONTEXT_KEY]))
+            if _CONTEXT_KEY in source
+            else None,
+            conflicting_question_id=_text(source[_CONFLICT_KEY], _CONFLICT_KEY)
+            if _CONFLICT_KEY in source
+            else None,
         )
 
 

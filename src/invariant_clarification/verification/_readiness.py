@@ -133,6 +133,11 @@ def _candidate_diagnostics(
             'candidate ID must bind to requirement ID',
         ),
         (
+            candidate.property_id not in (None, property_model.property_id),
+            'CANDIDATE_PROPERTY_ID_MISMATCH',
+            'candidate must refer to the current property',
+        ),
+        (
             candidate.property_revision != property_model.revision,
             'PROPERTY_REVISION_MISMATCH',
             'candidate and property revisions must match',

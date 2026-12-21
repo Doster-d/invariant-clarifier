@@ -39,6 +39,7 @@ def test_service_restores_mutated_session_after_restart(tmp_path: Path) -> None:
     assert restored.session_revision == answered.session_revision
     assert restored.candidates == answered.candidates
     assert restored.decisions == answered.decisions
+    assert restored.decisions[0].property_spec == initial.property_spec
     assert restored.current_question is None
 
 
@@ -447,6 +448,7 @@ def test_service_proposes_candidate_and_restores_g2_artifacts(
     )
 
     assert any(candidate.candidate_id == 'C3' for candidate in approved.candidates)
+    assert approved.candidates[-1].property_id == opened.property_spec.property_id
     assert approved.decisions[0].proposed_candidate_id == 'C3'
     assert approved.authorization is None
     requirement = approved.verification_set

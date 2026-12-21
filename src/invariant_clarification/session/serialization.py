@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from invariant_clarification.domain import enums, frozen
+from invariant_clarification.domain import frozen
 from invariant_clarification.domain.candidates import OracleCandidate
 from invariant_clarification.domain.errors import fail
 from invariant_clarification.domain.types import JsonObject, is_json_array
@@ -18,7 +18,11 @@ from invariant_clarification.session.records import (
     EvaluatedObservation,
     as_object,
 )
-from invariant_clarification.session.selection_ops import find_question
+from invariant_clarification.session.selection_ops import (
+    find_question,
+    resolved_questions,
+    validate_questions,
+)
 
 if TYPE_CHECKING:
     from invariant_clarification.session.aggregate import ClarificationSession
@@ -44,7 +48,9 @@ def encode_snapshot(session: ClarificationSession) -> JsonObject:
         'project_id': session.project_id,
         'session_id': session.session_id,
         'property_spec': session.property_spec.to_dict(),
-        'candidates': [candidate.to_dict() for candidate in session.candidates],
+        'candidates': [
+            candidate.to_dict() for candidate in session.recorded_candidates
+        ],
         'revision': session.revision,
         'questions': [question.to_dict() for question in session.questions],
         'evaluated_observations': [
@@ -94,6 +100,9 @@ def decode_history(
         lambda entry: DistinguishingQuestion.from_dict(as_object(entry)),
     )
     current_question = _restore_current_question(source, questions)
+    validate_questions(
+        required_string(source.get('session_id'), 'session_id'), questions, candidates
+    )
     decisions, approvals = _decode_resolution_history(source, candidates, questions)
     return SnapshotHistory(
         revision=revision,
@@ -135,11 +144,7 @@ def _decode_resolution_history(
         candidate.candidate_id for candidate in candidates
     ):
         fail(ValueError, 'proposed candidate ID not found in session candidates')
-    resolved_ids = {
-        decision.question_id
-        for decision in decisions
-        if decision.answer is not enums.ClarificationAnswer.DEFER
-    }
+    resolved_ids = resolved_questions(questions, decisions)
     closed_questions = {
         question.question_id: question.observation.value
         for question in questions

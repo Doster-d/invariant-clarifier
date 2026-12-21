@@ -8,9 +8,11 @@ from reqstool_python_decorators.decorators.decorators import Requirements
 
 from invariant_clarification.domain.candidates import OracleCandidate
 from invariant_clarification.domain.enums import CandidateStatus, Verdict
+from invariant_clarification.domain.errors import CandidateConflictError, fail
 from invariant_clarification.domain.frozen import mutable_json
 from invariant_clarification.domain.observation import Observation
 from invariant_clarification.oracle.evaluator import evaluate_candidate
+from invariant_clarification.session.binding import require_unique
 from invariant_clarification.session.records import (
     DistinguishingQuestion,
     EvaluatedObservation,
@@ -67,6 +69,13 @@ def evaluate_observations(
 ) -> tuple[EvaluatedObservation, ...]:
     """Evaluate the finite observation set against the active candidates."""
     active = active_candidates(candidates)
+    if not active:
+        fail(CandidateConflictError, 'selection requires an active candidate')
+    require_unique(active)
+    if len({entry.property_revision for entry in active}) > 1:
+        fail(ValueError, 'cannot compare different property revisions')
+    if len({entry.property_id for entry in active if entry.property_id}) > 1:
+        fail(ValueError, 'cannot compare different property IDs')
     return tuple(evaluate_one(active, observation) for observation in observations)
 
 

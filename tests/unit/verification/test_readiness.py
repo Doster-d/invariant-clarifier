@@ -97,6 +97,7 @@ def test_readiness_reports_broken_bindings() -> None:
         ),
         candidate=replace(
             artifacts.candidate,
+            property_id='foreign',
             property_revision=3,
             scope='candidate scope',
             required_data=_INPUT_ONLY,
@@ -121,6 +122,7 @@ def test_readiness_reports_broken_bindings() -> None:
         'PROPERTY_REVISION_MISMATCH',
         'PROPERTY_SCOPE_MISMATCH',
         'PROPERTY_REQUIRED_DATA_MISMATCH',
+        'CANDIDATE_PROPERTY_ID_MISMATCH',
         'CANDIDATE_SCOPE_MISMATCH',
         'CANDIDATE_REQUIRED_DATA_MISMATCH',
         'WRAPPER_REQUIREMENT_ID_MISMATCH',

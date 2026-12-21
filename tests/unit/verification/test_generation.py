@@ -14,6 +14,7 @@ from tests.unit.verification.fixtures import (
 
 from invariant_clarification import (
     AtddVerificationWrapper,
+    ClarificationSession,
     RequirementRevision,
     generate_verification_set,
 )
@@ -31,10 +32,30 @@ def test_generation_is_deterministic() -> None:
     assert (
         first.property.revision,
         first.candidate.property_revision,
+        first.candidate.property_id,
         first.candidate.applicability_expression,
         first.candidate.predicate_expression,
-    ) == (1, 1, 'true', UNCHANGED_PREDICATE)
+    ) == (1, 1, first.property.property_id, 'true', UNCHANGED_PREDICATE)
     assert (first.requirement_id, first.svc_ids) == (REQUIREMENT_ID, SVC_IDS)
+
+
+def test_generated_candidate_stays_with_property() -> None:
+    """Reject a serialized generated candidate under a different property."""
+    origin = generate_verification_set(make_revision())
+    target = generate_verification_set(
+        replace(make_revision(), requirement_id='CORE_APP_0002')
+    )
+    assert origin.candidate is not None
+    assert target.property is not None
+    candidate = OracleCandidate.from_dict(origin.candidate.to_dict())
+
+    with pytest.raises(ValueError, match='another property'):
+        ClarificationSession(
+            project_id='verification',
+            session_id='other-property',
+            property_spec=target.property,
+            candidates=(candidate,),
+        )
 
 
 @pytest.mark.parametrize(

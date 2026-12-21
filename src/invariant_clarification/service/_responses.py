@@ -107,7 +107,9 @@ def _verification(
         else models.PropertyResponse.model_validate(prop.to_dict()),
         candidate=None
         if candidate is None
-        else models.CandidateResponse.model_validate(candidate.to_dict()),
+        else models.CandidateResponse.model_validate(
+            candidate.to_dict(enclosing_property=prop)
+        ),
         wrapper=None
         if wrapper is None
         else models.WrapperResponse(
@@ -115,7 +117,7 @@ def _verification(
             svc_ids=list(wrapper.svc_ids),
             generated_set_revision=wrapper.generated_set_revision,
             candidate=models.CandidateResponse.model_validate(
-                wrapper.candidate.to_dict()
+                wrapper.candidate.to_dict(enclosing_property=prop)
             ),
             supported_observation_shapes=list(wrapper.supported_observation_shapes),
         ),

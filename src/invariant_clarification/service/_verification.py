@@ -119,7 +119,7 @@ def verification_record(verification: GeneratedVerificationSet) -> dict[str, obj
         _REQUIREMENT_REVISION: requirement_record(verification.requirement_revision),
         traceability_fields.REVISION: verification.revision,
         _PROPERTY: prop.to_dict() if prop else None,
-        _CANDIDATE: candidate.to_dict() if candidate else None,
+        _CANDIDATE: candidate.to_dict(enclosing_property=prop) if candidate else None,
         _WRAPPER: (
             None
             if wrapper is None
@@ -127,7 +127,7 @@ def verification_record(verification: GeneratedVerificationSet) -> dict[str, obj
                 traceability_fields.REQUIREMENT_ID: wrapper.requirement_id,
                 traceability_fields.SVC_IDS: list(wrapper.svc_ids),
                 _WRAPPER_REVISION: wrapper.generated_set_revision,
-                _CANDIDATE: wrapper.candidate.to_dict(),
+                _CANDIDATE: wrapper.candidate.to_dict(enclosing_property=prop),
                 _SHAPES: list(
                     wrapper.supported_observation_shapes,
                 ),
@@ -149,6 +149,14 @@ def verification_reference(verification: GeneratedVerificationSet) -> dict[str, 
 @dataclass(frozen=True, slots=True)
 class _VerificationReader:
     source: Mapping[str, object]
+    prop: candidates.Property | None
+
+    def candidate(self, source: object) -> candidates.OracleCandidate:
+        """Restore the owner implied by the enclosing generated artifact."""
+        candidate = candidates.OracleCandidate.from_dict(as_object(source))
+        if self.prop is not None and candidate.property_id is None:
+            return replace(candidate, property_id=self.prop.property_id)
+        return candidate
 
     def requirement(self) -> RequirementRevision:
         """Decode the stored rule, preserving optional empty expressions."""
@@ -195,9 +203,7 @@ class _VerificationReader:
                 source.get(traceability_fields.SVC_IDS), traceability_fields.SVC_IDS
             ),
             generated_set_revision=required_revision(source.get(_WRAPPER_REVISION)),
-            candidate=candidates.OracleCandidate.from_dict(
-                as_object(source.get(_CANDIDATE))
-            ),
+            candidate=self.candidate(source.get(_CANDIDATE)),
             supported_observation_shapes=string_tuple(source.get(_SHAPES), _SHAPES),
         )
 
@@ -206,9 +212,14 @@ def read_verification(source: object) -> GeneratedVerificationSet:
     """Restore the stored wrapper rather than regenerating its scope from defaults."""
     if not isinstance(source, dict):
         errors.fail(TypeError, 'verification set artifact required')
-    reader = _VerificationReader(source)
     candidate = source.get(_CANDIDATE)
-    prop = source.get(_PROPERTY)
+    property_payload = source.get(_PROPERTY)
+    prop = (
+        None
+        if property_payload is None
+        else candidates.Property.from_dict(as_object(property_payload))
+    )
+    reader = _VerificationReader(source, prop)
     return GeneratedVerificationSet(
         requirement_id=required_string(
             source.get(traceability_fields.REQUIREMENT_ID),
@@ -216,12 +227,8 @@ def read_verification(source: object) -> GeneratedVerificationSet:
         ),
         requirement_revision=reader.requirement(),
         revision=required_revision(source.get(traceability_fields.REVISION)),
-        property=None
-        if prop is None
-        else candidates.Property.from_dict(as_object(prop)),
-        candidate=None
-        if candidate is None
-        else candidates.OracleCandidate.from_dict(as_object(candidate)),
+        property=prop,
+        candidate=None if candidate is None else reader.candidate(candidate),
         wrapper=None if source.get(_WRAPPER) is None else reader.wrapper(),
         svc_ids=string_tuple(
             source.get(traceability_fields.SVC_IDS),

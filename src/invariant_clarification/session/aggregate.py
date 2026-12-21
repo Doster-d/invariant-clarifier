@@ -16,7 +16,9 @@ from invariant_clarification.domain import enums, errors, observation, types, va
 from invariant_clarification.session import (
     answers,
     approval,
+    binding,
     records,
+    replay,
     selection,
     selection_ops,
     serialization,
@@ -59,6 +61,9 @@ class ClarificationSession:
     )
     revision: SessionField[int] = ReadOnly(attrgetter('_revision'))
 
+    recorded_candidates: SessionField[CandidateSet] = ReadOnly(
+        attrgetter('_recorded_candidates'),
+    )
     to_dict = serialization.encode_snapshot
 
     def __init__(
@@ -75,7 +80,8 @@ class ClarificationSession:
         self._project_id = validation.required_string(project_id, 'project_id')
         self._session_id = validation.required_string(session_id, 'session_id')
         self._property_spec = property_spec
-        self._candidates = _validated_candidates(candidates)
+        self._candidates = binding.session_candidates(candidates, property_spec)
+        self._recorded_candidates = self._candidates
         self._revision = 0
         self._questions: tuple[records.DistinguishingQuestion, ...] = ()
         self._evaluated_observations: tuple[records.EvaluatedObservation, ...] = ()
@@ -97,10 +103,11 @@ class ClarificationSession:
         session._property_spec = candidate_models.Property.from_dict(
             records.as_object(source.get('property_spec')),
         )
-        session._candidates = _validated_candidates(
-            serialization.decode_candidates(source)
-        )
+        session._candidates = serialization.decode_candidates(source)
         history = serialization.decode_history(source, session._candidates)
+        binding.validate_history(
+            session._property_spec, session._candidates, history.decisions
+        )
         approval.validate_restored_approval(
             session._property_spec,
             session._candidates,
@@ -114,6 +121,9 @@ class ClarificationSession:
         session._approvals = history.approvals
         session._source_references = history.source_references
         session._current_question = history.current_question
+        session._recorded_candidates = session._candidates
+        binding.validate_open_candidates(session)
+        session._candidates = replay.restored_candidates(session)
         return session
 
     def draft(self) -> Self:
@@ -139,6 +149,7 @@ class ClarificationSession:
         evaluated = selection.evaluate_observations(self._candidates, observations)
         self._evaluated_observations = evaluated
         selected = selection.select_from_evaluated(evaluated)
+        self._recorded_candidates = self._candidates
         if selected is not None:
             selected = selection_ops.identify_question(
                 selected, self._session_id, len(self._questions)
@@ -168,7 +179,7 @@ class ClarificationSession:
         validation.required_string(source, 'source')
         validation.required_string(basis, 'basis')
         candidate_update = answers.candidates_after_answer(
-            self._candidates,
+            self,
             question,
             answer,
             proposed_candidate,
@@ -180,10 +191,13 @@ class ClarificationSession:
             basis=basis,
             excluded_candidate_ids=candidate_update.excluded_ids,
             proposed_candidate_id=candidate_update.proposed_id,
+            property_spec=self._property_spec,
+            conflicting_question_id=candidate_update.conflicting_question_id,
         )
         self._candidates = candidate_update.candidates
         self._decisions = (*self._decisions, decision)
         if answer is not enums.ClarificationAnswer.DEFER:
+            self._recorded_candidates = self._candidates
             self._questions = selection_ops.close_question(self._questions, question_id)
             self._current_question = None
         self.advance_revision()
@@ -235,21 +249,12 @@ class ClarificationSession:
             else candidate
             for candidate in self._candidates
         )
+        self._recorded_candidates = self._candidates
         self.advance_revision()
         self._source_references = _with_source_reference(
             self._source_references, source
         )
         return approved_rule
-
-
-def _validated_candidates(
-    candidates: Sequence[candidate_models.OracleCandidate],
-) -> CandidateSet:
-    if not candidates:
-        errors.fail(ValueError, 'candidates required')
-    if len({candidate.candidate_id for candidate in candidates}) != len(candidates):
-        errors.fail(ValueError, 'unique candidate IDs required')
-    return tuple(candidates)
 
 
 def _require_clarifiable(property_spec: candidate_models.Property) -> None:

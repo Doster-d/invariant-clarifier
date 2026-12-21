@@ -23,6 +23,8 @@ _AUTHORIZATION = 'authorization'
 _LOCAL_G2 = 'g2_authorization'
 _DEMO = 'demo'
 _NATIVE = 'native'
+_CANDIDATE = 'candidate'
+_WRAPPER = 'wrapper'
 
 
 def _replace_snapshot(
@@ -103,12 +105,16 @@ def test_native_response_keeps_reference(
 
 def _assert_native_snapshot(database: Path, state: models.StateResponse) -> None:
     snapshot = SessionStore(database).load_artifacts(state.session_id)
-    verification = snapshot[_VERIFICATION]
-    assert verification == state.verification_set.model_dump(mode=_JSON_MODE)
+    verification = state.verification_set.model_dump(mode=_JSON_MODE)
+    assert (
+        snapshot[_VERIFICATION],
+        'property_id' in verification[_CANDIDATE],
+        'property_id' in verification[_WRAPPER][_CANDIDATE],
+    ) == (verification, False, False)
     stored_grant = snapshot[_AUTHORIZATION]
     assert isinstance(stored_grant, dict)
     assert _MODE not in stored_grant
-    encoded = json.dumps(verification, sort_keys=True).encode()
+    encoded = json.dumps(snapshot[_VERIFICATION], sort_keys=True).encode()
     records = {record.kind: record for record in state.artifact_results}
     assert (
         records['verification'].payload['verification_sha256']
@@ -149,10 +155,10 @@ class TestStoredVerification:
             ((_VERIFICATION, 'requirement_revision'), None),
             ((_VERIFICATION, 'requirement_revision', 'interpretation'), []),
             ((_VERIFICATION, 'property'), False),
-            ((_VERIFICATION, 'candidate'), []),
-            ((_VERIFICATION, 'wrapper'), ''),
-            ((_VERIFICATION, 'wrapper', 'candidate'), []),
-            ((_VERIFICATION, 'wrapper', 'generated_set_revision'), True),
+            ((_VERIFICATION, _CANDIDATE), []),
+            ((_VERIFICATION, _WRAPPER), ''),
+            ((_VERIFICATION, _WRAPPER, _CANDIDATE), []),
+            ((_VERIFICATION, _WRAPPER, 'generated_set_revision'), True),
             ((_VERIFICATION, 'svc_ids'), 'SVC_CORE_APP_0001'),
         ],
     )

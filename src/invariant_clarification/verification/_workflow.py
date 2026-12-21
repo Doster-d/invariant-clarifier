@@ -23,7 +23,9 @@ from invariant_clarification.verification._records import (
 )
 
 
-def _generated_candidate(requirement: RequirementRevision) -> OracleCandidate | None:
+def _generated_candidate(
+    requirement: RequirementRevision, property_id: str
+) -> OracleCandidate | None:
     applicability = requirement.applicability_expression
     sufficiency = requirement.sufficiency_expression
     predicate = requirement.predicate_expression
@@ -33,6 +35,7 @@ def _generated_candidate(requirement: RequirementRevision) -> OracleCandidate | 
         candidate_id=f'{requirement.requirement_id}:candidate',
         interpretation=requirement.interpretation or 'Generated verification candidate',
         property_revision=requirement.revision,
+        property_id=property_id,
         scope=requirement.scope,
         required_data=requirement.required_data,
         applicability_expression=applicability,
@@ -59,7 +62,7 @@ def generate_verification_set(
         scope=requirement.scope,
         required_data=requirement.required_data,
     )
-    candidate = _generated_candidate(requirement)
+    candidate = _generated_candidate(requirement, property_model.property_id)
     wrapper = (
         None
         if candidate is None

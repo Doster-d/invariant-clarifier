@@ -31,6 +31,7 @@ def validate_restored_approval(
     if len(approvals) != expected_count:
         fail(ValueError, 'approval history does not match the property status')
     if not approvals:
+        _validate_exclusions(candidates, decisions, approvals)
         return
     saved = approvals[0]
     if (saved.property_revision, saved.scope) != (
@@ -38,13 +39,30 @@ def validate_restored_approval(
         property_spec.scope,
     ):
         fail(ValueError, 'approval does not match the property revision and scope')
-    _validate_selected_rule(saved, candidates, decisions)
+    _validate_selected_rule(saved, candidates)
+    _validate_exclusions(candidates, decisions, approvals)
+
+
+def _validate_exclusions(
+    candidates: tuple[OracleCandidate, ...],
+    decisions: tuple[ClarificationDecision, ...],
+    approvals: tuple[ApprovedRule, ...],
+) -> None:
+    excluded = {
+        candidate.candidate_id
+        for candidate in candidates
+        if candidate.status is CandidateStatus.EXCLUDED
+    }
+    for decision in decisions:
+        if approvals and approvals[0].candidate_id in decision.excluded_candidate_ids:
+            fail(ValueError, 'approval candidate was excluded by a decision')
+        if not excluded.issuperset(decision.excluded_candidate_ids):
+            fail(ValueError, 'excluded candidate status does not match the decision')
 
 
 def _validate_selected_rule(
     saved: ApprovedRule,
     candidates: tuple[OracleCandidate, ...],
-    decisions: tuple[ClarificationDecision, ...],
 ) -> None:
     selected = next(
         (
@@ -57,9 +75,5 @@ def _validate_selected_rule(
     )
     if selected is None:
         fail(ValueError, 'approval candidate must be selected')
-    if any(
-        saved.candidate_id in decision.excluded_candidate_ids for decision in decisions
-    ):
-        fail(ValueError, 'approval candidate was excluded by a decision')
     if saved.rule != selected.interpretation:
         fail(ValueError, 'approval rule does not match the selected candidate')
