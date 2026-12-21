@@ -1,0 +1,2 @@
+[extend]
+path = ".gitleaks.toml"
