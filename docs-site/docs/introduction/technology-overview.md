@@ -12,11 +12,11 @@ description: Текущий репозиторий и целевой стек п
 | Язык        | Python `>=3.12`                                      | Python 3.14 после проверки совместимости |
 | Окружение   | uv                                                   | uv                                       |
 | Оркестрация | Не реализована                                       | `python-statemachine` и `asyncio`        |
-| Контракты   | Типизированные dataclass и граница JSON               | Pydantic и JSON Schema                   |
+| Контракты   | Типизированные dataclass, модели Pydantic и JSON      | Pydantic и JSON Schema                   |
 | Оракулы     | CEL через `cel-expr-python`                          | CEL с ограничениями ресурсов             |
 | Наблюдения  | Неизменяемые JSON-контейнеры                         | JSON-совместимые данные                  |
-| Состояние   | SQLite через `persistence`                           | SQLite за границей локального сервиса    |
-| Интерфейсы  | Публичный API пакета                                 | FastMCP, Textual и Streamable HTTP       |
+| Состояние   | SQLite и SQLAlchemy Core в локальном сервисе          | SQLite за границей локального сервиса    |
+| Интерфейсы  | Python API, FastMCP, Textual и Streamable HTTP        | FastMCP, Textual и Streamable HTTP       |
 | Проверки    | Модульные, интеграционные, coverage.py и Hypothesis  | Расширенные проверки и генерация тестов   |
 
 !!! note "Версия Python" Python 3.14 является архитектурным решением. Текущий `pyproject.toml` еще

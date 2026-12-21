@@ -69,8 +69,9 @@ uv run --locked invariant-clarifier tui \
    }
    ```
 
-   Передайте также `change_id`, `basis_id` и, если состояние изменилось,
-   `expected_revision` самого MCP tool.
+   Передайте также `change_id`, `basis_id` и `expected_revision`.
+   Для `expected_revision` укажите `session_revision` из состояния, по которому
+   вы выполнили проверки. Если редакция изменилась, повторите проверки.
 10. Если хотя бы одна проверка имеет `passed: false`, ожидайте сохранения
     проверки без G2 authorization. Readiness должен оставаться заблокированным.
     На этом отрицательный вариант ветви B завершен.
