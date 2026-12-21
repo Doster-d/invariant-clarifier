@@ -5,7 +5,7 @@ description = "Documentation build environment for Invariant Clarifier"
 requires-python = ">=3.12"
 dependencies = [
   "mkdocstrings-python==2.0.11",
-  "zensical==0.1.5",
+  "zensical==0.1.7",
 ]
 
 [tool.uv]
@@ -13,4 +13,6 @@ package = false
 exclude-newer = "7 days"
 # Keep the CVE-2026-142207 fix. Remove the shorter cooldown when this pin is seven days old.
 constraint-dependencies = ["pyyaml==6.0.5"]
-exclude-newer-package = { pyyaml = "72 hours" }
+# Zensical 0.1.7 and its required UI were published on 2026-12-17 UTC.
+# Remove these two exceptions once both releases are seven days old.
+exclude-newer-package = { pyyaml = "72 hours", zensical = "72 hours", zensical-ui = "72 hours" }
