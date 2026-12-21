@@ -24,9 +24,15 @@ Invariant Clarifier должен помочь разработчику уточ�
 ## Установка
 
 Команды проекта работают в Linux и Windows через Makefile. В Windows используется Git Bash; Make
-можно запускать и из PowerShell. Проверки в CI выполняются на Ubuntu 24.04. Нужны Git, Bash, Make и
-uv 0.13.1. Python 3.12.12 устанавливается через uv. После клонирования и
-[подготовки среды](docs/SETUP.md):
+можно запускать и из PowerShell. Нужны Git, Bash, Make и uv 0.13.1. Python 3.12.12 устанавливается
+через uv. Полный набор проверок CI настроен на Ubuntu 24.04. Отдельное задание для Windows
+проверяет обмен данными с Git, тайм-аут и восстановление после записи коммита.
+
+Для `cel-expr-python` 0.1.4 в `uv.lock` есть пакеты для CPython 3.12–3.14: Windows x86-64,
+macOS x86-64 и ARM64, Linux x86-64 (glibc 2.27+) и ARM64 (glibc 2.26+).
+На Linux с musl используйте совместимую среду с glibc, например контейнер Ubuntu 24.04.
+
+После клонирования и [подготовки среды](docs/SETUP.md):
 
 ```bash
 make install

@@ -1,8 +1,22 @@
 # Установка
 
+## Платформы Python
+
+Для CPython 3.12–3.14 см. [системные требования](../docs-site/docs/installation/requirements.md).
+Таблица на этой странице описывает только пакеты `cel-expr-python`.
+
+Для установки без сборки `caio` на Linux x86-64 или ARM64 используйте glibc 2.34 или новее,
+например Ubuntu 24.04. При более старой glibc в пределах совместимости `cel-expr-python`
+и на macOS x86-64 нужна сборка `caio` из исходников. Для нее нужны Rust 1.85 или новее и Cargo.
+Сборка на этих платформах не проверена.
+
+Для Linux с musl в `uv.lock` нет подходящего пакета или архива исходников `cel-expr-python`.
+Используйте среду с glibc, например контейнер Ubuntu 24.04.
+
 ## Windows
 
-Нужны PowerShell, Git for Windows, GNU Make, uv 0.13.1 и VS Code. Python 3.12.12 установит uv.
+На Windows x86-64 нужны PowerShell, Git for Windows, GNU Make, uv 0.13.1 и VS Code.
+Python 3.12.12 установит uv.
 
 Откройте в VS Code терминал PowerShell и выполните (вы должны быть в корне):
 
@@ -81,7 +95,7 @@ make sync-gitlab
 ## Linux
 
 CI выполняет проверки на Ubuntu 24.04. Для локального запуска в Linux нужны Git, Bash, Make и
-[uv](https://docs.astral.sh/uv/getting-started/installation/).
+[uv 0.13.1](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
 sudo apt-get install -y git make
