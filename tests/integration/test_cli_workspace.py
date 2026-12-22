@@ -34,6 +34,7 @@ def _run_workspace_server(
     transport: str,
     host: str,
     port: int,
+    **_options: object,
 ) -> None:
     assert (transport, host, port) == ('streamable-http', '127.0.0.1', 9010)
     captured.append(asyncio.run(_publish_workspace_g2(server)))

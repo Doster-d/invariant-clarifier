@@ -40,6 +40,9 @@ readiness, and artifact results. Transport details remain outside the domain.
 
 The service starts independently from a client. Disconnect does not delete state.
 Reconnect loads the latest revision. Restart reconstructs state from SQLite.
+The shipped loopback server starts without an update lookup. The built-in
+loopback client connects directly. Remote destinations retain the client
+environment's proxy policy.
 
 ### Textual client
 

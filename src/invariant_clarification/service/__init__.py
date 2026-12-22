@@ -1,5 +1,4 @@
 """State-owning local application service and MCP boundary."""
-# flake8: noqa: WPS410, WPS412
 
 from importlib import import_module
 from typing import TYPE_CHECKING
@@ -22,7 +21,7 @@ if TYPE_CHECKING:
         run_mcp_server,
     )
 
-__all__ = (
+__all__ = (  # noqa: WPS410
     'ArtifactRecord',
     'ArtifactRepository',
     'LocalVerificationService',
@@ -35,7 +34,7 @@ __all__ = (
 )
 
 
-def __getattr__(name: str) -> object:
+def __getattr__(name: str) -> object:  # noqa: WPS413 - lazy public exports
     """Load server and storage exports only when requested."""
     if name == 'LocalVerificationService':
         return getattr(import_module('invariant_clarification.service.api'), name)
