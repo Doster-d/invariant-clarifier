@@ -2,55 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from functools import cache
-from typing import Any
-
-from cel_expr_python import cel
 from reqstool_python_decorators.decorators.decorators import Requirements
 
 from invariant_clarification.domain import observation as observation_model
 from invariant_clarification.domain.candidates import OracleCandidate
 from invariant_clarification.domain.enums import Verdict
-from invariant_clarification.domain.errors import fail
 from invariant_clarification.domain.evaluation import Evaluation
-from invariant_clarification.domain.observation import (
-    CEL_DYNAMIC_FIELDS,
-    CEL_SUFFICIENCY_FIELD,
-    Observation,
+from invariant_clarification.domain.observation import Observation
+from invariant_clarification.oracle._cel import (
+    ExpressionError,
+    compile_boolean,
+    evaluate_boolean,
 )
 
 SUPPORTED_VARIABLES = observation_model.SUPPORTED_VARIABLES
-
-
-@cache
-def _environment() -> cel.Env:
-    variables = dict.fromkeys(CEL_DYNAMIC_FIELDS, cel.Type.DYN)
-    variables[CEL_SUFFICIENCY_FIELD] = cel.Type.BOOL
-    return cel.NewEnv(variables=variables)
-
-
-def _compile_boolean(expression: str) -> Any:
-    compiled = _environment().compile(expression)
-    if compiled.return_type() != cel.Type.BOOL:
-        fail(TypeError, 'BOOL required')
-    return compiled
-
-
-def _evaluate_boolean(
-    expression: str,
-    observation: Mapping[str, object],
-    label: str,
-) -> bool | str:
-    try:
-        candidate_value = (
-            _compile_boolean(expression).eval(data=observation).plain_value()
-        )
-    except Exception as error:
-        return f'{label}: {error}'
-    if not isinstance(candidate_value, bool):
-        return f'{label} must return a boolean'
-    return candidate_value
 
 
 def _error(
@@ -88,8 +53,8 @@ def validate_candidate_expressions(candidate: OracleCandidate) -> tuple[str, ...
         ('predicate', candidate.predicate_expression),
     ):
         try:
-            _compile_boolean(expression)
-        except Exception as error:
+            compile_boolean(expression)
+        except ExpressionError as error:
             diagnostics.append(f'{label}: {error}')
     return tuple(diagnostics)
 
@@ -115,7 +80,7 @@ def evaluate_candidate(
         The candidate evaluation and any applicable diagnostics.
     """
     observation_data = observation.to_dict()
-    applicable = _evaluate_boolean(
+    applicable = evaluate_boolean(
         candidate.applicability_expression,
         observation_data,
         'applicability',
@@ -128,7 +93,7 @@ def evaluate_candidate(
             verdict=Verdict.NA,
             applicable=False,
         )
-    sufficient = _evaluate_boolean(
+    sufficient = evaluate_boolean(
         candidate.sufficiency_expression,
         observation_data,
         'sufficiency',
@@ -142,7 +107,7 @@ def evaluate_candidate(
             applicable=True,
             sufficient=False,
         )
-    predicate = _evaluate_boolean(
+    predicate = evaluate_boolean(
         candidate.predicate_expression,
         observation_data,
         'predicate',
