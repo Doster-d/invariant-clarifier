@@ -122,7 +122,8 @@ def _assert_native_restart(
         == preparation.receipt.scope.base_commit
     )
     for edit in preparation.edits:
-        assert git_bytes(workspace.root, 'show', f'{commit}:{edit.path}') == edit.after
+        published = git_bytes(workspace.root, 'show', f'{commit}:{edit.path}')
+        assert published == edit.after
     assert_unrelated_work_preserved(workspace)
     reopened = workspace.service().open_project()
     assert workspace.head == commit

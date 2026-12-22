@@ -35,7 +35,8 @@ _REVISION = 7
 _RUNNER_TIMEOUT = 15
 _INPUT_KEY = 'input'
 _RESULT_KEY = 'result'
-_INPUT = (('points', 2), ('label', 'quote \'" and newline\nπ'))
+_LABEL = 'quote \'" and newline\nπ'
+_INPUT = (('points', 2), ('label', _LABEL))
 _EXAMPLE = Observation.from_value({_INPUT_KEY: dict(_INPUT), _RESULT_KEY: 3})
 _TARGET_MISMATCH = """
 from invariant_clarification import Evaluation, Verdict
@@ -129,13 +130,14 @@ def _run(sandbox: Path, implementation: str) -> object:
 
 
 def test_external_check_preserves_input_order(tmp_path: Path) -> None:
-    """Sorting approved keys would falsely reject this real Python target."""
+    """Run a generated check with exact key order and escaped input literals."""
     plan = generate_native_check(_verification_set(), _GOAL, _TARGET, _EXAMPLE)
     _install_plan(tmp_path, plan)
 
     evidence = _run(
         tmp_path,
         'def increment(payload):\n'
+        f"    assert payload['label'] == {_LABEL!r}\n"
         '    points_first = next(iter(payload)) == "points"\n'
         '    return payload["points"] + points_first\n',
     )

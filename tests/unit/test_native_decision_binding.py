@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from invariant_clarification.integrations.specmgr import _markdown
 from invariant_clarification.native_preparation.decision_binding import (
     NativeAuthorityPaths,
     NativeDecisionBindingError,
@@ -84,15 +85,6 @@ def _files(approval: str = _APPROVAL) -> dict[str, bytes]:
     }
 
 
-def test_binds_actual_native_dec_revision() -> None:
-    """Render the approved lines and bind the selected DEC's actual version."""
-    rendered = native_approval_section(_CHANGE, _QA, _REQUIREMENT, _STAMP)
-    assert rendered == _APPROVAL
-    assert bind_native_decision(
-        _DEC, _CHANGE, _REQUIREMENT, _PATHS, _files(rendered), rule_stamp=_STAMP
-    ) == NativeDecisionEvidence(_PATHS, '4.12.2', _QA)
-
-
 @pytest.mark.parametrize(
     ('before', 'after'),
     [
@@ -140,6 +132,83 @@ def test_rejects_incompatible_frontmatter(before: str, after: str) -> None:
         bind_native_decision(
             _DEC, _CHANGE, _REQUIREMENT, _PATHS, files, rule_stamp=_STAMP
         )
+
+
+class TestAuthorityMarkdown:
+    """Canonical authority sections rely on visible Markdown structure."""
+
+    def test_binds_actual_native_dec_revision(self) -> None:
+        """Render the approved lines and bind the selected DEC's actual version."""
+        rendered = native_approval_section(_CHANGE, _QA, _REQUIREMENT, _STAMP)
+        assert rendered == _APPROVAL
+        assert bind_native_decision(
+            _DEC, _CHANGE, _REQUIREMENT, _PATHS, _files(rendered), rule_stamp=_STAMP
+        ) == NativeDecisionEvidence(_PATHS, '4.12.2', _QA)
+
+    def test_non_authority_headings_are_ignored(self) -> None:
+        """Only actual top-level headings identify authority sections."""
+        files = _files()
+        files[_PATHS.decision_path] = files[_PATHS.decision_path].replace(
+            b'# Choice\n\n',
+            b'# Choice\n\n> ## Decision Outcome\n\n    ## Decision Outcome\n\n',
+        )
+        files[_PATHS.tasks_path] = (
+            b'## Notes\n\n> ## Reqstool sources\n\n    ## Reqstool sources\n\n'
+            + files[_PATHS.tasks_path]
+        )
+        assert bind_native_decision(
+            _DEC, _CHANGE, _REQUIREMENT, _PATHS, files, rule_stamp=_STAMP
+        ) == NativeDecisionEvidence(_PATHS, '4.12.2', _QA)
+
+    @pytest.mark.parametrize(
+        ('path', 'suffix'),
+        [
+            (_PATHS.decision_path, b'Consequences\n============\n'),
+            (_PATHS.tasks_path, b'\nNotes\n-----\n'),
+        ],
+        ids=['decision', 'tasks'],
+    )
+    def test_allows_unrelated_setext_boundary(self, path: str, suffix: bytes) -> None:
+        """A top-level Setext heading ends, but cannot supply, native authority."""
+        files = _files()
+        files[path] = files[path].removesuffix(b'### Consequences\n') + suffix
+        assert bind_native_decision(
+            _DEC, _CHANGE, _REQUIREMENT, _PATHS, files, rule_stamp=_STAMP
+        ) == NativeDecisionEvidence(_PATHS, '4.12.2', _QA)
+
+    def test_preserves_body_before_setext_boundary(self) -> None:
+        """End at the title without normalizing whitespace in the authority body."""
+        heading = '## Reqstool sources'
+        body = '\n\n- Link with a hard break  \n\n'
+        document = f'{heading}{body}Notes\n-----'
+        assert _markdown.authority_section(document, heading) == body
+
+    @pytest.mark.parametrize('ending', ['', '\n'], ids=['no-final-lf', 'final-lf'])
+    def test_preserves_body_at_end_of_document(self, ending: str) -> None:
+        """Do not append a separator when the source ends inside the section."""
+        heading = '## Reqstool sources'
+        body = f'\n\n- Link with a hard break  {ending}'
+        assert _markdown.authority_section(f'{heading}{body}', heading) == body
+
+    @pytest.mark.parametrize(
+        ('path', 'suffix'),
+        [
+            (_PATHS.decision_path, b'\n## Decision Outcome ##\n'),
+            (_PATHS.tasks_path, b'\n## Notes\n\nReqstool sources\n----------------\n'),
+            (_PATHS.tasks_path, b'\n    ## Reqstool sources\n'),
+            (_PATHS.tasks_path, b'\n- Example\n  ~~~\n  ## Reqstool sources\n'),
+        ],
+        ids=['closed-atx', 'setext', 'indented-code', 'nested-open-fence'],
+    )
+    def test_refuses_ambiguous_authority(self, path: str, suffix: bytes) -> None:
+        """Equivalent titles and code blocks do not establish another authority."""
+        files = _files()
+        files[path] += suffix
+        reason = 'approval' if path == _PATHS.decision_path else 'sources'
+        with pytest.raises(NativeDecisionBindingError, match=reason):
+            bind_native_decision(
+                _DEC, _CHANGE, _REQUIREMENT, _PATHS, files, rule_stamp=_STAMP
+            )
 
 
 class TestNativeAuthorityInputs:

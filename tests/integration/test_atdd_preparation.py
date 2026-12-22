@@ -82,6 +82,11 @@ def test_plain():
     pass
 
 
+def test_report_metadata(record_property):
+    record_property('observed_mismatch_id', 'SVC-result')
+    record_property('oracle_verdict', 'P')
+
+
 @pytest.fixture
 def passes_in_setup():
     require_result(predicate='true')
@@ -276,9 +281,10 @@ def test_manifest_accepts_red_then_green(target: Path) -> None:
 
 
 def test_declared_green_requires_its_oracle(target: Path) -> None:
-    """Reject ordinary passes, setup-phase passes and passes from the wrong oracle."""
+    """Reject passes without the declared oracle's genuine call-phase evidence."""
     expected = {
         'test_plain': ('oracle_not_observed', 'call'),
+        'test_report_metadata': ('oracle_not_observed', 'call'),
         'test_setup_only': ('oracle_not_observed', 'call'),
         'test_wrong_oracle': ('mismatch_id_mismatch', 'call'),
     }
@@ -293,11 +299,25 @@ def test_declared_green_requires_its_oracle(target: Path) -> None:
     assert evidence['ready'] is False
     assert evidence['exit_code'] == 0
     assert {
-        _short_id(node['check']['node_id']): (node['outcome'], node['oracle_verdict'])
+        _short_id(node['check']['node_id']): (
+            node['outcome'],
+            node['oracle_verdict'],
+            node['observed_mismatch_id'],
+        )
         for node in evidence['nodes']
         if node['outcome'] != 'blocked'
-    } == {'test_match': ('passed', 'P'), 'test_match_other_oracle': ('passed', 'P')}
+    } == {
+        'test_match': ('passed', 'P', 'SVC-result'),
+        'test_match_other_oracle': ('passed', 'P', 'SVC-other'),
+    }
     assert _phase_issues(evidence) == expected
+    metadata = next(
+        node
+        for node in evidence['nodes']
+        if _short_id(node['check']['node_id']) == 'test_report_metadata'
+    )
+    assert metadata['observed_mismatch_id'] is None
+    assert metadata['oracle_verdict'] is None
 
 
 def test_unittest_and_runtime_xfail_block_red(target: Path) -> None:

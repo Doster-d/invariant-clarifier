@@ -26,6 +26,7 @@ def capture_run(
 
     The caller must stage the committed baseline and supply the isolated run.
     Taking snapshots before and after the callback is not process isolation.
+    The callback must execute the supplied plugin, not replay serialized reports.
     """
     if len(set(paths)) != len(paths):
         fail(FileSnapshotError, 'prepared run files must be distinct')
