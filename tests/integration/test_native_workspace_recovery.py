@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from functools import partial
+from os import name as os_name
 from typing import BinaryIO, Never, cast
 
 import pytest
@@ -27,6 +28,7 @@ _NEW_PATH = fixtures.NEW_NATIVE_PATH
 _NEW = fixtures.NEW_NATIVE_BYTES
 _CHANGE_PROJECTION = fixtures.CHANGE_PROJECTION
 _END_OPTIONS = fixtures.END_OPTIONS
+_MODE_BITS = 0o777
 
 _apply = fixtures.apply_native_revision
 _assert_unrelated_kept = fixtures.assert_unrelated_kept
@@ -38,9 +40,13 @@ _reject_publication = fixtures.reject_publication
 def test_native_rollback_restores_files(
     native_workspace: Workspace,
 ) -> None:
-    """Restore replaced bytes and remove created native files on commit rejection."""
+    """Restore replaced bytes and mode, and remove newly created files."""
     workspace = native_workspace
     base = workspace.head
+    target = workspace.root / _PATH
+    expected_mode = 0o640
+    if os_name == 'posix':
+        target.chmod(expected_mode)
     workspace.git('config', 'user.name', '')
 
     with pytest.raises(adapter.WorkspaceWriteRejectedError):
@@ -53,7 +59,9 @@ def test_native_rollback_restores_files(
         )
 
     assert workspace.head == base
-    assert (workspace.root / _PATH).read_bytes() == _BEFORE
+    assert target.read_bytes() == _BEFORE
+    if os_name == 'posix':
+        assert target.stat().st_mode & _MODE_BITS == expected_mode
     assert not (workspace.root / 'openspec').exists()
     assert not (workspace.root / POINTER_PATH).exists()
     _assert_unrelated_kept(workspace)

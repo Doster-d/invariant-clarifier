@@ -18,7 +18,9 @@ from invariant_clarification.domain.errors import (
     PersistenceConflictError,
     WorkspaceReconciliationError,
 )
-from invariant_clarification.persistence.workspace._projections import ProjectionCommit
+from invariant_clarification.persistence.workspace._publication import (
+    WorkspacePublication,
+)
 from invariant_clarification.service import LocalVerificationService, artifacts
 
 
@@ -84,10 +86,17 @@ class _IncompleteReceipt(artifacts.WorkspaceArtifactRepository):
         self._count = count
 
     @override
-    def _with_commit_metadata(
-        self, records: Sequence[artifacts.ArtifactRecord], commit: ProjectionCommit
+    def apply_revision(
+        self,
+        *,
+        publication: WorkspacePublication | None = None,
+        native_edits: Sequence[artifacts.NativeArtifactEdit] | None = None,
+        **fields: Unpack[artifacts.RevisionWrite],
     ) -> tuple[artifacts.ArtifactRecord, ...]:
-        return super()._with_commit_metadata(records, commit)[: self._count]
+        records = super().apply_revision(
+            publication=publication, native_edits=native_edits, **fields
+        )
+        return records[: self._count]
 
 
 @pytest.mark.parametrize('count', [0, 1], ids=['no-receipt', 'partial-receipt'])

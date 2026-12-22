@@ -1,7 +1,5 @@
 """Bind trusted native file edits to exact local workspace and Git bytes."""
 
-# Native intent metadata, filesystem checks, and Git checks share this boundary.
-# flake8: noqa: WPS202
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
@@ -16,6 +14,8 @@ PROJECTION_DIRECTORY = Path('.invariant-clarification') / 'artifacts'
 _REGULAR_MODES = (b'100644', b'100755')
 _SHA256_HEX_LENGTH = 64
 _GIT_POLICY = ('.gitattributes', '.gitconfig', '.gitignore', '.gitmodules')
+
+type _GitEntry = tuple[bytes, bytes]
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,8 +84,8 @@ def read_native_file_metadata(raw: object) -> dict[str, NativeFileDigests]:
     return metadata
 
 
-def _digest(contents: bytes | None) -> str | None:
-    return None if contents is None else sha256(contents).hexdigest()
+def _digest(encoded: bytes | None) -> str | None:
+    return None if encoded is None else sha256(encoded).hexdigest()
 
 
 def _is_sha256(digest: object) -> TypeGuard[str]:
@@ -98,8 +98,8 @@ def _is_sha256(digest: object) -> TypeGuard[str]:
 
 def _assert_native_path(path: str) -> None:
     parts = path.split('/') if isinstance(path, str) else ()
-    invalid_part = not parts or any(part in {'', '.', '..'} for part in parts)
-    if invalid_part or '\x00' in path or '\\' in path:
+    has_invalid_part = any(part in ('', '.', '..') for part in parts)
+    if not parts or has_invalid_part or '\x00' in path or '\\' in path:
         fail(PersistenceConflictError, 'canonical relative POSIX native path required')
     try:
         path.encode('utf-8')
@@ -107,8 +107,8 @@ def _assert_native_path(path: str) -> None:
         fail(PersistenceConflictError, 'native paths must be valid UTF-8')
     folded = tuple(part.casefold() for part in parts)
     managed = PROJECTION_DIRECTORY.parts
-    shares_projection_prefix = folded[: len(managed)] == managed[: len(folded)]
-    if '.git' in folded or shares_projection_prefix:
+    common_depth = min(len(folded), len(managed))
+    if '.git' in folded or folded[:common_depth] == managed[:common_depth]:
         fail(PersistenceConflictError, 'native edit path overlaps workspace metadata')
     if any(part in _GIT_POLICY for part in folded):
         fail(PersistenceConflictError, 'native edit path overlaps Git policy')
@@ -122,7 +122,7 @@ def _assert_edit_scope(paths: Mapping[str, NativeFileDigests]) -> None:
             fail(PersistenceConflictError, 'overlapping native artifact edit paths')
 
 
-def _observe_file[T](operation: Callable[[], T]) -> T | None:
+def _observe_file[Observed](operation: Callable[[], Observed]) -> Observed | None:
     """Only absence has no file state. Propagate permission and other I/O errors."""
     with suppress(FileNotFoundError):
         return operation()
@@ -157,7 +157,7 @@ class _ReplaceFile(Protocol):
     def __call__(
         self,
         path: Path,
-        value: bytes,
+        encoded: bytes,
         *,
         mode: int | None = None,
         create: bool = False,
@@ -252,17 +252,22 @@ class NativeWorkspace:
     ) -> None:
         """Verify native commit evidence and deny later working or committed drift."""
         for path, digests in metadata.items():
-            worktree = read_native_target(_native_target(self._root, path))
-            committed = self._git.entry(path, commit)
-            head_file = self._git.entry(path, 'HEAD')
-            if committed != head_file or committed != self._git.entry(path):
-                fail(PersistenceConflictError, 'native artifact Git tree changed')
-            contents = self._git.blob(committed)
-            if worktree != contents or _digest(contents) != digests['after_sha256']:
-                fail(PersistenceConflictError, 'native artifact commit bytes mismatch')
+            self._assert_current_file(commit, path, digests['after_sha256'])
             old_file = self._git.entry(path, parent)
             if _digest(self._git.blob(old_file)) != digests['before_sha256']:
                 fail(PersistenceConflictError, 'native artifact parent bytes mismatch')
+
+    def _assert_current_file(
+        self, commit: str, path: str, expected_digest: str
+    ) -> None:
+        worktree = read_native_target(_native_target(self._root, path))
+        committed = self._git.entry(path, commit)
+        head_file = self._git.entry(path, 'HEAD')
+        if committed != head_file or committed != self._git.entry(path):
+            fail(PersistenceConflictError, 'native artifact Git tree changed')
+        encoded = self._git.blob(committed)
+        if worktree != encoded or _digest(encoded) != expected_digest:
+            fail(PersistenceConflictError, 'native artifact commit bytes mismatch')
 
 
 class _NativeGit:
@@ -272,13 +277,13 @@ class _NativeGit:
         """Share the adapter's configured Git command runner."""
         self._git = git
 
-    def entry(self, path: str, tree: str | None = None) -> tuple[bytes, bytes] | None:
+    def entry(self, path: str, tree: str | None = None) -> _GitEntry | None:
         """Return the normal-mode blob ID at one exact path."""
         if tree is None:
             return _file_entry(path, self._index(path), indexed=True)
         return _file_entry(path, self._tree(tree, path), indexed=False)
 
-    def blob(self, entry: tuple[bytes, bytes] | None) -> bytes | None:
+    def blob(self, entry: _GitEntry | None) -> bytes | None:
         """Read the exact bytes of an entry if present."""
         if entry is None:
             return None
@@ -287,7 +292,8 @@ class _NativeGit:
     def assert_new_parents(self, head: str, path: str) -> None:
         """Refuse to replace an indexed or tracked ancestor with a directory."""
         relative = PurePosixPath(path)
-        parents = tuple(parent.as_posix() for parent in relative.parents[:-1])
+        ancestors = relative.parents[:-1]
+        parents = tuple(parent.as_posix() for parent in ancestors)
         if not parents:
             return
         parent_names = {parent.encode() for parent in parents}
@@ -311,7 +317,7 @@ def _file_entry(
     output: bytes,
     *,
     indexed: bool,
-) -> tuple[bytes, bytes] | None:
+) -> _GitEntry | None:
     if not output:
         return None
     details, _, name = output[:-1].partition(b'\t')

@@ -23,7 +23,6 @@ from invariant_clarification.domain.errors import (
     PersistenceConflictError,
     WorkspaceReconciliationError,
 )
-from invariant_clarification.persistence import artifacts as workspace_storage
 from invariant_clarification.persistence.workspace import _git
 from invariant_clarification.service import LocalVerificationService
 from invariant_clarification.service.models import StateResponse
@@ -83,7 +82,7 @@ def test_staging_timeout_releases_intent(
     approved = approve_rule(service)
     head = workspace.head
     with monkeypatch.context() as patch:
-        patch.setattr(workspace_storage, 'run_git', TimeoutAfterGit('add'))
+        patch.setattr(_git, 'run_git', TimeoutAfterGit('add'))
         with pytest.raises(
             PersistenceConflictError, match='Git workspace operation timed out'
         ):
@@ -105,7 +104,7 @@ def _assert_uncertain_commit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with monkeypatch.context() as patch:
-        patch.setattr(workspace_storage, 'run_git', TimeoutAfterGit('commit'))
+        patch.setattr(_git, 'run_git', TimeoutAfterGit('commit'))
         with pytest.raises(
             WorkspaceReconciliationError, match='pending workspace publication'
         ) as error:
