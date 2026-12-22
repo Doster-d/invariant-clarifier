@@ -40,6 +40,9 @@ class VerificationClient(Protocol):
     or workspace state after other ``PersistenceConflictError`` cases, and
     reconcile the workspace after ``WorkspaceReconciliationError``.
     Correct the input after a ``VerificationRejectedError``.
+    A ``VerificationResponseError`` means the remote reply could not be read
+    even though the operation may have succeeded. Reopen the session before
+    attempting another mutation.
     Unexpected storage and communication failures propagate separately.
     """
 
@@ -115,15 +118,11 @@ class McpVerificationClient:  # noqa: WPS214
             arguments['project_id'] = project_id
         if session_id is not None:
             arguments['session_id'] = session_id
-        return StateResponse.model_validate(
-            await call_tool(self._invoke, 'open_project', arguments),
-        )
+        return await call_tool(self._invoke, 'open_project', arguments, StateResponse)
 
     async def get_state(self) -> StateResponse:
         """Refresh state and withhold authorization if its binding no longer holds."""
-        return StateResponse.model_validate(
-            await call_tool(self._invoke, 'get_state', {}),
-        )
+        return await call_tool(self._invoke, 'get_state', {}, StateResponse)
 
     async def apply_answer(
         self,
@@ -140,9 +139,7 @@ class McpVerificationClient:  # noqa: WPS214
         }
         if proposed_candidate is not None:
             arguments['proposed_candidate'] = proposed_candidate
-        return StateResponse.model_validate(
-            await call_tool(self._invoke, 'apply_answer', arguments),
-        )
+        return await call_tool(self._invoke, 'apply_answer', arguments, StateResponse)
 
     async def approve_rule(
         self,
@@ -151,19 +148,18 @@ class McpVerificationClient:  # noqa: WPS214
         question_id: str,
     ) -> StateResponse:
         """Supply the terminal's approval scope, source, and basis."""
-        return StateResponse.model_validate(
-            await call_tool(
-                self._invoke,
-                'approve_rule',
-                {
-                    'candidate_id': candidate_id,
-                    'expected_revision': expected_revision,
-                    'scope': 'one list operation',
-                    'source': 'user',
-                    'basis': 'Textual approval',
-                    'question_id': question_id,
-                },
-            ),
+        return await call_tool(
+            self._invoke,
+            'approve_rule',
+            {
+                'candidate_id': candidate_id,
+                'expected_revision': expected_revision,
+                'scope': 'one list operation',
+                'source': 'user',
+                'basis': 'Textual approval',
+                'question_id': question_id,
+            },
+            StateResponse,
         )
 
     async def record_prepared_checks(
@@ -179,21 +175,18 @@ class McpVerificationClient:  # noqa: WPS214
                 DemoPreparedCheckRequest.parse_entry(check)
         except TypeError as error:
             raise VerificationRejectedError(str(error)) from error
-        return StateResponse.model_validate(
-            await call_tool(
-                self._invoke,
-                'record_prepared_checks',
-                {
-                    'checks': checks,
-                    'change_id': change_id,
-                    'basis_id': basis_id,
-                    'expected_revision': expected_revision,
-                },
-            ),
+        return await call_tool(
+            self._invoke,
+            'record_prepared_checks',
+            {
+                'checks': checks,
+                'change_id': change_id,
+                'basis_id': basis_id,
+                'expected_revision': expected_revision,
+            },
+            StateResponse,
         )
 
     async def check_readiness(self) -> ReadinessResponse:
         """Read the server's authorization readiness diagnostics."""
-        return ReadinessResponse.model_validate(
-            await call_tool(self._invoke, 'check_readiness', {}),
-        )
+        return await call_tool(self._invoke, 'check_readiness', {}, ReadinessResponse)
