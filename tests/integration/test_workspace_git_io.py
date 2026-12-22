@@ -1,13 +1,16 @@
 """Exercise the platform-specific Git I/O paths with a disposable repository."""
 
+from os import name as os_name
+from pathlib import Path
 from subprocess import Popen
 from time import monotonic
 from unittest.mock import patch
 
 import pytest
 from tests.integration.workspace_fixtures import Workspace
-from tests.integration.workspace_git import git_environment
+from tests.integration.workspace_git import git_environment, git_text, initialize_git
 
+from invariant_clarification.persistence.artifacts import WorkspaceArtifactRepository
 from invariant_clarification.persistence.workspace import _git
 
 
@@ -26,6 +29,18 @@ def test_git_preserves_delimited_paths(workspace: Workspace) -> None:
         'checks/second.py\0filter\0unspecified\0'
     )
     assert observed == expected.encode()
+
+
+@pytest.mark.skipif(os_name != 'posix', reason='requires POSIX directory names')
+def test_workspace_head_at_trailing_space(tmp_path: Path) -> None:
+    """Read the real base commit from a worktree whose name ends in a space."""
+    root = tmp_path / 'workspace '
+    root.mkdir()
+    initialize_git(root)
+    git_text(root, 'commit', '--quiet', '--allow-empty', '-m', 'Initial commit')
+    expected_head = git_text(root, 'rev-parse', 'HEAD')
+
+    assert WorkspaceArtifactRepository(root).workspace_head() == expected_head
 
 
 def test_git_runner_reaps_timed_out_process(
