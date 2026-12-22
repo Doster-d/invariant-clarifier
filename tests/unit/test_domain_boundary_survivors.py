@@ -1,7 +1,7 @@
-"""Exercise invalid input at the public domain model boundaries."""
+"""Exercise edge cases at the public domain model boundaries."""
 
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 
 import pytest
 from tests.unit.fixtures import make_property
@@ -11,6 +11,29 @@ from invariant_clarification.domain.errors import InvalidObservationError
 from invariant_clarification.domain.observation import Observation
 
 _INVALID_REVISIONS = (True, 1.5, '1')
+_SHARED_DEPTH = 5
+_LEAF_READ_BUDGET = 4
+
+
+class _ReadCountingMapping(Mapping[str, object]):
+    """Track value reads against a source mapping."""
+
+    def __init__(self, entries: Mapping[str, object]) -> None:
+        self._entries = entries
+        self.reads = 0
+
+    def __getitem__(self, key: str) -> object:
+        """Read a source value and count the access."""
+        self.reads += 1
+        return self._entries[key]
+
+    def __iter__(self) -> Iterator[str]:
+        """Iterate over the source keys."""
+        return iter(self._entries)
+
+    def __len__(self) -> int:
+        """Return the number of source entries."""
+        return len(self._entries)
 
 
 @pytest.mark.parametrize('required_data', [[], [''], [1]])
@@ -49,3 +72,17 @@ def test_observation_handles_deep_json() -> None:
         assert tuple(node) == ('child',)
         node = node['child']
     assert node == {}
+
+
+def test_shared_mapping_bounds_reads() -> None:
+    """Preserve every branch without rereading the leaf for every path."""
+    expected: Mapping[str, object] = {'status': 'ready'}
+    leaf = _ReadCountingMapping(expected)
+    source: Mapping[str, object] = leaf
+    for _ in range(_SHARED_DEPTH):
+        source = {'left': source, 'right': source}
+        expected = {'left': expected, 'right': expected}
+
+    assert Observation.from_value(source).to_dict() == expected
+    # Allow multiple passes over the leaf, but not one read for each of 32 paths.
+    assert leaf.reads <= _LEAF_READ_BUDGET
