@@ -72,6 +72,7 @@ FULL_TESTS = (
     'tests/integration/test_storage_journal.py',
     'tests/integration/test_storage_journal_recovery.py',
     'tests/integration/test_stored_session_history.py',
+    'tests/integration/test_workspace_artifact_repository.py',
     'tests/integration/test_workspace_contention.py',
     'tests/integration/test_workspace_git_io.py',
     'tests/integration/test_workspace_write_rejection.py',
