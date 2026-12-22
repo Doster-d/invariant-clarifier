@@ -5,7 +5,7 @@
 
 ## Linux
 
-1. Установите Git, Bash, GNU Make и [uv 0.13.1](https://docs.astral.sh/uv/getting-started/installation/).
+1. Установите Git, Bash, GNU Make и [uv 0.14.0](https://docs.astral.sh/uv/getting-started/installation/).
    CI выполняет полный набор проверок на Ubuntu 24.04.
 2. Откройте корень рабочей копии и выполните `make install`. Команда синхронизирует окружение
    по `uv.lock` и устанавливает Git-хуки.
@@ -17,7 +17,8 @@
 
 ## Windows
 
-1. На Windows x86-64 установите PowerShell, Git for Windows, GNU Make, uv 0.13.1 и VS Code.
+1. На Windows x86-64 установите PowerShell, Git for Windows, GNU Make, uv 0.14.0 и VS Code.
+
 2. В терминале PowerShell откройте корень рабочей копии и выполните:
 
     ```powershell
