@@ -1,4 +1,3 @@
-# flake8: noqa: WPS412
 """ATDD preparation evidence from an explicitly invoked external pytest run."""
 
 from invariant_clarification.atdd_preparation.evidence import (
