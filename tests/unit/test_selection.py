@@ -9,20 +9,22 @@ from tests.unit.fixtures import (
     make_session,
 )
 
-from invariant_clarification import select_distinguishing_question
+from invariant_clarification import (
+    DistinguishingQuestion,
+    select_distinguishing_question,
+)
 from invariant_clarification.domain.enums import CandidateStatus
 
 EXPECTED_OBSERVATIONS = 2
 
 
 @SVCs('invariant-clarification:SVC_CORE_0002')
-def test_selection_score_and_tie_break() -> None:  # noqa: WPS218
+def test_selection_score_and_tie_break() -> None:
     """Select one reproducible question from the finite control set."""
     session = make_session(make_property(), make_candidates())
     question = session.select_question(make_observations())
 
     assert question is not None
-    assert question.score == 1
     assert question.observation.value['result'] == [1, 3]
     assert len(session.evaluated_observations) == EXPECTED_OBSERVATIONS
     direct = select_distinguishing_question(
@@ -30,7 +32,14 @@ def test_selection_score_and_tie_break() -> None:  # noqa: WPS218
         make_observations(),
     )
     assert direct is not None
-    assert direct.observation == question.observation
+    assert (direct.observation, question.score) == (question.observation, 1)
+
+
+def test_direct_selection_round_trips() -> None:
+    """Keep the selected question serializable before a session assigns its ID."""
+    direct = select_distinguishing_question(make_candidates(), make_observations())
+    assert direct is not None
+    assert DistinguishingQuestion.from_dict(direct.to_dict()) == direct
 
 
 @SVCs('invariant-clarification:SVC_CORE_0002')

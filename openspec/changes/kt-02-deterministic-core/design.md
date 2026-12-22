@@ -47,6 +47,9 @@ Applicability is an executable condition, not a comparison of scope labels.
 Evaluate applicability, then data sufficiency, then the candidate predicate.
 False applicability produces NA. False sufficiency produces U. A boolean
 predicate produces P or F. Invalid results and technical failures produce ERROR.
+The CEL adapter caches checked expressions, not verdicts. Each evaluation creates
+an independent activation. The cache keeps at most 256 programs for the fixed
+environment.
 
 ### Interpretation comparison
 
@@ -77,6 +80,15 @@ back to another version. Preserve absent legacy fields on round trips; do not
 reconstruct past scopes from an approval.
 A later snapshot must preserve the recorded questions, answers and approvals.
 Reading a historical revision does not authorize replacing newer decisions.
+
+Restoration checks known stage flags, P/F scores and history links before any
+state transition. When the latest evaluation batch exists, the selected
+question must match that batch. A legacy snapshot can omit that evidence.
+Restoration does not recalculate recorded CEL verdicts and does not infer a
+missing decision context. It checks consistency within the loaded revision,
+not authenticity. It does not compare the loaded row with older revisions.
+A writer that controls the entire row remains inside the storage trust boundary.
+Native workspace publication verifies its separate evidence before applying changes.
 
 ### Evidence boundary
 

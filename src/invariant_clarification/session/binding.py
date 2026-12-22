@@ -4,16 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 from invariant_clarification.domain.candidates import OracleCandidate, Property
 from invariant_clarification.domain.enums import CandidateStatus, PropertyStatus
 from invariant_clarification.domain.errors import CandidateConflictError, fail
 from invariant_clarification.session.records import ClarificationDecision
 from invariant_clarification.session.replay import validate_conflicts
-
-if TYPE_CHECKING:
-    from invariant_clarification.session.aggregate import ClarificationSession
 
 
 def _check_candidate(candidate: OracleCandidate, property_spec: Property) -> None:
@@ -82,17 +78,3 @@ def validate_history(
             )
         if context != original:
             fail(ValueError, 'decision property does not match the session')
-
-
-def validate_open_candidates(session: ClarificationSession) -> None:
-    """Keep conflicted questions readable so a new proposal can resolve them."""
-    question = session.current_question
-    if session.approvals or question is None:
-        return
-    active = session.active_candidates
-    if not active:
-        # An unresolved conflict retains the original question as evidence.
-        return
-    evaluated = tuple(entry.candidate_id for entry in question.evaluations)
-    if evaluated != tuple(entry.candidate_id for entry in active):
-        fail(ValueError, 'question evaluations do not match active candidates')

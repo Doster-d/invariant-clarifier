@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 from tests.unit.fixtures import (
+    make_candidate,
     make_candidates,
     make_observations,
     make_property,
@@ -87,10 +88,12 @@ def test_unrelated_deferral_cannot_enter_history() -> None:
 
 def test_open_question_cannot_skip_a_rule() -> None:
     """Reject a question that cannot account for one of the eligible rules."""
-    session = make_session(make_property(), make_candidates())
+    third = make_candidate('C3', 'Allow either outcome', 'true')
+    session = make_session(make_property(), (*make_candidates(), third))
     question = question_for(session)
-    partial = replace(question, evaluations=question.evaluations[1:])
+    partial = replace(question, evaluations=question.evaluations[:2])
+    snapshot = dict(session.to_dict())
+    snapshot.pop('evaluated_observations')
+    snapshot['questions'] = [partial.to_dict()]
     with pytest.raises(ValueError, match='question evaluations'):
-        ClarificationSession.from_dict(
-            {**session.to_dict(), 'questions': [partial.to_dict()]}
-        )
+        ClarificationSession.from_dict(snapshot)

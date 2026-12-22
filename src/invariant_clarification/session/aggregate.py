@@ -11,8 +11,15 @@ from uuid import uuid4
 
 from reqstool_python_decorators.decorators.decorators import Requirements
 
-from invariant_clarification.domain import candidates as candidate_models
-from invariant_clarification.domain import enums, errors, observation, types, validation
+from invariant_clarification.domain import (
+    OracleCandidate,
+    Property,
+    enums,
+    errors,
+    observation,
+    types,
+    validation,
+)
 from invariant_clarification.session import (
     answers,
     approval,
@@ -23,10 +30,11 @@ from invariant_clarification.session import (
     selection_ops,
     serialization,
 )
+from invariant_clarification.session._history_links import validate_history_links
 from invariant_clarification.session.properties import ReadOnly
 
 type SessionField[Field] = ReadOnly[ClarificationSession, Field]
-type CandidateSet = tuple[candidate_models.OracleCandidate, ...]
+type CandidateSet = tuple[OracleCandidate, ...]
 
 
 class ClarificationSession:
@@ -34,7 +42,7 @@ class ClarificationSession:
 
     project_id: SessionField[str] = ReadOnly(attrgetter('_project_id'))
     session_id: SessionField[str] = ReadOnly(attrgetter('_session_id'))
-    property_spec: SessionField[candidate_models.Property] = ReadOnly(
+    property_spec: SessionField[Property] = ReadOnly(
         attrgetter('_property_spec'),
     )
     candidates: SessionField[CandidateSet] = ReadOnly(attrgetter('_candidates'))
@@ -71,8 +79,8 @@ class ClarificationSession:
         *,
         project_id: str,
         session_id: str,
-        property_spec: candidate_models.Property,
-        candidates: Sequence[candidate_models.OracleCandidate],
+        property_spec: Property,
+        candidates: Sequence[OracleCandidate],
     ) -> None:
         """Create an open session with no clarification history."""
         if property_spec.status is enums.PropertyStatus.APPROVED:
@@ -100,10 +108,9 @@ class ClarificationSession:
         session._session_id = validation.required_string(
             source.get('session_id'), 'session_id'
         )
-        session._property_spec = candidate_models.Property.from_dict(
-            records.as_object(source.get('property_spec')),
-        )
-        session._candidates = serialization.decode_candidates(source)
+        property_spec, candidates = serialization.decode_rules(source)
+        session._property_spec = property_spec
+        session._candidates = candidates
         history = serialization.decode_history(source, session._candidates)
         binding.validate_history(
             session._property_spec, session._candidates, history.decisions
@@ -114,6 +121,7 @@ class ClarificationSession:
             history.decisions,
             history.approvals,
         )
+        validate_history_links(history, session._candidates)
         session._revision = history.revision
         session._questions = history.questions
         session._evaluated_observations = history.evaluated_observations
@@ -122,7 +130,6 @@ class ClarificationSession:
         session._source_references = history.source_references
         session._current_question = history.current_question
         session._recorded_candidates = session._candidates
-        binding.validate_open_candidates(session)
         session._candidates = replay.restored_candidates(session)
         return session
 
@@ -167,7 +174,7 @@ class ClarificationSession:
         *,
         source: str = 'user',
         basis: str = 'selected observation',
-        proposed_candidate: candidate_models.OracleCandidate | None = None,
+        proposed_candidate: OracleCandidate | None = None,
     ) -> records.ClarificationDecision:
         """Record an answer before approval; only defer leaves the question open."""
         if not isinstance(answer, enums.ClarificationAnswer):
@@ -257,7 +264,7 @@ class ClarificationSession:
         return approved_rule
 
 
-def _require_clarifiable(property_spec: candidate_models.Property) -> None:
+def _require_clarifiable(property_spec: Property) -> None:
     if property_spec.status is enums.PropertyStatus.APPROVED:
         errors.fail(ValueError, 'approved property cannot be clarified')
 

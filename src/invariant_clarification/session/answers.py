@@ -82,14 +82,9 @@ def _exclude_contradictory(
     answer: ClarificationAnswer,
 ) -> tuple[tuple[OracleCandidate, ...], tuple[str, ...]]:
     """Return the surviving candidate state and exclusions in evaluation order."""
-    verdict = replay.EXCLUDED_VERDICTS.get(answer)
-    if verdict is None:
+    excluded = replay.exclusions_for(question, answer)
+    if not excluded:
         return candidates, ()
-    excluded = tuple(
-        evaluation.candidate_id
-        for evaluation in question.evaluations
-        if evaluation.verdict is verdict
-    )
     excluded_ids = set(excluded)
     if not any(
         candidate.status is CandidateStatus.ACTIVE
@@ -97,8 +92,6 @@ def _exclude_contradictory(
         for candidate in candidates
     ):
         fail(CandidateConflictError, 'answer excludes every candidate')
-    if not excluded:
-        return candidates, excluded
     return (
         tuple(
             candidate.with_status(CandidateStatus.EXCLUDED)

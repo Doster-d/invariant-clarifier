@@ -7,12 +7,13 @@ import json
 from reqstool_python_decorators.decorators.decorators import Requirements
 
 from invariant_clarification.domain.candidates import OracleCandidate
-from invariant_clarification.domain.enums import CandidateStatus, Verdict
+from invariant_clarification.domain.enums import CandidateStatus
 from invariant_clarification.domain.errors import CandidateConflictError, fail
 from invariant_clarification.domain.frozen import mutable_json
 from invariant_clarification.domain.observation import Observation
 from invariant_clarification.oracle.evaluator import evaluate_candidate
 from invariant_clarification.session.binding import require_unique
+from invariant_clarification.session.record_payload import score
 from invariant_clarification.session.records import (
     DistinguishingQuestion,
     EvaluatedObservation,
@@ -38,13 +39,6 @@ def complexity_key(observation: Observation) -> tuple[int, str]:
         separators=(',', ':'),
     )
     return len(serialized), serialized
-
-
-def score(evaluations: tuple) -> int:
-    """Score the positive and negative split in one evaluation set."""
-    positive = sum(entry.verdict is Verdict.P for entry in evaluations)
-    negative = sum(entry.verdict is Verdict.F for entry in evaluations)
-    return min(positive, negative)
 
 
 def evaluate_one(
@@ -79,30 +73,22 @@ def evaluate_observations(
     return tuple(evaluate_one(active, observation) for observation in observations)
 
 
-def select_from_evaluated(  # noqa: WPS210
+def select_from_evaluated(
     evaluated: tuple[EvaluatedObservation, ...],
 ) -> DistinguishingQuestion | None:
     """Select the highest-scoring distinguishing observation."""
-    best: tuple[tuple[int, tuple[int, str], int], EvaluatedObservation] | None = None
-    for observation_index, evaluated_item in enumerate(evaluated):
-        item_score = score(evaluated_item.evaluations)
-        if item_score == 0:
-            continue
-        ranked = (
-            -item_score,
-            complexity_key(evaluated_item.observation),
-            observation_index,
-        )
-        if best is None or ranked < best[0]:
-            best = (ranked, evaluated_item)
-    if best is None:
+    selected = min(
+        (record for record in evaluated if record.score),
+        key=lambda record: (-record.score, complexity_key(record.observation)),
+        default=None,
+    )
+    if selected is None:
         return None
-    ranked, selected = best
     return DistinguishingQuestion(
         question_id='pending',
         observation=selected.observation,
         evaluations=selected.evaluations,
-        score=-ranked[0],
+        score=selected.score,
     )
 
 

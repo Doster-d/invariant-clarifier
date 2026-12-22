@@ -1,5 +1,6 @@
 """Verify clarification answer transitions."""
 
+from dataclasses import replace
 from typing import cast
 
 import pytest
@@ -19,29 +20,40 @@ from invariant_clarification.domain.enums import (
     Verdict,
 )
 from invariant_clarification.domain.errors import CandidateConflictError
+from invariant_clarification.domain.observation import Observation
+from invariant_clarification.session import ClarificationSession
 
 CANDIDATE_ONE = 'C1'
 CANDIDATE_TWO = 'C2'
 CANDIDATE_THREE = 'C3'
 
 
+@pytest.mark.parametrize(
+    ('answer', 'survivor', 'opposed'),
+    [
+        (ClarificationAnswer.ACCEPT, Verdict.P, Verdict.F),
+        (ClarificationAnswer.REJECT, Verdict.F, Verdict.P),
+    ],
+)
 @SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
-def test_accept_excludes_contradiction() -> None:
-    """Keep the candidate that accepts the chosen observation."""
+def test_definite_answer_excludes_contradiction(
+    answer: ClarificationAnswer, survivor: Verdict, opposed: Verdict
+) -> None:
+    """Keep the candidate that agrees with the definite answer."""
     session = make_session(make_property(), make_candidates())
     question = question_for(session)
 
-    session.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
+    session.apply_answer(question.question_id, answer)
 
     selected = next(
         evaluation.candidate_id
         for evaluation in question.evaluations
-        if evaluation.verdict is Verdict.P
+        if evaluation.verdict is survivor
     )
     excluded = next(
         evaluation.candidate_id
         for evaluation in question.evaluations
-        if evaluation.verdict is Verdict.F
+        if evaluation.verdict is opposed
     )
     statuses = {
         candidate.candidate_id: candidate.status for candidate in session.candidates
@@ -116,55 +128,49 @@ def test_propose_adds_candidate() -> None:
     assert restored.decisions[-1].proposed_candidate_id == CANDIDATE_THREE
 
 
-@SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
-def test_reject_excludes_accepting_candidate() -> None:
-    """Keep the candidate that rejects the chosen observation."""
-    session = make_session(make_property(), make_candidates())
-    question = question_for(session)
-
-    session.apply_answer(question.question_id, ClarificationAnswer.REJECT)
-
-    excluded = next(
-        evaluation.candidate_id
-        for evaluation in question.evaluations
-        if evaluation.verdict is Verdict.P
+def _restored_legacy_proposal() -> ClarificationSession:
+    session = make_session(
+        make_property(),
+        (*make_candidates(), make_candidate('other', 'Allow either outcome', 'true')),
     )
-    selected = next(
-        evaluation.candidate_id
-        for evaluation in question.evaluations
-        if evaluation.verdict is Verdict.F
+    session.apply_answer(question_for(session).question_id, ClarificationAnswer.ACCEPT)
+    session.apply_answer(
+        question_for(session).question_id,
+        ClarificationAnswer.PROPOSE,
+        proposed_candidate=make_candidate(
+            CANDIDATE_THREE, 'Long input', 'size(input) == 4'
+        ),
     )
-    statuses = {
-        candidate.candidate_id: candidate.status for candidate in session.candidates
-    }
-    assert statuses[excluded] is CandidateStatus.EXCLUDED
-    assert statuses[selected] is CandidateStatus.ACTIVE
+    sample = {'input': [1, 3, 3], 'result': [1, 3]}
+    assert session.select_question((Observation(sample),)) is not None
+    snapshot = dict(session.to_dict())
+    # Older snapshots admitted a proposal that contradicted the first answer.
+    # Its historical report for the latest question is unchanged (F).
+    candidates = [entry.to_dict() for entry in session.candidates]
+    candidates[-1] = {**candidates[-1], 'predicate_expression': 'false'}
+    snapshot['candidates'] = candidates
+    snapshot['decisions'] = [
+        replace(entry, property_spec=None).to_dict() for entry in session.decisions
+    ]
+    return ClarificationSession.from_dict(snapshot)
 
 
 @SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
 def test_answer_reports_conflict() -> None:
     """Keep the question answerable after a conflicting response is rejected."""
-    session = make_session(make_property(), make_candidates())
-    question = question_for(session)
-    snapshot = {
-        **session.to_dict(),
-        'questions': [
-            {
-                **question.to_dict(),
-                'evaluations': [
-                    {**evaluation.to_dict(), 'verdict': Verdict.F.value}
-                    for evaluation in question.evaluations
-                ],
-            },
-        ],
-    }
-    restored = type(session).from_dict(snapshot)
+    restored = _restored_legacy_proposal()
+    question = restored.current_question
+    assert question is not None
+    before = restored.to_dict()
 
     with pytest.raises(CandidateConflictError, match='every candidate'):
-        restored.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
+        restored.apply_answer(question.question_id, ClarificationAnswer.REJECT)
 
-    assert restored.to_dict() == snapshot
-    decision = restored.apply_answer(question.question_id, ClarificationAnswer.REJECT)
-    assert decision.excluded_candidate_ids == ()
-    assert restored.active_candidates == session.candidates
+    assert restored.to_dict() == before
+    decision = restored.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
+    assert decision.excluded_candidate_ids == (CANDIDATE_THREE,)
+    assert tuple(entry.candidate_id for entry in restored.active_candidates) == (
+        CANDIDATE_TWO,
+        'other',
+    )
     assert restored.current_question is None
