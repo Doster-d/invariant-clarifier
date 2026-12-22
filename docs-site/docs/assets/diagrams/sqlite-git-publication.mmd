@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant SQLite
+    participant Service as Сервис
+    participant Git
+    Service->>Git: Прочитать HEAD
+    Service->>SQLite: Резерв и отметка начала
+    Service->>Git: Записать коммит
+    Git-->>Service: Файлы и родитель
+    Service->>SQLite: Привязка коммита
+    Service->>SQLite: Записи и снимки
+    SQLite-->>Service: Редакция сохранена

@@ -1,0 +1,7 @@
+flowchart TB
+    commit["Git: локальный коммит создан"] --> failure["SQLite: запись не завершена"]
+    failure --> blocked["Разрешение недоступно"]
+    blocked -->|Точный повтор| proof{"Исходный коммит подтвержден?"}
+    proof -->|Да| finish["Завершить запись в SQLite"]
+    finish --> ready["Разрешение доступно"]
+    proof -->|Нет| reconcile["Требуется сверка журнала и Git"]

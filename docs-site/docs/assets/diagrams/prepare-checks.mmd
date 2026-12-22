@@ -1,0 +1,9 @@
+flowchart TB
+    rule["Утвердите правило"] --> plans["Создайте тест и файлы CEL"]
+    plans --> run["Запустите внешний pytest"]
+    run --> outcome{"Исходы обязательных проверок"}
+    outcome -->|"passed или expected_mismatch"| receipt["Сформируйте квитанцию"]
+    outcome -->|"Есть blocked"| repair["Устраните причину"]
+    repair --> run
+    receipt --> publish["Опубликуйте файлы в Git"]
+    publish --> permit["Получите разрешение"]

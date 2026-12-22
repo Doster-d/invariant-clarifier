@@ -31,6 +31,8 @@ description: Подключение отдельного Python-клиента �
       --host 127.0.0.1 --port 8765 --database "$demo_dir/state.sqlite3"
     ```
 
+    Когда сервер начнет прослушивать порт, перейдите во второй терминал.
+
 2. Во втором терминале откройте сессию, примите наблюдение из текущего вопроса и проверьте
     готовность. Запустите этот шаг один раз на новой базе.
 
@@ -76,7 +78,8 @@ description: Подключение отдельного Python-клиента �
     PY
     ```
 
-3. Сравните вывод:
+3. Сравните вывод клиента. Редакция увеличилась на один, а готовность
+    по-прежнему `False`:
 
     ```text
     kt-02-control-scenario / kt-02-demo
@@ -91,6 +94,24 @@ description: Подключение отдельного Python-клиента �
 
 **Результат:** отдельный клиент сохранил решение в SQLite. Вопрос закрылся.
 Правило еще не утверждено. Проверки не запускались. Сервис вернул `authorization: null`.
+
+<figure markdown="span" class="doc-capture">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/terminal/mcp-response.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/terminal/mcp-response-compact.svg">
+
+![Ответ MCP-клиента: revision 1 → 2, decision accept и ready False (demo)](../assets/media/terminal/mcp-response.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Сравните строки revision и ready: решение сохранилось, а проверки еще не готовы.</figcaption>
+
+</figure>
 
 ## После подключения { #next-steps }
 

@@ -1,0 +1,10 @@
+stateDiagram-v2
+    direction TB
+    state "Открытие базы" as Opening
+    state "Сессия на экране" as Visible
+    state "TUI закрыт" as Closed
+    [*] --> Opening
+    Opening --> Visible: Новая или сохраненная сессия
+    Visible --> Opening: F5
+    Visible --> Closed: q
+    Closed --> Opening: Запуск с той же базой

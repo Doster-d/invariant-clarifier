@@ -33,25 +33,18 @@ description: Подготовка проверок CEL и pytest для утве
 
 ## Подготовка и запуск { #procedure }
 
-```mermaid
-flowchart TD
-    rule["Утвержденное правило и версии Reqstool"] --> plan["Планы: pytest и три файла CEL на проверку"]
-    plan --> run["Изолированный внешний прогон pytest"]
-    run --> classify{"Сигнал оракула в call и отчеты фаз"}
-    classify -->|"P и все фазы прошли"| pass["passed"]
-    classify -->|"F, совпал ID, setup и teardown прошли"| mismatch["expected_mismatch"]
-    classify -->|"Ошибка, пропуск или нет нужного сигнала"| blocked["blocked: устранить причину и повторить прогон"]
-    pass --> receipt["Все обязательные сценарии покрыты: квитанция привязана к исходным файлам"]
-    mismatch --> receipt
-    receipt --> publish["Проверка квитанции и коммит Git"]
-    publish --> authorization["Разрешение на реализацию"]
-```
+<figure markdown="span" class="doc-diagram">
 
-*Путь от утвержденного правила до разрешения на реализацию.*
+![Этапы подготовки проверок и возврат к прогону при ошибке](../assets/diagrams/prepare-checks.svg)
 
-pytest вызывает целевой код, CEL оценивает наблюдение. Квитанция связывает
-определенные исходы всех обязательных сценариев проверки с версиями и байтами
-файлов. Любой исход `blocked` препятствует подготовке квитанции для публикации.
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Сформируйте квитанцию после прогона без исходов blocked.</figcaption>
+
+</figure>
+
+pytest вызывает целевой код, CEL оценивает наблюдение. Если хотя бы одна
+обязательная проверка получила `blocked`, устраните причину и повторите прогон.
+Сформируйте квитанцию только для исходов `passed` и `expected_mismatch`.
 
 1. Вызовите `start_native_preparation(expected_revision=...)` и сохраните
     возвращенную `session_revision`. Переход из `demo` сбрасывает прежние
@@ -108,6 +101,31 @@ pytest вызывает целевой код, CEL оценивает наблю
     оканчивающейся на `π`. Цель проверяет порядок ключей и возвращает `3`.
     Тест требует внутренний код pytest `0`, исход `passed`, вердикт CEL `P`,
     ID проверки `points-increment-v7` и аннотацию `sample:SVC_POINTS.1`.
+
+### Что появляется в рабочей копии
+
+В [примере с удалением повторов](git-workspace.md#native-workspace-example)
+генератор создал два теста. Найдите по три соседних файла CEL для каждого `.py`.
+
+<figure markdown="span" class="doc-capture">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/terminal/native-files.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/terminal/native-files-compact.svg">
+
+![Два файла pytest и шесть файлов CEL в каталоге checks](../assets/media/terminal/native-files.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Сравните test_target и test_unique: для каждого теста есть три файла CEL.</figcaption>
+
+</figure>
+
+Затем сверьте [исходы внешнего pytest](../integrations/pytest.md#recorded-outcomes).
 
 ## Ограничения { #limits }
 

@@ -41,7 +41,36 @@ TUI не предлагает выбрать другой проект или с
 4. Прокрутите область вывода до `Decisions`, `Readiness` и `Artifacts`, чтобы проверить сохраненный
     ответ, готовность и сведения об утвержденном правиле.
 
+<figure markdown="span" class="doc-capture">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/tui/question-verdicts.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/tui/question-verdicts-compact.svg">
+
+![В Question показан результат [1, 3] с вердиктами C1=F и C2=P, в Decisions пока none](../assets/media/tui/question-verdicts.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>В Question найдите C1=F и C2=P, прежде чем выбрать Accept или Reject.</figcaption>
+
+</figure>
+
 ## Вернитесь к сессии { #resume-session }
+
+<figure markdown="span" class="doc-diagram">
+
+![Запуск открывает новую или прежнюю сессию; F5 перечитывает базу, q закрывает TUI, а запуск с прежней базой восстанавливает состояние](../assets/diagrams/session-lifecycle.svg)
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Перечитайте базу через F5 или снова запустите TUI после выхода.</figcaption>
+
+</figure>
+
+Исходник схемы: [Mermaid](../assets/diagrams/session-lifecycle.mmd).
 
 1. Если TUI открыт, нажмите `F5` (**Refresh**). Интерфейс повторно открывает ту же пару и загружает
     сохраненное состояние. Нажмите `F5`, например, после записи другим клиентом MCP.
@@ -72,6 +101,17 @@ TUI не предлагает выбрать другой проект или с
 
 ## Проверьте готовность к реализации { #readiness }
 
+<figure markdown="span" class="doc-diagram">
+
+![Готовность блокируют открытый вопрос, отсутствие утвержденного правила или другие причины из Diagnostics](../assets/diagrams/readiness-decision.svg)
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>После утверждения правила сверьте результаты проверок и привязку.</figcaption>
+
+</figure>
+
+Исходник схемы: [Mermaid](../assets/diagrams/readiness-decision.mmd).
+
 1. Прочитайте `Readiness`. Если отображается `Readiness: blocked`, найдите причину в `Diagnostics`.
     См. [диагностику готовности](../troubleshooting/common.md#blocked-readiness).
 2. В `Artifacts` найдите `Approved rule revision:`, чтобы подтвердить утверждение правила.
@@ -82,6 +122,26 @@ TUI не предлагает выбрать другой проект или с
       сценария. Запись через MCP сама не запускает pytest.
     - `native` – сервис работает с файлами и свидетельством внешнего прогона для целевого проекта.
       Подготовка доступна через [доверенный Python API](../guides/prepare-checks.md).
+
+В примере ниже успешный демонстрационный результат записан через `record_prepared_checks`.
+
+<figure markdown="span" class="doc-capture">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/tui/readiness-authorized.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/tui/readiness-authorized-compact.svg">
+
+![Readiness: ready и номер редакции разрешения](../assets/media/tui/readiness-authorized.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Сверьте Readiness: ready и Implementation authorization: authorized.</figcaption>
+
+</figure>
 
 **Результат:** вы можете различить утвержденное правило, блокировку готовности и разрешение на реализацию.
 После одного только утверждения встроенного правила ожидается `Readiness: blocked`.

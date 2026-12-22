@@ -25,3 +25,9 @@
   border: 1px solid var(--md-default-fg-color--lightest);
   border-radius: .3rem;
 }
+
+.md-typeset .doc-diagram img {
+  background-color: #f6f8fc;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: .3rem;
+}

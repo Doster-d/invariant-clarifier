@@ -35,6 +35,8 @@ description: Принять демонстрационное наблюдени�
         uv run --locked invariant-clarifier tui --database "$db"
         ```
 
+    **Результат:** TUI открывает новую сессию. Сравните кандидатов и наблюдения на экране.
+
 2. Найдите `C1` и `C2` в `Candidates`. Сверьте результаты для входа `[1, 2, 2, 3]` в `Observations`:
 
     | Результат | Строка на экране | Как его оценивают кандидаты |
@@ -48,10 +50,19 @@ description: Принять демонстрационное наблюдени�
 
 <figure markdown="span" class="doc-capture">
 
-![Два активных кандидата и вопрос о результате [1, 3] с вердиктами C1=F и C2=P](../assets/media/tui/open-session.png)
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/tui/open-comparison.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/tui/open-comparison-compact.svg">
+
+![Две активные трактовки и два результата с разными вердиктами](../assets/media/tui/open-comparison.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
 
 <!-- rumdl-disable-next-line MD033 -->
-<figcaption>Сравните строку Verdicts под вопросом с оценками двух наблюдений.</figcaption>
+<figcaption>Сравните строки Verdicts для [1, 2, 3] и [1, 3] в Observations.</figcaption>
 
 </figure>
 
@@ -62,14 +73,35 @@ description: Принять демонстрационное наблюдени�
 2. Нажмите `p` (**Approve**). Проверьте, что `C2` получил статус `[selected]`. Прокрутите область
     вывода до `Decisions` и `Artifacts`. Найдите `Decisions: accept`, `approved_rule: committed`
     и `Approved rule revision: 2`.
-3. Нажмите `q` для выхода. В том же терминале запустите приложение с тем же файлом базы:
+
+<figure markdown="span" class="doc-capture" id="approved-example">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/tui/approve-rule.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/tui/approve-rule-compact.svg">
+
+![В Decisions виден ответ accept, а Approved rule revision равна 2](../assets/media/tui/approve-rule.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Сверьте ответ в Decisions и редакцию утвержденного правила в Artifacts.</figcaption>
+
+</figure>
+
+### Откройте сохраненную сессию { #reopen-demo }
+
+1. Нажмите `q` для выхода. В том же терминале запустите приложение с тем же файлом базы:
 
     ```bash
     uv run --locked invariant-clarifier tui --database "$db"
     ```
 
-4. Снова найдите `Question: resolved`, `Decisions: accept` и `Approved rule revision: 2`.
-    Нажмите `q` для выхода.
+2. **Результат повторного запуска:** на экране видны `Question: resolved` и `Decisions: accept`.
+    Сверьте `Approved rule revision: 2` и нажмите `q` для выхода.
 
 **Результат:** правило `C2` и ответ восстановлены из SQLite. Панель `Readiness` показывает
 `Readiness: blocked (evidence mode: demo)`. Утверждение не записывает результаты проверок
@@ -84,12 +116,12 @@ description: Принять демонстрационное наблюдени�
 - `r` (**Reject**) закрывает вопрос и оставляет активным `C1`. Затем можно нажать `p`, чтобы
   утвердить `C1`.
 - `n` (**Propose**) копирует первого активного кандидата и закрывает вопрос при успешной записи.
-  Редактора выражений в TUI нет. Для собственной трактовки используйте [MCP](../reference/mcp.md).
+  Чтобы предложить собственное правило, [подключите внешний клиент](../integrations/mcp.md).
 
-Для этого упражнения не нужна языковая модель (LLM). Не передавайте `--url` или `--project-root`.
-Предикаты демонстрации сравнивают фиксированные списки. Приложение не запускает код удаления
-повторов или pytest.
+Для этого упражнения не нужна языковая модель. Не передавайте `--url` или `--project-root`.
+Демонстрационные правила сравнивают заранее заданные списки. Приложение не запускает код
+удаления повторов или pytest.
 
 Далее: [работа с сессией](../usage/session.md), [ответы и утверждение](../usage/decisions.md),
-[параметры CLI](../reference/cli.md). Если результат отличается, откройте
+[параметры команд терминала](../reference/cli.md). Если результат отличается, откройте
 [диагностику](../troubleshooting/common.md).

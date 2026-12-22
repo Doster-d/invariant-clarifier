@@ -1,0 +1,9 @@
+stateDiagram-v2
+    direction TB
+    state "Вопрос открыт" as Open
+    state "Вопрос закрыт" as Resolved
+    state "Правило утверждено" as Approved
+    [*] --> Open
+    Open --> Open: Defer
+    Open --> Resolved: Accept, Reject, Propose
+    Resolved --> Approved: Approve

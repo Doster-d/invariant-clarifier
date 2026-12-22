@@ -64,10 +64,19 @@ description: Симптомы, диагностика и восстановле�
 
 <figure markdown="span" class="doc-capture">
 
-![Readiness: blocked при открытом уточняющем вопросе](../assets/media/tui/notice.svg)
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/tui/readiness-check-failed.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/tui/readiness-check-failed-compact.svg">
+
+![Readiness: blocked после неуспешной проверки check-deduplicate](../assets/media/tui/readiness-check-failed.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
 
 <!-- rumdl-disable-next-line MD033 -->
-<figcaption>Открытый вопрос блокирует утверждение правила и готовность к реализации.</figcaption>
+<figcaption>Сверьте prepared_check_failed в Diagnostics и Approved rule revision: 2.</figcaption>
 
 </figure>
 
@@ -76,9 +85,9 @@ description: Симптомы, диагностика и восстановле�
     Если вопрос закрыт, но правило не утверждено, [утвердите правило](../usage/decisions.md#approve).
 3. Если после утверждения `Diagnostics` показывает `Implementation is not authorized yet.`,
     проверьте результаты проверок. Для неудавшейся проверки в диагностике указан ее идентификатор.
-    В демонстрации сверяйте записанный результат через [MCP](../reference/mcp.md). Для целевого проекта
-    проверьте результаты внешнего прогона в [руководстве по подготовке проверок](../guides/prepare-checks.md).
-    Утверждать правило повторно не нужно.
+    В демонстрации сверьте запись через [MCP](../reference/mcp.md#record-prepared-checks).
+    Для целевого проекта проверьте внешний прогон по [руководству](../guides/prepare-checks.md).
+    В обоих случаях повторно утверждать правило не нужно.
 4. После исправления причины перечитайте состояние через `F5` или `open_project`. Если сценарий
     предусматривает выдачу разрешения, [проверьте готовность и сведения о разрешении](../usage/session.md#readiness).
     В быстром старте после одного утверждения `Readiness: blocked (evidence mode: demo)` остается

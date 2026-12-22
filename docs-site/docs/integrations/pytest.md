@@ -69,5 +69,36 @@ CEL от заявленного оракула.
     проверяет `collection_failed` и `not_collected`. `3 passed` означает, что
     внешние тесты подтвердили все эти различия.
 
+### Один код выхода, разные исходы { #recorded-outcomes }
+
+Отчет ниже сравнивает два прогона одних и тех же узлов из
+[примера публикации](../guides/git-workspace.md#native-workspace-example).
+Чтобы повторить прогоны, выполните
+[команду обновления снимков вывода](../development/documentation.md#screenshots).
+В первом прогоне исходная функция вернула результат. Оракул вернул `F` для
+одного узла, и плагин присвоил ему `expected_mismatch`. Другой узел получил `passed`.
+Во втором прогоне функция в отдельной копии выбросила `RuntimeError` вместо
+возврата результата. Обе проверки получили `blocked`.
+
+<figure markdown="span" class="doc-capture">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/terminal/pytest-outcomes.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/terminal/pytest-outcomes-compact.svg">
+
+![Два прогона с exit_code 1. Первый ready True, второй ready False с phase_failed.](../assets/media/terminal/pytest-outcomes.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Сводка реальных прогонов. Сравните ready и issues при одинаковом exit_code.</figcaption>
+
+</figure>
+
+При `phase_failed` исправьте причину ошибки и повторите выбранный прогон.
+
 См. [вердикты CEL](cel.md#verdicts) и
 [подготовку квитанции](../guides/prepare-checks.md#procedure).

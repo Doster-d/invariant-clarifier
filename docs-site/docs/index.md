@@ -16,6 +16,17 @@ Invariant Clarifier помогает согласовать ожидаемое �
 
 [Запустить демонстрацию](quickstart/first-run.md){ .md-button .md-button--primary }
 
+## Как работает инструмент { #workflow }
+
+<figure markdown="span" class="doc-diagram">
+
+![Инструмент сравнивает трактовки, разработчик отвечает и утверждает правило для проверок](assets/diagrams/product-workflow.svg)
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Разработчик утверждает правило до изменения кода. Это правило служит основой для проверки.</figcaption>
+
+</figure>
+
 ## Выберите задачу
 
 <div class="grid cards" markdown>
@@ -34,7 +45,7 @@ Invariant Clarifier помогает согласовать ожидаемое �
 
 -   **Подключение клиента**
 
-    Выберите команды терминала, Python API или Model Context Protocol (MCP).
+    Выберите команды терминала, программный интерфейс Python или Model Context Protocol (MCP).
 
     [Открыть справочник интерфейсов](reference/index.md)
 
@@ -67,7 +78,7 @@ Invariant Clarifier помогает согласовать ожидаемое �
 ## Текущее состояние
 
 Встроенный сценарий работает без языковой модели. Для файлов проекта доступна
-[подготовка проверок через доверенный Python API](guides/prepare-checks.md).
+[подготовка проверок через программный интерфейс Python](guides/prepare-checks.md).
 Автоматический разбор произвольного проекта и полный цикл работы с агентом
 остаются в [целевой архитектуре](architecture/target.md).
 

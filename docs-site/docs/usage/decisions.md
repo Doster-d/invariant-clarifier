@@ -13,18 +13,19 @@ description: Как ответить на уточняющий вопрос, п�
 
 ## Состояния решения { #decision-lifecycle }
 
-```mermaid
-stateDiagram-v2
-    state "Вопрос открыт" as Open
-    state "Вопрос закрыт" as Resolved
-    state "Правило утверждено" as Approved
-    Open --> Open: Defer
-    Open --> Resolved: Accept, Reject или Propose
-    Resolved --> Approved: Approve
-```
+<figure markdown="span" class="doc-diagram">
 
-*Переходы встроенной демонстрации.* Отсрочку сервис добавляет в историю. Утверждение создает
-новую редакцию свойства. При отклоненной операции сервис сохраняет прежнее состояние.
+![Defer оставляет вопрос открытым. Accept, Reject и Propose закрывают вопрос, а Approve утверждает правило](../assets/diagrams/decision-lifecycle.svg)
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Переходы встроенной демонстрации.</figcaption>
+
+</figure>
+
+Отсрочку сервис добавляет в историю. Утверждение создает новую редакцию свойства. При отклоненной
+операции сервис сохраняет прежнее состояние.
+
+Исходник схемы: [Mermaid](../assets/diagrams/decision-lifecycle.mmd).
 
 ## Примите или отклоните наблюдение { #accept-or-reject }
 
@@ -36,8 +37,43 @@ stateDiagram-v2
     | `a` (**Accept**) | Показанный результат допустим. Сервис исключает кандидатов с `F`. | Для `[1, 3]` остается активным `C2`. |
     | `r` (**Reject**) | Показанный результат недопустим. Сервис исключает кандидатов с `P`. | Для `[1, 3]` остается активным `C1`. |
 
-3. Проверьте `Question: resolved`, новый статус в `Candidates` и `accept` или `reject` в
-    `Decisions`.
+3. Проверьте статусы в `Candidates`, строку `Question: resolved` и тип ответа в `Decisions`.
+
+<figure markdown="span" class="doc-capture">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/tui/accept-exclude.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/tui/accept-exclude-compact.svg">
+
+![После Accept отключен C1, активен C2 и в истории есть accept](../assets/media/tui/accept-exclude.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Accept: найдите C1 [excluded] и C2 [active] в Candidates.</figcaption>
+
+</figure>
+
+<figure markdown="span" class="doc-capture">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/tui/reject-keep-copies.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/tui/reject-keep-copies-compact.svg">
+
+![После Reject C1 остается активным, C2 исключен, в истории есть reject](../assets/media/tui/reject-keep-copies.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Reject: в отдельной сессии найдите C1 [active] и C2 [excluded].</figcaption>
+
+</figure>
 
 **Результат:** вопрос закрыт, ответ сохранен. `U`, `NA` и `ERROR` сами по себе не исключают
 кандидата. Если действие исключило бы всех активных кандидатов, сервис отклоняет запись. При
@@ -53,10 +89,19 @@ stateDiagram-v2
 
 <figure markdown="span" class="doc-capture">
 
-![Вопрос о результате [1, 3] остается открытым после записи Decisions: defer](../assets/media/tui/deferred.svg)
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/tui/defer-reopened.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/tui/defer-reopened-compact.svg">
+
+![После повторного запуска видны вопрос о [1, 3] и ответ defer](../assets/media/tui/defer-reopened.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
 
 <!-- rumdl-disable-next-line MD033 -->
-<figcaption>После Defer ответ виден в истории, а вопрос остается на экране.</figcaption>
+<figcaption>После повторного запуска Question не изменился, а в Decisions есть defer.</figcaption>
 
 </figure>
 
@@ -68,6 +113,24 @@ stateDiagram-v2
     первого активного кандидата с новым ID. На свежей сессии появится `C1-proposal-2`.
 2. Проверьте `propose` в `Decisions`, новый ID в `Candidates` и `Question: resolved`. При успешной
     записи предложение закрывает вопрос. Оно не подтверждает допустимость показанного результата.
+
+<figure markdown="span" class="doc-capture">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/tui/propose-copy.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/tui/propose-copy-compact.svg">
+
+![Кандидат C1-proposal-2 активен, вопрос закрыт, ответ propose сохранен](../assets/media/tui/propose-copy.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Сравните C1 и C1-proposal-2: описание одинаковое, а идентификаторы разные.</figcaption>
+
+</figure>
 
 В TUI нет ввода нового выражения. Чтобы предложить собственную трактовку, интегратор передает
 `proposed_candidate` с новым ID и текущей привязкой свойства через `apply_answer` в
@@ -86,14 +149,7 @@ stateDiagram-v2
 3. Проверьте статус `[selected]` в `Candidates`. Прокрутите до `Artifacts` и найдите
     `approved_rule: committed` и `Approved rule revision:`. История ответов остается в `Decisions`.
 
-<figure markdown="span" class="doc-capture">
-
-![Decisions: accept и Approved rule revision: 2 после утверждения кандидата](../assets/media/tui/decision-approved.svg)
-
-<!-- rumdl-disable-next-line MD033 -->
-<figcaption>Ответ и утверждение отображаются отдельно: выбор наблюдения в Decisions, редакция правила в Artifacts.</figcaption>
-
-</figure>
+Для примера см. [снимок после утверждения](../quickstart/first-run.md#approved-example).
 
 **Результат:** сервис сохранил правило и повысил редакцию свойства. После утверждения уточнять это
 свойство в той же сессии нельзя. Утверждение не запускает тесты и не выдает разрешение на реализацию.

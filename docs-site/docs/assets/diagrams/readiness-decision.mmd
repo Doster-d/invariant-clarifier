@@ -1,0 +1,7 @@
+flowchart TB
+    question{"Вопрос открыт?"} -->|Нет| approved{"Правило утверждено?"}
+    question -->|Да| blocked["Readiness: blocked<br/>См. Diagnostics"]
+    approved -->|Да| evidence{"Разрешение действует?"}
+    approved -->|Нет| blocked
+    evidence -->|Да| ready["Readiness: ready"]
+    evidence -->|Нет| blocked

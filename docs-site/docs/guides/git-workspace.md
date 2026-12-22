@@ -49,40 +49,54 @@ description: Публикация одобренных файлов и пров�
 
 ## Пример: локальная публикация и повторное открытие { #native-workspace-example }
 
-1. Из корня репозитория запустите приведенный тест. Требуются `uv`, окружение
-    разработки из lock-файла и Git. Фикстура создает временный репозиторий с
-    отдельной базой `service.sqlite3` и отдельную копию `pytest-sandbox` для
-    прогона. Reqstool и SpecMgr CLI для этого теста не требуются.
+1. Из корня репозитория запустите один тест. Требуются `uv`, окружение
+    разработки из lock-файла и Git. Тест использует временный репозиторий,
+    отдельную базу `service.sqlite3` и отдельную копию для прогона.
 
     ```bash
-    PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run --locked pytest -q -p no:cacheprovider \
-      --basetemp "$(mktemp -d)" \
-      -k 'test_native_red_survives_restart' tests/integration
+    demo_dir=$(mktemp -d) && \
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run --locked pytest -q -p no:cacheprovider \
+        --basetemp "$demo_dir" \
+        tests/integration/test_native_service_gate.py::test_native_red_survives_restart
     ```
 
-2. Убедитесь, что прошел один тест. Синтетическая фикстура записывает в исходном
-    коммите `native_target.py` и `software_verification_cases.yml`. Для прогона
-    она также добавляет `requirements.yml`, активный QA, принятый DEC, файл
-    `openspec/changes/remove-repeated-values/tasks.md` и планы проверок в `checks/`.
-3. Сверьте ожидаемые исходы в утверждениях теста. Функция исходного коммита
-    `native_target.remove_repeats` оставляет по одной копии числа. Предикат
-    `result == [1, 3]` описывает согласованный результат для этих двух входов.
-    Узлы прогона – `checks/test_target.py::test_repeats_are_removed` и
-    `checks/test_unique.py::test_unique_values_are_unchanged`.
+    Ожидайте `1 passed`. Это итог теста публикации. Внутренний pytest вернул `1`,
+    поскольку исходный код не удовлетворил одному из предикатов CEL:
 
-    | Сценарий проверки | Вход | Фактический результат исходного кода | Исход подготовки |
+    | Узел pytest | Вход | Фактический результат | Исход подготовки |
     | --- | --- | --- | --- |
-    | `sample-registry:SVC_REMOVE_REPEATS` | `[1, 2, 2, 3]` | `[1, 2, 3]` | `expected_mismatch` |
-    | `sample-registry:SVC_UNIQUE_VALUES` | `[1, 3]` | `[1, 3]` | `passed` |
+    | `checks/test_target.py::test_repeats_are_removed` | `[1, 2, 2, 3]` | `[1, 2, 3]` вместо `[1, 3]` | `expected_mismatch` |
+    | `checks/test_unique.py::test_unique_values_are_unchanged` | `[1, 3]` | `[1, 3]` | `passed` |
 
-4. Проверьте утверждения о публикации в том же тесте. Родитель нового коммита
-    совпадает с исходным коммитом квитанции. В Git записаны точные `after`-байты;
-    неизмененный `software_verification_cases.yml` отсутствует в списке изменений.
-    Содержимое `notes.txt` в индексе и рабочем дереве остается разным и неизменным
-    относительно состояния перед публикацией. После повторного открытия разрешение
-    сохраняется в режиме `native` с тем же ID коммита и той же редакцией сессии,
-    что и после публикации. Внутренний pytest при этом возвращает `1` за ожидаемое
-    несовпадение.
+2. Для просмотра списка файлов запустите [команду Git](../integrations/git.md#commit-example)
+    в каталоге `workspace` временной фикстуры внутри `$demo_dir`.
+    Сам тест сверяет этот список с ответом сервиса и проверяет, что `notes.txt`
+    не изменился ни в индексе, ни в рабочей копии.
+3. Сравните `commit_id` в сводке повторного открытия с ID из
+    [вывода Git](../integrations/git.md#commit-example). Сводку создает
+    [команда обновления снимков](../development/documentation.md#screenshots).
+    Проверьте `evidence_mode: native`. У ожидаемого несовпадения `passed: False`
+    и `expected_mismatch: True`.
+
+<figure markdown="span" class="doc-capture">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/terminal/git-reopened.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/terminal/git-reopened-compact.svg">
+
+![Ответ после повторного открытия: commit_id, session_revision и оба исхода](../assets/media/terminal/git-reopened.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Сравните commit_id с Git, а passed и expected_mismatch – у двух проверок.</figcaption>
+
+</figure>
+
+**Результат:** разрешение сохранилось после открытия той же базы с тем же корнем Git.
 
 ## Если публикация остановилась { #publication-errors }
 

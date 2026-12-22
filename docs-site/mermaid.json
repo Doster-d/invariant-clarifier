@@ -1,0 +1,26 @@
+{
+  "theme": "base",
+  "securityLevel": "strict",
+  "htmlLabels": false,
+  "deterministicIds": true,
+  "deterministicIDSeed": "invariant-clarifier-docs",
+  "themeVariables": {
+    "fontFamily": "Arial, sans-serif",
+    "fontSize": "16px",
+    "background": "#f6f8fc",
+    "primaryColor": "#e4ebff",
+    "primaryTextColor": "#17233b",
+    "primaryBorderColor": "#586ca8",
+    "secondaryColor": "#edf1f8",
+    "tertiaryColor": "#f5f7fb",
+    "lineColor": "#3e4c65",
+    "textColor": "#17233b"
+  },
+  "flowchart": {
+    "nodeSpacing": 24,
+    "rankSpacing": 28,
+    "curve": "linear",
+    "diagramPadding": 18,
+    "htmlLabels": false
+  }
+}

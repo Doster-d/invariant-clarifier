@@ -6,6 +6,8 @@ readonly ppp_job=PPP_Alekseev_DA epp_job=EPP_Alekseev_DA plan_job=Individual_Pro
 readonly srs_job=SRS_Alekseev_DA
 readonly mermaid_dir="$PWD/scripts/mermaid"
 readonly mermaid_cli="$mermaid_dir/node_modules/.bin/mmdc"
+readonly docs_diagram_config=docs-site/mermaid.json
+readonly -a docs_diagram_options=(-c "$docs_diagram_config" -b '#f6f8fc')
 
 run() {
     uv run --locked "$@"
@@ -98,6 +100,54 @@ docs_api() (
     run zensical build --strict --config-file zensical.toml
 )
 
+docs_diagram_stamp() {
+    local inputs digest
+    inputs=$(sha256sum "$1" "$docs_diagram_config" scripts/mermaid/package{,-lock}.json) || return 1
+    digest=$(printf '%s\n' "$inputs" "${docs_diagram_options[@]}" | sha256sum) || return 1
+    printf '<!-- Mermaid inputs: %s -->\n' "${digest%% *}"
+}
+
+docs_diagrams() (
+    local directory=docs-site/docs/assets/diagrams source name staging browser stamp
+    if [[ ! -x "$mermaid_cli" ]]; then
+        echo 'Run npm ci --prefix scripts/mermaid --ignore-scripts from the repository root.' >&2
+        exit 1
+    fi
+    browser=${PUPPETEER_EXECUTABLE_PATH:-}
+    if [[ -z "$browser" ]] &&
+        ! browser=$(command -v google-chrome-stable || command -v chromium); then
+        echo 'Install Chromium or set PUPPETEER_EXECUTABLE_PATH.' >&2
+        exit 1
+    fi
+    staging=$(mktemp -d)
+    trap 'rm -rf -- "$staging"' EXIT
+
+    for source in "$directory"/*.mmd; do
+        name=${source##*/}
+        stamp=$(docs_diagram_stamp "$source")
+        PUPPETEER_EXECUTABLE_PATH="$browser" \
+            "$mermaid_cli" -i "$source" -o "$staging/${name%.mmd}.svg" \
+            "${docs_diagram_options[@]}"
+        if [[ $(docs_diagram_stamp "$source") != "$stamp" ]]; then
+            echo "Mermaid inputs changed while rendering $source." >&2
+            return 1
+        fi
+        printf '\n%s\n' "$stamp" >> "$staging/${name%.mmd}.svg"
+    done
+    mv -- "$staging"/*.svg "$directory/"
+)
+
+docs_diagrams_check() {
+    local source stamp
+    for source in docs-site/docs/assets/diagrams/*.mmd; do
+        stamp=$(docs_diagram_stamp "$source") || return 1
+        if ! grep -Fxq -- "$stamp" "${source%.mmd}.svg"; then
+            echo "Regenerate ${source%.mmd}.svg with make docs-diagrams." >&2
+            return 1
+        fi
+    done
+}
+
 docs_navigation() {
     run python scripts/generate_docs_navigation.py
 }
@@ -109,6 +159,7 @@ docs_navigation_check() {
 check_local() {
     uv lock --check
     docs_navigation_check
+    docs_diagrams_check
     # Include untracked files as well as the index. NUL delimiters preserve spaces.
     git -c core.quotePath=false ls-files --cached --others --exclude-standard -z |
         xargs -0 -r uv run --locked pre-commit run --hook-stage pre-commit --files
@@ -345,6 +396,8 @@ case "${1:-help}" in
     typecheck) run ty check ;;
     test) test_with_coverage ;;
     docs-api) docs_api ;;
+    docs-diagrams) docs_diagrams ;;
+    docs-diagrams-check) docs_diagrams_check ;;
     docs-nav) docs_navigation ;;
     docs-nav-check) docs_navigation_check ;;
     check-local) check_local ;;
@@ -359,7 +412,9 @@ case "${1:-help}" in
     editor-document) editor_document ;;
     doctor) doctor ;;
     help)
-        echo '       check-local check spec-check spec-completeness docs-api docs-nav docs-nav-check audit presentation ppp epp srs plan sync-gitlab docs-check zotero-sync doctor'
+        echo '       check-local check spec-check spec-completeness docs-api docs-nav docs-nav-check'
+        echo '       docs-diagrams docs-diagrams-check'
+        echo '       audit presentation ppp epp srs plan sync-gitlab docs-check zotero-sync doctor'
         echo 'Usage: make <task> OR bash scripts/project.sh <task>'
         ;;
     *) echo "Unknown task: $1" >&2; exit 2 ;;

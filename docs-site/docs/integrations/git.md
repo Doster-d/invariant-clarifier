@@ -27,6 +27,42 @@ Git хранит коммит с проверенной проекцией ре�
 Проверки `get_state` и `check_readiness` обнаруживают расхождение Git-привязки
 без перезапуска.
 
+## Сверить коммит и файлы { #commit-example }
+
+После публикации запустите команду в корне рабочей копии, которую передали сервису:
+
+```bash
+git show --format='commit %h%nparent %p%n%s' --name-status HEAD -- \
+  checks requirements.yml software_verification_cases.yml \
+  .invariant-clarification/artifacts/current.json
+```
+
+Для [синтетического примера](../guides/git-workspace.md#native-workspace-example)
+результат показывает сокращенные ID коммита и его родителя. В выбранных путях
+Git перечисляет новые файлы со статусом `A`. Неизмененный
+`software_verification_cases.yml` в вывод не попал.
+
+<figure markdown="span" class="doc-capture">
+
+<!-- rumdl-disable MD033 -->
+<a class="glightbox" data-type="image" href="../assets/media/terminal/git-commit.svg">
+<picture markdown="span">
+<source media="(max-width: 40em)" srcset="../assets/media/terminal/git-commit-compact.svg">
+
+![Локальный коммит, его родитель и новые файлы в выбранных путях](../assets/media/terminal/git-commit.svg){ .off-glb }
+
+</picture>
+</a>
+<!-- rumdl-enable MD033 -->
+
+<!-- rumdl-disable-next-line MD033 -->
+<figcaption>Сверьте commit с началом commit_id в ответе сервиса.</figcaption>
+
+</figure>
+
+Чтобы увидеть все изменившиеся файлы, повторите `git show --name-status HEAD`
+без списка путей. Сравните их с `changed_paths` в ответе сервиса.
+
 ## Ошибки и ограничения { #limits }
 
 - Используйте Git с поддержкой `check-attr --source`. Публикацию могут
