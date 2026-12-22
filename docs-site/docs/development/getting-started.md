@@ -10,7 +10,7 @@ description: Рабочая копия, окружение, устройство
 
 ## Подготовить рабочую копию { #checkout }
 
-Нужны Git, Bash, GNU Make и uv 0.13.1. Версия Python для разработки закреплена в `.python-version`
+Нужны Git, Bash, GNU Make и uv 0.14.0. Версия Python для разработки закреплена в `.python-version`
 (`3.12.12`), зависимости – в `pyproject.toml` и `uv.lock`. Для выбора платформы см.
 [системные требования](../installation/requirements.md). Полный набор проверок в CI выполняется
 на Ubuntu 24.04. Под Windows используйте Git for Windows: Makefile выбирает Git Bash.
@@ -24,10 +24,12 @@ description: Рабочая копия, окружение, устройство
 
 2. Проверьте `git status` и создайте отдельную ветку для изменения. Сохраните изменения,
     которые уже были в рабочем дереве.
+
 3. Из корня репозитория выполните `make install`. Команда синхронизирует окружение по
     `uv.lock` и устанавливает Git-хуки. Если нужны расширения VS Code, используйте `make setup`
     вместо `make install` или выполните `make extensions` после установки. В VS Code выберите
     интерпретатор из `.venv`.
+
 4. Выполните `uv run --locked invariant-clarifier --help`. В справке должны появиться
     команды `serve` и `tui`.
 

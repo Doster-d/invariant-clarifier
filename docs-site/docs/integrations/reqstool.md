@@ -69,6 +69,7 @@ Reqstool. Он не запускает CLI и не извлекает требо
     `sample-registry:SVC_COUNT`. В привязке есть оба обязательных сценария проверки:
     `sample-registry:SVC_COUNT` версии `0.12.0` и `sample-registry:SVC_ORDER:variant`
     версии `1.0.4`. Порядок записей экспорта результата не меняет.
+
 3. Второй тест использует другой временный реестр с тем же ID требования.
     Он проверяет сохранение `2.10.3`, `sample-registry:SVC_REMOVE_REPEATS` версии
     `1.0.4` и `sample-registry:SVC_UNIQUE_VALUES` версии `3.2.1` при публикации

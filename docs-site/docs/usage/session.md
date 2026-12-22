@@ -114,7 +114,9 @@ TUI не предлагает выбрать другой проект или с
 
 1. Прочитайте `Readiness`. Если отображается `Readiness: blocked`, найдите причину в `Diagnostics`.
     См. [диагностику готовности](../troubleshooting/common.md#blocked-readiness).
+
 2. В `Artifacts` найдите `Approved rule revision:`, чтобы подтвердить утверждение правила.
+
 3. Чтобы проверить, выдано ли разрешение на реализацию, найдите `Readiness: ready` и строку
     `Implementation authorization: authorized` в `Artifacts`. Сверьте `evidence mode` с задачей:
 

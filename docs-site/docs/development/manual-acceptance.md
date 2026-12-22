@@ -26,6 +26,7 @@ Bash, Git и свободный порт `8000`. Используйте толь
     `printf '%s\n' "$ACCEPTANCE"`. Укажите тот же абсолютный путь в переменной `ACCEPTANCE`
     в третьем терминале. Там же сохраните код из [проверки текущего правила](#demo-evidence)
     в файл `$ACCEPTANCE/record-check.py`.
+
 2. Запустите сервис из первого терминала. Дождитесь сообщения о прослушивании `127.0.0.1:8000`.
 
     ```bash
@@ -106,6 +107,7 @@ Bash, Git и свободный порт `8000`. Используйте толь
     ```
 
     Сохраните исходные `HEAD` и оба diff.
+
 2. Запустите сервис:
 
     ```bash
@@ -117,9 +119,11 @@ Bash, Git и свободный порт `8000`. Используйте толь
     и единственного активного кандидата `C2`.
     Нажмите `p` (**Approve**). Убедитесь, что готовность к реализации осталась заблокированной
     (`Readiness: blocked`), разрешения нет (`authorization: null`), а `HEAD` прежний.
+
 3. В третьем терминале запустите скрипт проверки с аргументом `fail`.
     Сохраните наблюдение, вердикт `F` и ответ MCP с `authorization: null`.
     Нажмите `F5` в TUI. Проверьте `Readiness: blocked` и прежний `HEAD` временного репозитория.
+
 4. Запустите скрипт с аргументом `pass`. Сохраните вердикт `P` и ответ MCP. В ответе ожидаются
     `readiness.ready: true`, `readiness.evidence_mode: demo` и объект `authorization` с
     `evidence_mode: demo`. Это демонстрационное разрешение на реализацию: сервис учитывает
@@ -127,6 +131,7 @@ Bash, Git и свободный порт `8000`. Используйте толь
     `Readiness: ready (evidence mode: demo)` и `Implementation authorization: authorized`.
     Номер в строке `Authorization revision:` должен совпасть с
     `authorization.generated_set_revision`.
+
 5. В `artifact_results` найдите запись с `kind: authorization` и непустым `commit_id`.
     Сверьте ее поле `artifact` с полем `authorization` верхнего уровня. Проверьте статус
     `authorized`. Сверьте `commit_id` каждой управляемой записи с
@@ -140,11 +145,13 @@ Bash, Git и свободный порт `8000`. Используйте толь
     как единственного родителя коммита.
     Снова выполните `git -C "$workspace" diff --cached` и `git -C "$workspace" diff`.
     Оба вывода должны совпасть с исходными.
+
 6. Закройте TUI и остановите сервис. Запустите их снова с теми же базой и `--project-root`.
     В третьем терминале запустите скрипт с аргументом `state`. Сверьте состояние готовности,
     объект `authorization`, `commit_id`, `changed_paths` и редакции с сохраненным ответом.
     Убедитесь, что TUI показывает прежние `Readiness: ready (evidence mode: demo)` и номер в
     `Authorization revision:`, а `HEAD` указывает на тот же коммит.
+
 7. Отдельно проверьте конфликт редакций: запустите скрипт с `pass` и вторым аргументом,
     равным `session_revision` из сохраненного ответа на `fail`. Ожидается ошибка
     `revision_conflict: Project or session state has changed.`.
