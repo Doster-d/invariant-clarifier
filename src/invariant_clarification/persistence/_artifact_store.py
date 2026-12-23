@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Unpack
 
+from reqstool_python_decorators.decorators.decorators import Requirements
 from sqlalchemy import func, select
 from sqlalchemy.engine import Connection
 
@@ -89,6 +90,7 @@ class SQLiteArtifactRepository:
             connection.exec_driver_sql('BEGIN IMMEDIATE')
             return _apply_records(connection, requested, expected_revision)
 
+    @Requirements('invariant-clarification:CORE_APP_0003')
     def apply_in_transaction(
         self,
         connection: Connection,
@@ -98,6 +100,7 @@ class SQLiteArtifactRepository:
         requested = records_from_revision(**fields)
         return _apply_records(connection, requested, fields['expected_revision'])
 
+    @Requirements('invariant-clarification:CORE_APP_0003')
     def load_latest(
         self,
         *,

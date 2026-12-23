@@ -76,6 +76,7 @@ def test_approval_blocks_later_open_question() -> None:
     assert session.to_dict() == before_approval
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_rejects_open_after_approval() -> None:
     """An earlier resolution cannot authorize approval over an open question."""
     session, earlier = _session_with_active_pair()
@@ -124,8 +125,16 @@ def test_approval_creates_revision() -> None:
         question_id=question.question_id,
     )
 
-    assert approval.property_revision == NEXT_REVISION
-    assert session.property_spec.revision == NEXT_REVISION
+    assert (approval.rule, approval.scope, approval.source, approval.basis) == (
+        'Remove every repeated value',
+        _APPROVAL_SCOPE,
+        _APPROVAL_SOURCE,
+        'accepted control observation',
+    )
+    assert (approval.property_revision, session.property_spec.revision) == (
+        NEXT_REVISION,
+        NEXT_REVISION,
+    )
     assert session.approvals == (approval,)
     assert session.property_spec.status is PropertyStatus.APPROVED
     assert any(
@@ -148,6 +157,7 @@ def test_approval_creates_revision() -> None:
 
 
 @pytest.mark.parametrize('bad_revision', [0, -1])
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_rejects_bad_approval_revision(bad_revision: int) -> None:
     """Reject impossible rule revisions when restoring a saved approval."""
     session, question = _resolved_session()

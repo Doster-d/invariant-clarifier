@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import cast
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import (
     make_candidate,
     make_candidates,
@@ -30,6 +31,7 @@ def _alternate_containers(candidate: JsonValue) -> JsonValue:
     return candidate
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')  # noqa: WPS226
 def test_restore_snapshot_with_alternate_types() -> None:
     """Accept mappings and ordered sequences throughout a session snapshot."""
     session = make_session(make_property(), make_candidates())
@@ -48,9 +50,11 @@ def test_restore_snapshot_with_alternate_types() -> None:
         ('candidates', 'C1', 'candidates list required'),
         ('candidates', b'C1', 'candidates list required'),
         ('candidates', {'C1': 'candidate'}, 'candidates list required'),
+        ('property_spec', [], 'object required'),
         ('current_question_id', 1, 'current question ID required'),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_snapshot_rejects_invalid_field(
     field: str,
     invalid_value: JsonValue,
@@ -79,6 +83,7 @@ def session_with_history() -> ClarificationSession:
 
 
 @pytest.mark.parametrize('point_to_closed', [True, False])
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_rejects_invalid_current_question(
     session_with_history: ClarificationSession,
     *,
@@ -93,6 +98,7 @@ def test_restore_rejects_invalid_current_question(
         ClarificationSession.from_dict(snapshot)
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_rejects_two_open_questions(
     session_with_history: ClarificationSession,
 ) -> None:

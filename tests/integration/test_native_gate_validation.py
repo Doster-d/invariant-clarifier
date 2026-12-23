@@ -5,6 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration import native_gate_example as example
 from tests.integration import native_gate_fixtures as native_gate
 from tests.integration import workspace_fixtures as fixtures
@@ -15,7 +16,6 @@ from invariant_clarification.native_preparation.decision_binding import (
     bind_native_decision,
 )
 from invariant_clarification.native_preparation.receipt import NativeReceiptError
-from invariant_clarification.service import LocalVerificationService
 
 preparation = native_gate.preparation
 
@@ -26,9 +26,8 @@ def test_native_record_requires_opt_in(
     tmp_path: Path,
 ) -> None:
     """Prepared evidence cannot select the native gate on its own."""
-    service = LocalVerificationService(
-        tmp_path / 'not-opted-in.sqlite3', project_root=workspace.root
-    )
+    isolated = fixtures.Workspace(workspace.root, tmp_path / 'not-opted-in.sqlite3')
+    service = isolated.service()
     approved = fixtures.approve_rule(service)
     with pytest.raises(PersistenceConflictError, match='start native preparation'):
         service.publish_native_preparation(
@@ -132,6 +131,7 @@ def test_native_stamp_must_match_current_rule(
     assert workspace.head == preparation.receipt.scope.base_commit
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_native_opt_in_disables_demo_on_reopen(workspace: fixtures.Workspace) -> None:
     """Keep the chosen native gate across restarts even before native proof exists."""
     service = workspace.service()

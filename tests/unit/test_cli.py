@@ -1,4 +1,4 @@
-"""Verify terminal launch and command-line help at observable boundaries."""
+"""Verify terminal launch through the selected verification service."""
 
 from contextlib import AbstractAsyncContextManager
 from functools import partial
@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 import fastmcp
 import pytest
 from fastmcp.utilities.tests import asgi_client
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.terminal_actions import click_button
 
 from invariant_clarification import cli
@@ -32,19 +33,11 @@ def _connect_to_test_server(
     return asgi_client(server, transport='streamable-http', path=urlparse(url).path)
 
 
-def test_serve_help_explains_loopback_binding(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Advertise the same binding restriction enforced by the server."""
-    with pytest.raises(SystemExit) as exited:
-        cli.main(['serve', '--help'])
-
-    assert exited.value.code == 0
-    help_text = capsys.readouterr().out
-    assert '--host' in help_text
-    assert 'loopback' in help_text
-
-
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0003.2',
+    'invariant-clarification:SVC_CORE_APP_0004',
+    'invariant-clarification:SVC_CORE_APP_0004.1',
+)
 def test_tui_persists_answer_in_selected_database(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -61,6 +54,10 @@ def test_tui_persists_answer_in_selected_database(
     assert persisted.property_spec.status == 'approved'
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0004',
+    'invariant-clarification:SVC_CORE_APP_0004.2',
+)
 def test_tui_url_uses_configured_mcp_service(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

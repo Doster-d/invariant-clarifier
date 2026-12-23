@@ -1,6 +1,7 @@
 """Verify JSON isolation and domain snapshot validation."""
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import make_candidates, make_property
 
 from invariant_clarification.domain.candidates import OracleCandidate, Property
@@ -43,6 +44,7 @@ def test_mutable_json_is_an_independent_copy() -> None:
         (make_candidates()[0], 'status string required'),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_snapshot_status_requires_text(
     model: Property | OracleCandidate,
     diagnostic: str,

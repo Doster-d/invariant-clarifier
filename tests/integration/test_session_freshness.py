@@ -5,6 +5,7 @@ from stat import S_IRWXU
 from typing import cast
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration.mcp_fixtures import prepared_check
 from tests.integration.workspace_expectations import assert_no_authorized_results
 from tests.integration.workspace_fixtures import (
@@ -52,6 +53,7 @@ def test_historical_replay_cannot_return_g2(tmp_path: Path) -> None:
     assert stale.open_project() == blocked
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.2')
 def test_native_reopen_ignores_demo_projection(workspace: Workspace) -> None:
     """Never refresh the Git index for old demo evidence after native opt-in."""
     service = workspace.service()
@@ -87,6 +89,7 @@ def test_fresh_check_after_storage_outage(tmp_path: Path) -> None:
     assert submit_check(service, approved, NEXT_CHECK).readiness.ready
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
 def test_stale_revision_before_approval(tmp_path: Path) -> None:
     """A second writer invalidates even the first unanswered question."""
     database = tmp_path / _DATABASE
@@ -100,6 +103,7 @@ def test_stale_revision_before_approval(tmp_path: Path) -> None:
     assert reader.open_project() == approved
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_changed_demo_check_cannot_authorize(tmp_path: Path) -> None:
     """Recheck the SVC container at use, even after the initial schema validation."""
     service = LocalVerificationService(tmp_path / _DATABASE)

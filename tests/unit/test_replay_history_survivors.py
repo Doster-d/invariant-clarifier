@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import (
     make_candidate,
     make_candidates,
@@ -38,6 +39,10 @@ def _proposal_history() -> ClarificationSession:
     return session
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0002.3',
+)
 def test_proposal_replays_later_definite_answer() -> None:
     """An earlier proposal does not hide a later definite answer from replay."""
     session = _proposal_history()
@@ -48,6 +53,7 @@ def test_proposal_replays_later_definite_answer() -> None:
     assert conflict.excluded_candidate_ids == (_CONFLICTING,)
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_proposal_is_not_a_conflict_source() -> None:
     """Only a definite answer can justify a recorded proposal exclusion."""
     session = _proposal_history()
@@ -62,6 +68,7 @@ def test_proposal_is_not_a_conflict_source() -> None:
         ClarificationSession.from_dict(snapshot)
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_single_candidate_history() -> None:
     """A session need not have competing candidates to retain its evaluations."""
     candidates = make_candidates()[:1]

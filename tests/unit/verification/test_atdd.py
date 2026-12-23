@@ -17,15 +17,19 @@ from invariant_clarification.domain.observation import Observation
 
 _EXPECTED_EXCEPTION = 'ValueError'
 _EXCEPTION = 'exception'
+_INPUT_KEY = 'input'
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0001.2')
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0001',
+    'invariant-clarification:SVC_CORE_APP_0001.2',  # noqa: WPS226
+)
 def test_wrapper_evaluates_return_and_exception() -> None:
     """Evaluate return and expected-exception observations through CEL."""
     verification_set = generate_verification_set(make_revision())
     wrapper = verification_set.wrapper
     assert wrapper is not None
-    returned = wrapper.verify(Observation.from_value({'input': 1, 'result': 1}))
+    returned = wrapper.verify(Observation.from_value({_INPUT_KEY: 1, 'result': 1}))
     raised = wrapper.verify(
         Observation.from_value({_EXCEPTION: {'type': _EXPECTED_EXCEPTION}}),
     )
@@ -36,23 +40,30 @@ def test_wrapper_evaluates_return_and_exception() -> None:
     assert returned.generated_set_revision == verification_set.revision
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0001.2')
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0001.2',  # noqa: WPS226
+    'invariant-clarification:SVC_CORE_APP_0002.1',
+)
 def test_wrapper_reports_invalid_observations() -> None:
     """Keep observation-shape failures distinct from oracle mismatches."""
     wrapper = generate_verification_set(make_revision()).wrapper
     assert wrapper is not None
 
-    observed_error = wrapper.verify({'observation_error': 'bad'})
+    observed_error = wrapper.verify(
+        {_INPUT_KEY: 1, 'result': 1, 'observation_error': 'bad'}
+    )
     non_object = cast(dict[str, object], ['not', 'an', 'object'])
     unsupported = wrapper.verify(non_object)
 
     assert observed_error.verdict is Verdict.ERROR
+    assert observed_error.diagnostics[0].startswith('observation-error:')
     assert unsupported.verdict is Verdict.ERROR
     with pytest.raises(ValueError, match='unsupported observation shape'):
         replace(wrapper, supported_observation_shapes=('return', 'stream'))
 
 
 @pytest.mark.parametrize('as_exception', [False, True])
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.2')  # noqa: WPS226
 def test_wrapper_reports_cyclic_observation(*, as_exception: bool) -> None:
     """Keep traceability when an observation or exception override contains a cycle."""
     wrapper = generate_verification_set(make_revision()).wrapper
@@ -77,7 +88,7 @@ def test_wrapper_reports_cyclic_observation(*, as_exception: bool) -> None:
 
 
 @pytest.mark.parametrize('observation', [{'input': 1}, {_EXCEPTION: 'RuntimeError'}])
-@SVCs('invariant-clarification:SVC_CORE_APP_0001.2')
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.2')  # noqa: WPS226
 def test_exception_override_preserves_svc_ids(observation: dict[str, object]) -> None:
     """Use the override as observed data even when the observation has an exception."""
     verification_set = generate_verification_set(
@@ -114,6 +125,7 @@ def test_partial_wrapper_blocks_readiness() -> None:
     )
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.2')  # noqa: WPS226
 def test_invalid_exception_override() -> None:
     """An invalid override is not a return or an expected exception."""
     wrapper = generate_verification_set(

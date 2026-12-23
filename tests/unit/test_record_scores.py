@@ -46,7 +46,7 @@ def _expected_pairs(verdicts: list[Verdict]) -> int:
     return (positive + negative - abs(positive - negative)) // 2
 
 
-@SVCs('invariant-clarification:SVC_CORE_0005')
+@SVCs('invariant-clarification:SVC_CORE_0005')  # noqa: WPS226
 def test_legacy_question_keeps_canonical_json() -> None:
     """Keep the flat question shape and exact nested JSON scalar types."""
     question = DistinguishingQuestion.from_dict(
@@ -64,16 +64,26 @@ def test_legacy_question_keeps_canonical_json() -> None:
 
 
 @SVCs('invariant-clarification:SVC_CORE_0005')
-@pytest.mark.parametrize('bad_score', [1.0, 999])
-def test_restored_question_rejects_wrong_score(bad_score: JsonValue) -> None:
-    """Reject a valid P/F split with a synthetic invalid persisted score."""
-    question = DistinguishingQuestion(_QUESTION_ID, _OBSERVATION, _SPLIT, score=1)
-
+@pytest.mark.parametrize('bad_score', [True, 1.0, 1.5, 999])
+@pytest.mark.parametrize(
+    'record',
+    [
+        DistinguishingQuestion(_QUESTION_ID, _OBSERVATION, _SPLIT, score=1),
+        EvaluatedObservation(_OBSERVATION, _SPLIT, score=1),
+    ],
+    ids=['question', 'observation'],
+)
+def test_restored_split_rejects_wrong_score(
+    record: DistinguishingQuestion | EvaluatedObservation,
+    bad_score: JsonValue,
+) -> None:
+    """Reject invalid persisted scores on both record types for a 1/1 split."""
     with pytest.raises(ValueError, match=_SCORE):
-        DistinguishingQuestion.from_dict({**question.to_dict(), _SCORE: bad_score})
+        type(record).from_dict({**record.to_dict(), _SCORE: bad_score})
 
 
 @pytest.mark.parametrize('saved_score', [0, 1])
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_question_requires_opposing_verdicts(saved_score: int) -> None:
     """Neither construction nor restoration accepts one-sided verdicts."""
     with pytest.raises(ValueError, match=_SCORE):
@@ -97,6 +107,7 @@ def test_question_rejects_invalid_score(bad_score: JsonValue) -> None:
 
 
 @pytest.mark.parametrize('bad_score', [False, float(0), 0.5, -1, 1])
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_observation_rejects_wrong_zero_score(bad_score: JsonValue) -> None:
     """Even a zero split requires the correct integer at each boundary."""
     with pytest.raises(ValueError, match=_SCORE):
@@ -107,7 +118,11 @@ def test_observation_rejects_wrong_zero_score(bad_score: JsonValue) -> None:
         EvaluatedObservation.from_dict({**snapshot, _SCORE: bad_score})
 
 
-@SVCs('invariant-clarification:SVC_CORE_0002', 'invariant-clarification:SVC_CORE_0005')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0002',
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0002.2',
+)
 @settings(max_examples=_MAX_EXAMPLES, derandomize=True)
 @given(st.lists(st.sampled_from(tuple(Verdict)), max_size=_MAX_VERDICTS))
 @example(list(_MIXED_VERDICTS))

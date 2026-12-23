@@ -72,6 +72,7 @@ def _assert_original_commit_replayed(
 
 
 @pytest.mark.parametrize('table', _POST_COMMIT_WRITES)
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.3b')
 def test_replay_rejects_changed_evidence_or_head(
     workspace: fixtures.Workspace, table: str
 ) -> None:
@@ -169,7 +170,7 @@ async def _assert_mcp_retry_blocked(
 class TestUnboundWorkspaceRecovery:
     """Require proof of the pending commit's identity before recovery."""
 
-    @SVCs('invariant-clarification:SVC_CORE_APP_0003.3c')
+    @SVCs('invariant-clarification:SVC_CORE_APP_0003.3c')  # noqa: WPS226
     def test_restart_recovers_before_sqlite_binding(
         self, workspace: fixtures.Workspace, pending: fixtures.InterruptedWrite
     ) -> None:
@@ -193,6 +194,7 @@ class TestUnboundWorkspaceRecovery:
         _assert_original_commit_replayed(workspace, pending, recovered)
         assert_unrelated_work_preserved(workspace)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0003.3c')
     def test_rejects_same_tree_replacement(
         self, workspace: fixtures.Workspace, pending: fixtures.InterruptedWrite
     ) -> None:
@@ -215,6 +217,7 @@ class TestUnboundWorkspaceRecovery:
             ('dirty', 'retained'),
         ],
     )
+    @SVCs('invariant-clarification:SVC_CORE_APP_0003.3c')
     def test_published_operation_requires_proof(
         self,
         workspace: fixtures.Workspace,
@@ -237,6 +240,7 @@ class TestUnboundWorkspaceRecovery:
         if position == 'dirty':
             assert pointer.read_text() == 'operator draft\n'
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0003.3c')
     def test_mcp_retry_requires_publication_proof(
         self,
         workspace: fixtures.Workspace,
@@ -251,6 +255,7 @@ class TestUnboundWorkspaceRecovery:
         assert workspace.head == pending.commit
         assert_unrelated_work_preserved(workspace)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0003.3c')
     def test_rejects_ambiguous_witness(
         self, workspace: fixtures.Workspace, pending: fixtures.InterruptedWrite
     ) -> None:
@@ -263,6 +268,7 @@ class TestUnboundWorkspaceRecovery:
         self._assert_retry_blocked(workspace, pending.previous, pending.commit)
 
     @pytest.mark.parametrize('position', ['published', 'rewound'])
+    @SVCs('invariant-clarification:SVC_CORE_APP_0003.3c')
     def test_rejects_legacy_unbound_commit(
         self,
         workspace: fixtures.Workspace,

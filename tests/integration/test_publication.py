@@ -7,12 +7,9 @@ from pathlib import Path
 from typing import Unpack, cast, override
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from sqlalchemy import Connection
-from tests.integration import workspace_fixtures as fixtures
-from tests.integration.workspace_expectations import (
-    assert_g2,
-    assert_no_authorized_results,
-)
+from tests.integration import workspace_expectations, workspace_fixtures
 
 from invariant_clarification.domain.errors import (
     PersistenceConflictError,
@@ -61,14 +58,17 @@ class _InvalidPublication(artifacts.SQLiteArtifactRepository):
     'defect',
     ['partial', 'revision', 'source-revision', 'native_files', 'native_preparation'],
 )
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.2')
 def test_invalid_receipt_aborts_write(tmp_path: Path, defect: str) -> None:
     """Roll back the new snapshot and its records on a malformed reply."""
     database = tmp_path / 'service.sqlite3'
     repository = _InvalidPublication(database, defect)
     service = LocalVerificationService(database, repository)
-    approved = fixtures.approve_rule(service)
+    approved = workspace_fixtures.approve_rule(service)
     with pytest.raises(PersistenceConflictError, match='invalid local artifact'):
-        fixtures.submit_check(service, approved, fixtures.FIRST_CHECK)
+        workspace_fixtures.submit_check(
+            service, approved, workspace_fixtures.FIRST_CHECK
+        )
 
     assert service.get_state() == approved
     assert LocalVerificationService(database).open_project() == approved
@@ -81,7 +81,7 @@ def test_invalid_receipt_aborts_write(tmp_path: Path, defect: str) -> None:
 class _IncompleteReceipt(artifacts.WorkspaceArtifactRepository):
     """Simulate a truncated adapter reply after the commit is already durable."""
 
-    def __init__(self, workspace: fixtures.Workspace, count: int) -> None:
+    def __init__(self, workspace: workspace_fixtures.Workspace, count: int) -> None:
         super().__init__(workspace.root, sqlite_path=workspace.database)
         self._count = count
 
@@ -101,25 +101,33 @@ class _IncompleteReceipt(artifacts.WorkspaceArtifactRepository):
 
 @pytest.mark.parametrize('count', [0, 1], ids=['no-receipt', 'partial-receipt'])
 def test_retry_reuses_unconfirmed_commit(
-    workspace: fixtures.Workspace, count: int
+    workspace: workspace_fixtures.Workspace, count: int
 ) -> None:
     """Retain the pending operation without repeating a successful Git commit."""
     service = LocalVerificationService(
         workspace.database, _IncompleteReceipt(workspace, count)
     )
-    approved = fixtures.approve_rule(service)
+    approved = workspace_fixtures.approve_rule(service)
     parent = workspace.head
     with pytest.raises(WorkspaceReconciliationError):
-        fixtures.submit_check(service, approved, fixtures.FIRST_CHECK)
+        workspace_fixtures.submit_check(
+            service, approved, workspace_fixtures.FIRST_CHECK
+        )
     commit = workspace.head
     assert commit != parent
-    assert_no_authorized_results(service.get_state())
+    workspace_expectations.assert_no_authorized_results(service.get_state())
 
-    restarted = workspace.service()
-    assert_no_authorized_results(restarted.open_project())
-    assert_g2(
-        fixtures.submit_check(restarted, approved, fixtures.FIRST_CHECK),
-        fixtures.FIRST_CHECK,
+    service = workspace.service()
+    workspace_expectations.assert_no_authorized_results(service.open_project())
+    recovered = workspace_fixtures.submit_check(
+        service, approved, workspace_fixtures.FIRST_CHECK
+    )
+    workspace_expectations.assert_g2(recovered, workspace_fixtures.FIRST_CHECK)
+    workspace_expectations.assert_managed_revision(
+        recovered,
+        approved.session_revision + 1,
+        commit,
+        workspace.changed_paths(commit),
     )
     assert workspace.head == commit
-    assert workspace.service().open_project() == restarted.get_state()
+    assert workspace.service().open_project() == recovered

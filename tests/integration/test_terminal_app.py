@@ -29,7 +29,7 @@ from textual.widgets import Button
 from invariant_clarification import demo
 from invariant_clarification.domain.enums import ClarificationAnswer
 from invariant_clarification.service import LocalVerificationService, create_mcp_server
-from invariant_clarification.service.models import ApprovedRuleResponse
+from invariant_clarification.service.models import ApprovedRuleResponse, StateResponse
 from invariant_clarification.tui import (
     DuplicateRemovalApp,
     McpVerificationClient,
@@ -51,10 +51,18 @@ async def _connect(
         yield McpVerificationClient.from_fastmcp_client(mcp_client)
 
 
+def _assert_opening_panels(app: DuplicateRemovalApp) -> None:
+    candidates = str(app.query_one('#candidates').render())
+    assert 'C1: Keep one copy of each value [active]' in candidates
+    assert 'C2: Remove every repeated value [active]' in candidates
+    assert str(app.query_one('#question').render()) == (
+        "Question: {'input': [1, 2, 2, 3], 'result': [1, 3]}\nVerdicts: C1=F, C2=P"
+    )
+
+
 @SVCs(
     'invariant-clarification:SVC_CORE_APP_0004',
-    'invariant-clarification:SVC_CORE_APP_0004.2',
-    'invariant-clarification:SVC_CORE_APP_0004.3',
+    'invariant-clarification:SVC_CORE_APP_0004.3a',
 )
 @pytest.mark.parametrize('transport', ['memory', 'streamable-http'])
 def test_textual_client_renders_and_applies_answer(
@@ -68,15 +76,13 @@ def test_textual_client_renders_and_applies_answer(
         async with _connect(service, transport) as client:
             app = DuplicateRemovalApp(client)
             async with app.run_test() as pilot:
-                assert 'Keep one copy of each value' in str(
-                    app.query_one('#candidates').render()
-                )
-                assert 'input' in str(app.query_one('#question').render())
+                _assert_opening_panels(app)
                 diagnostics = str(app.query_one('#readiness').render())
                 assert 'Implementation is not authorized yet.' in diagnostics
                 assert 'g2_not_authorized' not in diagnostics
                 await click_button(pilot, '#accept')
                 assert 'accept' in str(app.query_one('#decisions').render())
+                assert str(app.query_one('#question').render()) == 'Question: resolved'
 
             state = await client.get_state()
             assert state.decisions[0].answer == 'accept'
@@ -105,12 +111,13 @@ async def _exercise_keyboard_answers(service: LocalVerificationService) -> None:
             await pilot.press('r')
             rejected = await client.get_state()
             assert rejected.current_question is None
-            assert rejected.decisions[-1].excluded_candidate_ids
+            assert rejected.decisions[-1].excluded_candidate_ids == ['C2']
             assert 'Decisions: defer, reject' in str(
                 app.query_one('#decisions').render()
             )
 
 
+@SVCs('invariant-clarification:SVC_CORE_0003')
 def test_textual_keyboard_answers_preserve_or_resolve_question(tmp_path: Path) -> None:
     """Ignore unrelated controls, defer the question, then reject it."""
     asyncio.run(
@@ -137,6 +144,7 @@ async def _exercise_failed_answer(database: Path) -> None:
             assert 'Error:' not in str(app.query_one('#errors').render())
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
 def test_textual_rejected_write_leaves_answer_retryable(tmp_path: Path) -> None:
     """Report a failed save without displaying or persisting an unapplied answer."""
     asyncio.run(_exercise_failed_answer(tmp_path / 'failed-answer.sqlite3'))
@@ -185,6 +193,7 @@ async def _exercise_literal_failure(service: LocalVerificationService) -> None:
             assert 'Check test_order[red] failed.' in panel
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_failed_check_id_is_literal(tmp_path: Path) -> None:
     """Keep the parameter that distinguishes a failed case from its siblings."""
     asyncio.run(
@@ -375,78 +384,96 @@ def test_textual_client_reopens_after_stale_mcp_approval(tmp_path: Path) -> None
     asyncio.run(_exercise_approval_recovery(tmp_path / 'revision.sqlite3'))
 
 
-def test_textual_client_approves_the_proposed_candidate(
-    tmp_path: Path,
+def _assert_duplicate_removal_observations(
+    app: DuplicateRemovalApp, state: StateResponse
 ) -> None:
-    """Approve the candidate created by the proposal action."""
-    service = LocalVerificationService(tmp_path / 'selected.sqlite3')
+    observations = str(app.query_one('#observations').render())
+    assert (
+        "Observation: {'input': [1, 2, 2, 3], 'result': [1, 2, 3]}\n"
+        'Verdicts: C1=P, C2=F'
+    ) in observations
+    assert (
+        "Observation: {'input': [1, 2, 2, 3], 'result': [1, 3]}\nVerdicts: C1=F, C2=P"
+    ) in observations
+    for evaluated in state.evaluated_observations:
+        verdicts = ', '.join(
+            f'{result.candidate_id}={result.verdict}'
+            for result in evaluated.evaluations
+        )
+        assert f'Observation: {evaluated.observation.root}\nVerdicts: {verdicts}' in (
+            observations
+        )
 
-    async def exercise() -> None:  # noqa: WPS430
-        async with _connect(service) as client:
-            app = DuplicateRemovalApp(client)
-            async with app.run_test() as pilot:
-                await click_button(pilot, '#propose')
-                assert 'Decisions: propose' in str(app.query_one('#decisions').render())
-                proposed = await client.get_state()
-                proposed_id = proposed.decisions[-1].proposed_candidate_id
-                assert proposed_id is not None
-                await click_button(pilot, '#approve')
-                assert app.query_one('#approve', Button).disabled
-                await pilot.press('p')
-                assert 'select a candidate' not in str(
-                    app.query_one('#errors').render()
-                )
 
-            state = await client.get_state()
-            approved_rule = next(
-                result.artifact
-                for result in state.artifact_results
-                if result.kind == 'approved_rule'
-            )
-            assert isinstance(approved_rule, ApprovedRuleResponse)
-            assert approved_rule.candidate_id == proposed_id
-            assert approved_rule.source == 'mcp:unverified:user'
-            assert approved_rule.basis == 'Textual approval'
+async def _approve_proposal(database: Path) -> StateResponse:
+    async with _connect(
+        LocalVerificationService(database), 'streamable-http'
+    ) as client:
+        app = DuplicateRemovalApp(client)
+        async with app.run_test() as pilot:
+            await click_button(pilot, '#propose')
+            assert 'Decisions: propose' in str(app.query_one('#decisions').render())
+            assert str(app.query_one('#question').render()) == 'Question: resolved'
+            proposed = await client.get_state()
+            _assert_duplicate_removal_observations(app, proposed)
+            proposed_id = proposed.decisions[-1].proposed_candidate_id
+            assert proposed_id is not None
+            await click_button(pilot, '#approve')
+            assert app.query_one('#approve', Button).disabled
+            await pilot.press('p')
+            assert 'select a candidate' not in str(app.query_one('#errors').render())
+            approved = await client.get_state()
+            approved_rule = _assert_approved_panels(app, approved)
 
-    asyncio.run(exercise())
+    assert approved_rule.candidate_id == proposed_id
+    assert approved_rule.source == 'mcp:unverified:user'
+    assert approved_rule.basis == 'Textual approval'
+    return approved
+
+
+def _assert_approved_panels(
+    app: DuplicateRemovalApp, state: StateResponse
+) -> ApprovedRuleResponse:
+    result = next(
+        entry for entry in state.artifact_results if entry.kind == 'approved_rule'
+    )
+    rule = result.artifact
+    assert isinstance(rule, ApprovedRuleResponse)
+    selected = f'{rule.candidate_id}: {rule.rule} [selected]'
+    assert selected in str(app.query_one('#candidates').render())
+    artifacts = str(app.query_one('#artifacts').render())
+    assert (
+        f'approved_rule: committed (artifact revision {result.revision})' in artifacts
+    )
+    assert f'Approved rule revision: {state.property_spec.revision}' in artifacts
+    assert 'Authorization revision:' not in artifacts
+    assert 'Implementation authorization:' not in artifacts
+    assert 'Readiness: blocked (evidence mode: demo)' in str(
+        app.query_one('#readiness').render()
+    )
+    assert state.authorization is None
+    return rule
+
+
+async def _exercise_proposal_restart(database: Path) -> None:
+    approved = await _approve_proposal(database)
+    async with _connect(
+        LocalVerificationService(database), 'streamable-http'
+    ) as client:
+        app = DuplicateRemovalApp(client)
+        async with app.run_test():
+            assert 'Decisions: propose' in str(app.query_one('#decisions').render())
+            assert await client.get_state() == approved
+            _assert_approved_panels(app, approved)
 
 
 @SVCs(
-    'invariant-clarification:SVC_CORE_APP_0004.3',
-    'invariant-clarification:SVC_CORE_APP_0005',
+    'invariant-clarification:SVC_CORE_APP_0004.3a',
+    'invariant-clarification:SVC_CORE_APP_0005a',
 )
-def test_textual_client_preserves_observations_through_approval(
-    tmp_path: Path,
-) -> None:
-    """Render evaluated observations and distinguish approval from authorization."""
-    service = LocalVerificationService(tmp_path / 'tui-observations.sqlite3')
-
-    async def exercise() -> None:  # noqa: WPS430
-        async with _connect(service) as client:
-            app = DuplicateRemovalApp(client)
-            async with app.run_test() as pilot:
-                await click_button(pilot, '#propose')
-                await click_button(pilot, '#accept')
-
-                observations = str(
-                    app.query_one('#observations').render(),
-                )
-                state = await client.get_state()
-                for evaluated in state.evaluated_observations:
-                    assert str(evaluated.observation.root) in observations
-                    for evaluation in evaluated.evaluations:
-                        assert (
-                            f'{evaluation.candidate_id}={evaluation.verdict}'
-                            in observations
-                        )
-
-                await click_button(pilot, '#approve')
-                artifacts = str(app.query_one('#artifacts').render())
-                assert 'Authorization revision:' not in artifacts
-                assert 'Approved rule revision:' in artifacts
-                assert 'Implementation authorization:' not in artifacts
-
-    asyncio.run(exercise())
+def test_textual_client_restores_its_approved_proposal(tmp_path: Path) -> None:
+    """Keep the approved proposal and its artifact visible after service restart."""
+    asyncio.run(_exercise_proposal_restart(tmp_path / 'approved-proposal.sqlite3'))
 
 
 async def _exercise_startup_failure(database: Path) -> None:

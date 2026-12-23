@@ -4,6 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from sqlalchemy.exc import IntegrityError
 from tests.integration import workspace_fixtures as fixtures
 
@@ -51,6 +52,7 @@ class TestProjectBinding:
             == opened
         )
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0003.2')  # noqa: WPS226
     def test_restart_rejects_another_project(self, tmp_path: Path) -> None:
         """A wrong project must not prevent reopening the stored session."""
         database = tmp_path / _DATABASE
@@ -60,6 +62,11 @@ class TestProjectBinding:
             restarted.open_project('other', session_id=opened.session_id)
         assert restarted.open_project() == opened
 
+    @SVCs(
+        'invariant-clarification:SVC_CORE_0005',
+        'invariant-clarification:SVC_CORE_APP_0002.3',
+        'invariant-clarification:SVC_CORE_APP_0003.2',  # noqa: WPS226
+    )
     def test_active_proposal_survives_restart(self, tmp_path: Path) -> None:
         """A caller supplies an interpretation, not a lifecycle decision."""
         database = tmp_path / _DATABASE
@@ -79,6 +86,7 @@ class TestProjectBinding:
             for entry in restored.candidates
         )
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0002.3')
     def test_resolution_closes_the_question(self, tmp_path: Path) -> None:
         """Refuse approval before a decision and another answer after resolution."""
         service = LocalVerificationService(tmp_path / _DATABASE)
@@ -112,6 +120,10 @@ class TestProjectBinding:
             service.native_verification_set(incomplete)
         assert service.get_state() == approved
 
+    @SVCs(
+        'invariant-clarification:SVC_CORE_APP_0001.3',
+        'invariant-clarification:SVC_CORE_APP_0003.2',  # noqa: WPS226
+    )
     def test_native_workspace_binding(self, workspace: fixtures.Workspace) -> None:
         """Only a workspace can switch modes; retries reuse the same revision."""
         service = workspace.service()
@@ -132,6 +144,7 @@ class TestProjectBinding:
         assert workspace.service().open_project() == repeated == awaiting
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
 def test_blank_target_cannot_select_question(tmp_path: Path) -> None:
     """An empty target must not fall through to the current or last decision."""
     service = LocalVerificationService(tmp_path / _DATABASE)
@@ -151,6 +164,7 @@ def test_blank_target_cannot_select_question(tmp_path: Path) -> None:
     assert service.get_state() == answered
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
 def test_checks_must_match_the_observed_revision(tmp_path: Path) -> None:
     """A second submission from an old screen cannot overwrite an accepted check."""
     service = LocalVerificationService(tmp_path / _DATABASE)
@@ -161,6 +175,7 @@ def test_checks_must_match_the_observed_revision(tmp_path: Path) -> None:
     assert service.get_state() == accepted
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_id_mapping_is_not_check_evidence(tmp_path: Path) -> None:
     """The keys of an untrusted mapping must not stand in for the required list."""
     service = LocalVerificationService(tmp_path / _DATABASE)
@@ -205,6 +220,7 @@ def _custom_session() -> ClarificationSession:
     )
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.2')  # noqa: WPS226
 def test_rebuild_uses_the_only_survivor(tmp_path: Path) -> None:
     """A custom survivor must take precedence over excluded demo candidates."""
     database = tmp_path / _DATABASE

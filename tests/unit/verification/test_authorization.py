@@ -24,7 +24,7 @@ _CHECK_SEQUENCE = 'prepared check evidence sequence required'
 _WRONG_TRACE = 'evidence requirement traceability does not match'
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0001.1')
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_draft_never_authorizes_implementation() -> None:
     """Preparation evidence is insufficient until explicit expressions are accepted."""
     draft = replace(
@@ -70,6 +70,7 @@ def test_authorization_binds_prepared_change() -> None:
         authorize_implementation(**{**prepared, 'prepared_checks': ()})
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.4')
 def test_authorization_snapshots_check_sequence() -> None:
     """Keep the prepared evidence even if the caller later edits its sequence."""
     prepared = make_authorization_request(make_revision())
@@ -83,6 +84,7 @@ def test_authorization_snapshots_check_sequence() -> None:
     assert authority.prepared_checks == checks
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.4')
 def test_authorization_distinguishes_expected_red() -> None:
     """Require confirmation before accepting an expected mismatch as prepared."""
     prepared = make_authorization_request(make_revision())
@@ -157,7 +159,6 @@ def test_authorization_requires_exact_revision(
         ({'svc_ids': ('SVC_OTHER',)}, _WRONG_TRACE),
     ],
 )
-@SVCs('invariant-clarification:SVC_CORE_APP_0001.4')
 def test_authorization_rejects_unbound_evidence(
     evidence_slot: str,
     overrides: dict[str, object],

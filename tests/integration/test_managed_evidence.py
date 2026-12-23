@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration import workspace_fixtures as fixtures
 from tests.integration.workspace_expectations import (
     assert_g2,
@@ -72,6 +73,7 @@ def _issue(database: Path) -> StateResponse:
         ),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
 def test_inconsistent_publication_blocks_g2(tmp_path: Path, statement: str) -> None:
     """Reject partial, mistyped or mismatched managed records across a restart."""
     database = tmp_path / 'publication.sqlite3'
@@ -128,6 +130,7 @@ def _damage_checks(
         pytest.param({_GRANT: []}, True, id='bad-grant-and-disputed-check'),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_resubmission_repairs_damaged_checks(
     tmp_path: Path, damage: dict[str, object] | None, *, dispute_check: bool
 ) -> None:
@@ -148,6 +151,7 @@ def test_resubmission_repairs_damaged_checks(
     assert_local_restart(database, repaired)
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_later_failure_supersedes_older_grant(tmp_path: Path) -> None:
     """Preserve the actual diagnostic when only a previous revision had G2."""
     database = tmp_path / 'recheck.sqlite3'
@@ -166,6 +170,7 @@ def test_later_failure_supersedes_older_grant(tmp_path: Path) -> None:
     )
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_missing_grant_hides_disputed_id(
     workspace: fixtures.Workspace,
 ) -> None:
@@ -193,6 +198,7 @@ def test_missing_grant_hides_disputed_id(
         ('[null]', TypeError, 'prepared check mapping required'),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_invalid_checks_preserve_existing_grant(
     tmp_path: Path, payload: str, error: type[Exception], message: str
 ) -> None:

@@ -4,15 +4,28 @@ from __future__ import annotations
 
 import sys
 from contextlib import nullcontext
-from functools import partial
+from functools import partial, partialmethod
 from importlib import import_module
 from pathlib import Path
 from runpy import run_path
+from socket import AF_INET, socket
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 if TYPE_CHECKING:
     from invariant_clarification.tui import DuplicateRemovalApp
+
+
+_LISTEN = socket.listen
+
+
+def _report_bound_address(listener: socket, path: Path, *backlog: int) -> None:
+    _LISTEN(listener, *backlog)
+    if listener.family == AF_INET:
+        host, port = listener.getsockname()
+        temporary = path.with_suffix('.tmp')
+        temporary.write_text(f'{host} {port}\n', encoding='ascii')
+        temporary.replace(path)
 
 
 def _deny_egress(log: Path, event: str, arguments: tuple[object, ...]) -> None:
@@ -40,20 +53,23 @@ async def _open_demo_in_terminal(app: DuplicateRemovalApp) -> None:
 
 
 def _main() -> None:
-    _, blocked_path, executable, *arguments = sys.argv
+    blocked_path, address_path, executable, *arguments = sys.argv[1:]
     sys.argv = [executable, *arguments]
     sys.addaudithook(partial(_deny_egress, Path(blocked_path)))
 
-    terminal = (
-        patch.object(
+    if arguments[0] == 'serve':
+        probe = patch.object(
+            socket, 'listen', partialmethod(_report_bound_address, Path(address_path))
+        )
+    elif arguments[0] == 'tui':
+        probe = patch.object(
             import_module('invariant_clarification.tui').DuplicateRemovalApp,
             'run_async',
             _open_demo_in_terminal,
         )
-        if arguments[0] == 'tui'
-        else nullcontext()
-    )
-    with terminal:
+    else:
+        probe = nullcontext()
+    with probe:
         run_path(executable, run_name='__main__')
 
 

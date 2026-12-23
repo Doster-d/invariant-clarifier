@@ -4,6 +4,7 @@ import sys
 from collections.abc import Iterator, Mapping
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import make_property
 
 from invariant_clarification.domain.candidates import Property
@@ -46,6 +47,7 @@ def test_property_rejects_bad_required_data(required_data: object) -> None:
 
 
 @pytest.mark.parametrize('revision', _INVALID_REVISIONS)
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_property_rejects_non_integer_revisions(revision: object) -> None:
     """Reject boolean, fractional, and string revisions without coercion."""
     payload = {**make_property().to_dict(), 'revision': revision}

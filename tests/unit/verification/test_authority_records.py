@@ -11,10 +11,7 @@ from tests.unit.verification.fixtures import (
     make_revision,
 )
 
-from invariant_clarification import (
-    ImplementationAuthorization,
-    authorize_implementation,
-)
+from invariant_clarification import authorize_implementation
 
 _CHECK_EVIDENCE = 'prepared check evidence required'
 _REQUIREMENT_EVIDENCE = 'requirement revisions required'
@@ -50,34 +47,25 @@ def test_check_requires_unambiguous_outcome(
         replace(check, **overrides)
 
 
-def test_direct_authorization_blocks_failed_check() -> None:
-    """A valid check record does not imply a successful preparation outcome."""
-    prepared = make_authorization_request(make_revision())
-    check = replace(prepared[PREPARED_CHECKS][0], passed=False)
-
-    with pytest.raises(ValueError, match='not technically prepared'):
-        ImplementationAuthorization(
-            level='G2',
-            change=prepared['change'],
-            basis=prepared['basis'],
-            requirement_revisions=tuple(prepared['requirement_revisions']),
-            prepared_checks=(check,),
-            generated_set_revision=prepared['verification_set'].revision,
-        )
-
-
 @pytest.mark.parametrize(
-    'overrides',
-    [{'change_id': 'unrelated-change'}, {'scope': 'unrelated scope'}, {'revision': 2}],
+    ('overrides', 'message'),
+    [
+        ({'passed': False}, 'not technically prepared'),
+        ({'change_id': 'unrelated-change'}, 'prepared check evidence does not match'),
+        ({'scope': 'unrelated scope'}, 'prepared check evidence does not match'),
+        ({'revision': 2}, 'prepared check evidence does not match'),
+    ],
 )
-def test_authorization_cannot_rebind_check(overrides: dict[str, object]) -> None:
-    """Even a passing check cannot authorize a different change, scope, or revision."""
+def test_g2_revalidates_prepared_checks(
+    overrides: dict[str, object], message: str
+) -> None:
+    """Reconstruct G2 only with a prepared check bound to the exact change."""
     prepared = make_authorization_request(make_revision())
     authorization = authorize_implementation(**prepared)
-    foreign = replace(authorization.prepared_checks[0], **overrides)
+    altered = replace(authorization.prepared_checks[0], **overrides)
 
-    with pytest.raises(ValueError, match='prepared check evidence does not match'):
-        replace(authorization, prepared_checks=(foreign,))
+    with pytest.raises(ValueError, match=message):
+        replace(authorization, prepared_checks=(altered,))
 
 
 @pytest.mark.parametrize(

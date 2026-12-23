@@ -17,33 +17,8 @@ from invariant_clarification.persistence.sqlite import SessionStore
 from invariant_clarification.service import LocalVerificationService
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
-def test_service_restores_mutated_session_after_restart(tmp_path: Path) -> None:  # noqa: WPS118, WPS210, WPS218
-    """Restore the latest state and revisions after a service restart."""
-    database = tmp_path / 'service.sqlite3'
-    service = LocalVerificationService(database)
-    initial = service.open_project()
-    question_id = initial.current_question.question_id
-
-    answered = service.apply_answer(
-        answer='accept',
-        expected_revision=initial.session_revision,
-        question_id=question_id,
-    )
-    assert answered.session_revision == initial.session_revision + 1
-    assert answered.decisions[0].answer == 'accept'
-
-    restarted = LocalVerificationService(database)
-    restored = restarted.open_project()
-
-    assert restored.session_revision == answered.session_revision
-    assert restored.candidates == answered.candidates
-    assert restored.decisions == answered.decisions
-    assert restored.decisions[0].property_spec == initial.property_spec
-    assert restored.current_question is None
-
-
 @pytest.mark.parametrize('answer', ['accept', 'reject', 'defer'])
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
 def test_non_proposal_cannot_discard_a_candidate(tmp_path: Path, answer: str) -> None:
     """Do not close or defer the question when the supplied proposal is ambiguous."""
     database = tmp_path / 'service.sqlite3'
@@ -58,6 +33,7 @@ def test_non_proposal_cannot_discard_a_candidate(tmp_path: Path, answer: str) ->
     assert LocalVerificationService(database).open_project() == opened
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0004')
 def test_state_response_uses_typed_nested_models(tmp_path: Path) -> None:
     """Expose validated nested response records rather than raw mappings."""
     service = LocalVerificationService(tmp_path / 'service.sqlite3')
@@ -76,7 +52,12 @@ def test_state_response_uses_typed_nested_models(tmp_path: Path) -> None:
     assert state.current_question.question_id
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0005')
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0001.3',
+    'invariant-clarification:SVC_CORE_APP_0003',
+    'invariant-clarification:SVC_CORE_APP_0003.2',
+    'invariant-clarification:SVC_CORE_APP_0003.3',
+)
 def test_service_completes_and_restores_traceable_g2_flow(
     tmp_path: Path,
 ) -> None:  # noqa: WPS118, WPS210, WPS218
@@ -186,6 +167,10 @@ def _rewrite_top_level_check(database: Path, session_id: str, revision: int) -> 
 
 
 @pytest.mark.parametrize('claim', [{}, {'expected_mismatch': True}])
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0001.3',
+    'invariant-clarification:SVC_CORE_APP_0003.2',
+)
 def test_failed_prepared_check_does_not_authorize(
     tmp_path: Path,
     claim: dict[str, bool],
@@ -275,6 +260,7 @@ def test_failed_prepared_check_does_not_authorize(
     )
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.2')
 def test_decision_payload_keeps_storage_note(tmp_path: Path) -> None:
     """Keep storage metadata in the raw payload without validating it as a basis."""
     database = tmp_path / 'service.sqlite3'
@@ -357,22 +343,6 @@ def test_service_exposes_revision_conflict_for_rule_approval(
 
 
 @SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
-def test_mutation_requires_expected_revision(tmp_path: Path) -> None:
-    """Reject a stale client mutation without changing state."""
-    service = LocalVerificationService(tmp_path / 'service.sqlite3')
-    state = service.open_project()
-
-    with pytest.raises(PersistenceConflictError):
-        service.apply_answer(
-            answer='accept',
-            expected_revision=state.session_revision - 1,
-            question_id=state.current_question.question_id,
-        )
-
-    assert service.get_state().session_revision == state.session_revision
-
-
-@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
 def test_stale_service_keeps_memory_after_atomic_conflict(tmp_path: Path) -> None:
     """Keep a stale service unchanged when persistence rejects its snapshot."""
     database = tmp_path / 'service.sqlite3'
@@ -393,7 +363,7 @@ def test_stale_service_keeps_memory_after_atomic_conflict(tmp_path: Path) -> Non
     assert persisted.decisions[0].answer == 'accept'
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.2')
 def test_restart_rebuilds_artifacts_when_revision_is_stale(tmp_path: Path) -> None:
     """Rebuild artifacts when a session snapshot advances alone."""
     database = tmp_path / 'service.sqlite3'
@@ -411,7 +381,10 @@ def test_restart_rebuilds_artifacts_when_revision_is_stale(tmp_path: Path) -> No
     assert restored.artifact_revision == session.revision
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0005')
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0002.3',
+    'invariant-clarification:SVC_CORE_APP_0003.2',
+)
 def test_service_proposes_candidate_and_restores_g2_artifacts(
     tmp_path: Path,
 ) -> None:

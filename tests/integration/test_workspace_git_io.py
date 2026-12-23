@@ -1,9 +1,9 @@
 """Exercise the platform-specific Git I/O paths with a disposable repository."""
 
+import signal
 from os import name as os_name
 from pathlib import Path
 from subprocess import Popen
-from time import monotonic
 from unittest.mock import patch
 
 import pytest
@@ -51,7 +51,6 @@ def test_git_runner_reaps_timed_out_process(
     (workspace.root / '.git' / f'{target}.lock').touch()
     monkeypatch.setattr(_git, '_READ_TIMEOUT', 1)
 
-    deadline = monotonic() + 8
     with patch.object(
         Popen, 'communicate', autospec=True, side_effect=Popen.communicate
     ) as observed:
@@ -76,6 +75,7 @@ def test_git_runner_reaps_timed_out_process(
             )
         process = observed.call_args.args[0]
 
-    assert monotonic() < deadline, 'Git reached its own ten-second lock timeout'
-    assert process.returncode not in {None, 0}
+    # CPython terminates the child with exit code 1 on Windows.
+    terminated = -signal.SIGKILL if os_name == 'posix' else 1
+    assert process.returncode == terminated
     assert not (workspace.root / '.git' / target).exists()

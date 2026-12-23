@@ -7,6 +7,7 @@ from weakref import ReferenceType, ref
 
 import pytest
 from cel_expr_python import cel
+from reqstool_python_decorators.decorators.decorators import SVCs
 
 from invariant_clarification import (
     Observation,
@@ -74,6 +75,7 @@ def test_control_scenario_compiles_three_times(
     ]
 
 
+@SVCs('invariant-clarification:SVC_CORE_0001')
 def test_shared_program_isolates_observations(
     native_compiles: _CompileLog,
 ) -> None:
@@ -107,6 +109,7 @@ def test_shared_program_isolates_observations(
     ]
 
 
+@SVCs('invariant-clarification:SVC_CORE_0001')
 def test_revised_expression_compiles_separately(
     native_compiles: _CompileLog,
 ) -> None:

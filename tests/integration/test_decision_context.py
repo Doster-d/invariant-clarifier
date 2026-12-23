@@ -18,6 +18,7 @@ from invariant_clarification.persistence.sqlite import SessionStore
 from invariant_clarification.session import ClarificationSession
 
 _PROPOSAL = ClarificationAnswer.PROPOSE
+_NEW_CANDIDATE = 'new'
 _ANSWER = ClarificationAnswer.ACCEPT
 _OWNER = 'owner'
 _ORIGINAL = replace(make_property(), revision=7, scope='all integer lists')
@@ -80,7 +81,10 @@ def test_refuse_decision_from_another_context(field: str) -> None:
         ClarificationSession.from_dict(snapshot)
 
 
-@SVCs('invariant-clarification:SVC_CORE_0005')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0002.3',
+)
 @pytest.mark.parametrize(
     ('answer', 'alternative_rule', 'contradiction'),
     [
@@ -108,8 +112,17 @@ def test_proposal_respects_saved_answers(
     session = _reopen(database, session)
     later = question_for(session)
     assert later.observation != first.observation
-    proposal = make_candidate('new', 'Reconsider the earlier output', contradiction)
-    session.apply_answer(later.question_id, _PROPOSAL, proposed_candidate=proposal)
+    decision = session.apply_answer(
+        later.question_id,
+        _PROPOSAL,
+        proposed_candidate=make_candidate(
+            _NEW_CANDIDATE, 'Reconsider the earlier output', contradiction
+        ),
+    )
+    assert (decision.excluded_candidate_ids, decision.conflicting_question_id) == (
+        (_NEW_CANDIDATE,),
+        first.question_id,
+    )
     _check_exclusion(_reopen(database, session))
 
 

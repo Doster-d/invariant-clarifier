@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import (
     make_candidate,
     make_candidates,
@@ -18,6 +19,7 @@ from invariant_clarification import (
 )
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_approval_at_revision_three() -> None:
     """Restore an approval based on candidates bound to revision two, not one."""
     property_spec = replace(make_property(), revision=2)
@@ -43,6 +45,7 @@ def test_restore_approval_at_revision_three() -> None:
     assert restored.approvals == (approval,)
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_checks_context_after_defer() -> None:
     """An absent legacy context cannot excuse an unrelated modern context."""
     session = make_session(make_property(), make_candidates())
@@ -64,6 +67,7 @@ def test_restore_checks_context_after_defer() -> None:
         ClarificationSession.from_dict(snapshot)
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_rejects_unexplained_exclusion() -> None:
     """A current proposal cannot become excluded without a recorded reason."""
     session = make_session(make_property(), make_candidates())

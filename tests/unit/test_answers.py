@@ -26,6 +26,8 @@ from invariant_clarification.session import ClarificationSession
 CANDIDATE_ONE = 'C1'
 CANDIDATE_TWO = 'C2'
 CANDIDATE_THREE = 'C3'
+_SOURCE = 'reviewer'
+_BASIS = 'reviewed the observed output'
 
 
 @pytest.mark.parametrize(
@@ -35,7 +37,10 @@ CANDIDATE_THREE = 'C3'
         (ClarificationAnswer.REJECT, Verdict.F, Verdict.P),
     ],
 )
-@SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
+@SVCs(
+    'invariant-clarification:SVC_CORE_0003',  # noqa: WPS226
+    'invariant-clarification:SVC_CORE_APP_0002.3',  # noqa: WPS226
+)
 def test_definite_answer_excludes_contradiction(
     answer: ClarificationAnswer, survivor: Verdict, opposed: Verdict
 ) -> None:
@@ -43,7 +48,7 @@ def test_definite_answer_excludes_contradiction(
     session = make_session(make_property(), make_candidates())
     question = question_for(session)
 
-    session.apply_answer(question.question_id, answer)
+    session.apply_answer(question.question_id, answer, source=_SOURCE, basis=_BASIS)
 
     selected = next(
         evaluation.candidate_id
@@ -55,29 +60,48 @@ def test_definite_answer_excludes_contradiction(
         for evaluation in question.evaluations
         if evaluation.verdict is opposed
     )
-    statuses = {
+    assert {
         candidate.candidate_id: candidate.status for candidate in session.candidates
+    } == {
+        selected: CandidateStatus.ACTIVE,
+        excluded: CandidateStatus.EXCLUDED,
     }
-    assert statuses[selected] is CandidateStatus.ACTIVE
-    assert statuses[excluded] is CandidateStatus.EXCLUDED
+    assert session.current_question is None
+    decision = session.decisions[-1]
+    assert (decision.answer, decision.source, decision.basis) == (
+        answer,
+        _SOURCE,
+        _BASIS,
+    )
     assert session.approvals == ()
 
 
-@SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
+@SVCs(
+    'invariant-clarification:SVC_CORE_0003',  # noqa: WPS226
+    'invariant-clarification:SVC_CORE_APP_0002.3',  # noqa: WPS226
+)
 def test_defer_keeps_question_open() -> None:
     """Preserve an unanswered question without semantic exclusion."""
     session = make_session(make_property(), make_candidates())
     question = question_for(session)
 
-    session.apply_answer(question.question_id, ClarificationAnswer.DEFER)
+    session.apply_answer(
+        question.question_id, ClarificationAnswer.DEFER, source=_SOURCE, basis=_BASIS
+    )
 
     assert session.current_question == question
     assert all(
         candidate.status is CandidateStatus.ACTIVE for candidate in session.candidates
     )
+    decision = session.decisions[-1]
+    assert (decision.answer, decision.source, decision.basis) == (
+        ClarificationAnswer.DEFER,
+        _SOURCE,
+        _BASIS,
+    )
 
 
-@SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
+@SVCs('invariant-clarification:SVC_CORE_0002')
 def test_selection_keeps_one_open_question() -> None:
     """Do not create a second open question for one session."""
     session = make_session(make_property(), make_candidates())
@@ -88,7 +112,6 @@ def test_selection_keeps_one_open_question() -> None:
     assert len(session.questions) == 1
 
 
-@SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
 def test_answer_requires_enum() -> None:
     """Require a typed clarification answer at the runtime boundary."""
     session = make_session(make_property(), make_candidates())
@@ -101,7 +124,10 @@ def test_answer_requires_enum() -> None:
         )
 
 
-@SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0002.3',  # noqa: WPS226
+)
 def test_propose_adds_candidate() -> None:
     """Keep a proposed rule as a candidate until explicit approval."""
     session = make_session(make_property(), make_candidates())
@@ -115,17 +141,31 @@ def test_propose_adds_candidate() -> None:
     session.apply_answer(
         question.question_id,
         ClarificationAnswer.PROPOSE,
+        source=_SOURCE,
+        basis=_BASIS,
         proposed_candidate=proposed,
     )
 
-    assert {candidate.candidate_id for candidate in session.candidates} == {
+    assert {candidate.candidate_id for candidate in session.active_candidates} == {
         CANDIDATE_ONE,
         CANDIDATE_TWO,
         CANDIDATE_THREE,
     }
+    assert session.current_question is None
     assert session.approvals == ()
     restored = type(session).from_dict(session.to_dict())
-    assert restored.decisions[-1].proposed_candidate_id == CANDIDATE_THREE
+    decision = restored.decisions[-1]
+    assert (
+        decision.answer,
+        decision.proposed_candidate_id,
+        decision.source,
+        decision.basis,
+    ) == (
+        ClarificationAnswer.PROPOSE,
+        CANDIDATE_THREE,
+        _SOURCE,
+        _BASIS,
+    )
 
 
 def _restored_legacy_proposal() -> ClarificationSession:
@@ -155,7 +195,10 @@ def _restored_legacy_proposal() -> ClarificationSession:
     return ClarificationSession.from_dict(snapshot)
 
 
-@SVCs('invariant-clarification:SVC_CORE_0003')  # noqa: WPS226
+@SVCs(
+    'invariant-clarification:SVC_CORE_0003',  # noqa: WPS226
+    'invariant-clarification:SVC_CORE_APP_0002.3',  # noqa: WPS226
+)
 def test_answer_reports_conflict() -> None:
     """Keep the question answerable after a conflicting response is rejected."""
     restored = _restored_legacy_proposal()

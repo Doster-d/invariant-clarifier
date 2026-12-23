@@ -1,8 +1,7 @@
 """Exercise the installed MCP listener over a real loopback socket."""
 
 import asyncio
-import re
-from asyncio.subprocess import PIPE, STDOUT, Process
+from asyncio.subprocess import STDOUT, Process
 from contextlib import AsyncExitStack, suppress
 from os import environ
 from pathlib import Path
@@ -11,50 +10,62 @@ from sys import executable as python_executable
 from sysconfig import get_path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 
 _PROBE = Path(__file__).with_name('loopback_probe.py')
 _PROXY_KEYS = ('http_proxy', 'https_proxy', 'all_proxy', 'no_proxy')
 _PROBE_TIMEOUT_SECONDS = 10
 
-# Uvicorn reports the actual port after binding; FastMCP logs the requested 0.
-_BOUND_ADDRESS = re.compile(rb'Uvicorn running on (http://127\.0\.0\.1:[0-9]+)')
+_ADDRESS_FILE = 'listener-address'
+_ADDRESS_POLL_SECONDS = 0.01
 
 
-async def _loopback_url(listener: Process) -> str:
-    output = listener.stdout
-    assert output is not None
-    startup_log = bytearray()
-    async for line in output:
-        match = _BOUND_ADDRESS.search(line)
-        if match is not None:
-            origin = match[1].decode()
-            return f'{origin}/mcp'
-        startup_log.extend(line)
-    pytest.fail(f'CLI listener did not start:\n{startup_log.decode(errors="replace")}')
+async def _listener_address(listener: Process, directory: Path) -> str:
+    address = directory / _ADDRESS_FILE
+    while listener.returncode is None:
+        with suppress(FileNotFoundError):
+            return address.read_text(encoding='ascii')
+        await asyncio.sleep(_ADDRESS_POLL_SECONDS)
+    startup_log = (directory / 'serve.log').read_text(
+        encoding='utf-8', errors='replace'
+    )
+    pytest.fail(f'CLI listener did not start:\n{startup_log}')
+
+
+async def _loopback_url(listener: Process, directory: Path) -> str:
+    host, port = (await _listener_address(listener, directory)).split()
+    assert host == '127.0.0.1'
+    _, connection = await asyncio.open_connection(host, int(port))
+    connection.close()
+    await connection.wait_closed()
+    return f'http://{host}:{port}/mcp'
 
 
 async def _stop_probe(probe: Process) -> None:
     with suppress(ProcessLookupError):
         probe.kill()
-    await probe.communicate()
+    await probe.wait()
 
 
 async def _launch_probe(
-    directory: Path, environment: dict[str, str], *arguments: str
+    directory: Path, environment: dict[str, str], command: str, *arguments: str
 ) -> Process:
     executable = which('invariant-clarifier', path=get_path('scripts'))
     assert executable is not None, 'invariant-clarifier console script is not installed'
-    return await asyncio.create_subprocess_exec(
-        python_executable,
-        _PROBE,
-        directory / 'blocked-network.log',
-        executable,
-        *arguments,
-        cwd=directory,
-        env=environment,
-        stdout=PIPE,
-        stderr=STDOUT,
-    )
+    with (directory / f'{command}.log').open('wb') as log:
+        return await asyncio.create_subprocess_exec(
+            python_executable,
+            _PROBE,
+            directory / 'blocked-network.log',
+            directory / _ADDRESS_FILE,
+            executable,
+            command,
+            *arguments,
+            cwd=directory,
+            env=environment,
+            stdout=log,
+            stderr=STDOUT,
+        )
 
 
 async def _open_demo_over_loopback(
@@ -72,12 +83,14 @@ async def _open_demo_over_loopback(
                 'service.sqlite3',
             )
             cleanup.push_async_callback(_stop_probe, listener)
-            url = await _loopback_url(listener)
+            url = await _loopback_url(listener, directory)
         async with asyncio.timeout(_PROBE_TIMEOUT_SECONDS):
             terminal = await _launch_probe(directory, environment, 'tui', '--url', url)
             cleanup.push_async_callback(_stop_probe, terminal)
-            output, _ = await terminal.communicate()
-        assert terminal.returncode == 0, output.decode(errors='replace')
+            await terminal.wait()
+        assert terminal.returncode == 0, (directory / 'tui.log').read_text(
+            encoding='utf-8', errors='replace'
+        )
 
 
 @pytest.mark.parametrize(
@@ -90,6 +103,7 @@ async def _open_demo_over_loopback(
     ],
     ids=['direct', 'ambient-http', 'ambient-socks', 'ambient-socks-client'],
 )
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.2')
 def test_serve_cli_opens_project_over_loopback(
     tmp_path: Path, proxy: str | None, check_for_updates: str
 ) -> None:
@@ -101,7 +115,10 @@ def test_serve_cli_opens_project_over_loopback(
     }
     environment.update(
         FASTMCP_CHECK_FOR_UPDATES=check_for_updates,
-        FASTMCP_LOG_LEVEL='INFO',
+        FASTMCP_LOG_LEVEL='ERROR',
+        TEMP=str(tmp_path),
+        TMP=str(tmp_path),
+        TMPDIR=str(tmp_path),
         FASTMCP_SHOW_SERVER_BANNER='true',
         XDG_CACHE_HOME=str(tmp_path / 'cache'),
     )

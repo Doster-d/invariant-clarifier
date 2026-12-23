@@ -27,10 +27,6 @@ from invariant_clarification.service import (
 from invariant_clarification.tui import McpVerificationClient
 
 
-@SVCs(
-    'invariant-clarification:SVC_CORE_APP_0004',
-    'invariant-clarification:SVC_CORE_APP_0004.2',
-)
 def test_mcp_server_registers_application_tools(tmp_path: Path) -> None:
     """Register the complete application operation set."""
     server = create_mcp_server(LocalVerificationService(tmp_path / 'service.sqlite3'))
@@ -67,13 +63,14 @@ async def _check_mcp_session_binding(database: Path) -> None:
 
         read = await first.call_tool('get_state', {})
         assert StateResponse.model_validate(read.structured_content) == opened
-        with pytest.raises(ToolError, match=r'^revision_conflict:'):
-            await first.call_tool(
-                'apply_answer',
-                {'answer': 'accept', 'expected_revision': opened.session_revision + 1},
-            )
-        read = await first.call_tool('get_state', {})
-        assert StateResponse.model_validate(read.structured_content) == opened
+        for revision in (opened.session_revision - 1, opened.session_revision + 1):
+            with pytest.raises(ToolError, match=r'^revision_conflict:'):
+                await first.call_tool(
+                    'apply_answer',
+                    {'answer': 'accept', 'expected_revision': revision},
+                )
+            read = await first.call_tool('get_state', {})
+            assert StateResponse.model_validate(read.structured_content) == opened
         answered = await first.call_tool(
             'apply_answer',
             {'answer': 'accept', 'expected_revision': opened.session_revision},
@@ -106,6 +103,12 @@ async def _check_mcp_session_binding(database: Path) -> None:
         assert rule.payload['basis'] == 'selected interpretation'
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_0004',
+    'invariant-clarification:SVC_CORE_APP_0002.3',
+    'invariant-clarification:SVC_CORE_APP_0004',
+    'invariant-clarification:SVC_CORE_APP_0004.1',
+)
 def test_mcp_clients_cannot_rebind_the_shared_session(tmp_path: Path) -> None:
     """Keep the original project and session even when another client opens."""
     asyncio.run(_check_mcp_session_binding(tmp_path / 'shared.sqlite3'))
@@ -158,6 +161,7 @@ async def _check_mcp_prepared_checks(database: Path) -> None:
         assert StateResponse.model_validate(current.structured_content) == recorded
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
 def test_mcp_prepared_checks_validate_fields_and_revision(tmp_path: Path) -> None:
     """Reject malformed or stale demo evidence without advancing state."""
     asyncio.run(_check_mcp_prepared_checks(tmp_path / 'prepared.sqlite3'))
@@ -216,6 +220,7 @@ async def _check_mcp_revision_types(database: Path) -> None:
         )
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
 def test_mcp_mutations_reject_coercible_revision_types(tmp_path: Path) -> None:
     """Reject non-integer revision inputs without changing the bound session."""
     asyncio.run(_check_mcp_revision_types(tmp_path / 'strict-revision.sqlite3'))
@@ -239,7 +244,10 @@ def test_mcp_runner_rejects_non_loopback_bind(
     assert not database.exists()
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0004.2')
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0004',
+    'invariant-clarification:SVC_CORE_APP_0004.2',
+)
 def test_mcp_http_tool_call(tmp_path: Path) -> None:
     """Call a real registered application tool through Streamable HTTP."""
     server = create_mcp_server(
@@ -292,6 +300,7 @@ def test_mcp_client_rejects_incompatible_wire_responses() -> None:
     asyncio.run(_check_incompatible_responses())
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
 def test_mcp_hides_snapshot_from_storage_errors(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,

@@ -134,7 +134,10 @@ class SessionStore:
             WORKSPACE_WRITE_OPERATIONS,
         )
 
-    @Requirements('invariant-clarification:CORE_0005')
+    @Requirements(
+        'invariant-clarification:CORE_0005',
+        'invariant-clarification:CORE_APP_0003.2',
+    )
     def load(
         self,
         session_id: str,
@@ -176,6 +179,7 @@ class SessionStore:
             stored.snapshot, session_id, stored.revision
         )
 
+    @Requirements('invariant-clarification:CORE_APP_0003.2')
     def load_project(
         self, session_id: str
     ) -> tuple[ClarificationSession, dict[str, object] | None]:
@@ -203,7 +207,10 @@ class SessionStore:
             stored.artifact_snapshot, stored.artifact_revision
         )
 
-    @Requirements('invariant-clarification:CORE_0005')
+    @Requirements(
+        'invariant-clarification:CORE_0005',
+        'invariant-clarification:CORE_APP_0003.1',
+    )
     def save(self, session: ClarificationSession) -> None:
         """Append a session revision or replay an existing snapshot.
 
@@ -263,6 +270,10 @@ class SessionStore:
 
 
 @contextmanager
+@Requirements(
+    'invariant-clarification:CORE_APP_0003',
+    'invariant-clarification:CORE_APP_0003.1',
+)
 def saving_snapshot(
     database: SQLiteDatabase,
     session: ClarificationSession,

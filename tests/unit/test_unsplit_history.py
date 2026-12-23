@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import (
     make_candidates,
     make_observations,
@@ -17,6 +18,7 @@ from invariant_clarification.session import ClarificationSession
 _BATCH = 'evaluated_observations'
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_open_question_requires_positive_batch() -> None:
     """An open question cannot come from an evaluation batch without opposition."""
     session = make_session(make_property(), make_candidates())
@@ -36,6 +38,7 @@ def test_open_question_requires_positive_batch() -> None:
         ClarificationSession.from_dict(snapshot)
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_unsplit_batch_requires_active_candidates() -> None:
     """A no-split result still records the evaluation of every active candidate."""
     candidates = tuple(

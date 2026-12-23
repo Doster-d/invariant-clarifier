@@ -74,6 +74,43 @@ def test_invalid_question_is_not_a_new_session(
     assert database_dump(database) == before
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0003.2',
+    'invariant-clarification:SVC_CORE_APP_0004.1',
+)
+def test_restart_recovers_state_and_history(tmp_path: Path) -> None:  # noqa: WPS210, WPS218
+    """Reopen the latest answer without overwriting the earlier open question."""
+    database = tmp_path / 'service.sqlite3'
+    service = LocalVerificationService(database)
+    initial = service.open_project()
+    assert initial.current_question is not None
+    answered = service.apply_answer(
+        ClarificationAnswer.ACCEPT,
+        initial.session_revision,
+        initial.current_question.question_id,
+    )
+    assert (answered.session_revision, answered.decisions[0].answer) == (
+        initial.session_revision + 1,
+        ClarificationAnswer.ACCEPT,
+    )
+    restored = LocalVerificationService(database).open_project(
+        answered.project_id, answered.session_id
+    )
+    assert restored == answered
+    assert restored.decisions[0].property_spec == initial.property_spec
+    assert restored.current_question is None
+
+    earlier = SessionStore(database).load(
+        initial.session_id, revision=initial.session_revision
+    )
+    assert earlier.current_question is not None
+    assert (earlier.current_question.question_id, earlier.decisions) == (
+        initial.current_question.question_id,
+        (),
+    )
+
+
 _REVIEW = 'property owner'
 _FIRST = 'C1'
 _SECOND = 'C2'
@@ -154,7 +191,10 @@ def _assert_restored_answer(
     )
 
 
-@SVCs('invariant-clarification:SVC_CORE_0005')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0002.3',
+)
 @pytest.mark.parametrize(
     ('answer', 'excluded', 'active_ids'),
     [

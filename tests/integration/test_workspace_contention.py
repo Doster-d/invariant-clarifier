@@ -7,6 +7,7 @@ from threading import Event
 from typing import override
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration import workspace_fixtures as fixtures
 from tests.integration.workspace_expectations import (
     MANAGED_KINDS,
@@ -21,17 +22,17 @@ from invariant_clarification.domain.errors import (
     WorkspaceReconciliationError,
 )
 from invariant_clarification.persistence.workspace import _git, _publication
-from invariant_clarification.service import LocalVerificationService, StateResponse
-from invariant_clarification.service.artifacts import (
-    NativeArtifactEdit,
-    WorkspaceArtifactRepository,
+from invariant_clarification.service import (
+    LocalVerificationService,
+    StateResponse,
+    artifacts,
 )
 
 _EVENT_TIMEOUT = 10
 _AFTER_CLAIM = 'after_claim'
 
 
-class _PausedRepository(WorkspaceArtifactRepository):
+class _PausedRepository(artifacts.WorkspaceArtifactRepository):
     """Suspend one service without replacing the real Git or SQLite operations."""
 
     def __init__(
@@ -86,7 +87,7 @@ class _PausedRepository(WorkspaceArtifactRepository):
     def _claim_publication(
         self,
         publication: _publication.WorkspacePublication | None,
-        edits: Sequence[NativeArtifactEdit],
+        edits: Sequence[artifacts.NativeArtifactEdit],
     ) -> None:
         super()._claim_publication(publication, edits)
         if self._checkpoint == _AFTER_CLAIM:
@@ -147,6 +148,10 @@ def _contend(
             'commit', 'immutable artifact projection exists', id='preflight-conflict'
         ),
     ],
+)
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0003',
+    'invariant-clarification:SVC_CORE_APP_0003.3',
 )
 def test_contender_cannot_release_active_claim(
     workspace: fixtures.Workspace,

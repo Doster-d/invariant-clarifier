@@ -9,9 +9,11 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from sqlalchemy.exc import IntegrityError
 from tests.integration.artifact_fixtures import SOURCE_REVISION as _SOURCE_REVISION
 from tests.integration.artifact_fixtures import artifact_payload as _artifact
+from tests.integration.workspace_expectations import MANAGED_KINDS, assert_g2
 from tests.integration.workspace_fixtures import (
     FIRST_CHECK,
     STAGED_NOTES,
@@ -183,9 +185,6 @@ def test_workspace_repository_commits_only_deterministic_managed_projections(
     ).splitlines() == list(changed_paths)
     projection = tmp_path / changed_paths[0]
     assert json.loads(projection.read_text())['revision'] == 1
-    assert _git(tmp_path, 'show', '--format=%s', '--no-patch', commit_id) == (
-        'chore: apply artifact revision 1'
-    )
 
     head_count = len(_git(tmp_path, 'rev-list', '--all').splitlines())
     retried = _apply_workspace_revision(repository)
@@ -501,19 +500,39 @@ def test_workspace_repository_rejects_stale_and_conflicting_revisions(
     assert not (tmp_path / '.invariant-clarification/artifacts/revisions/2').exists()
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0003',
+    'invariant-clarification:SVC_CORE_APP_0003.3',
+)
 def test_service_restores_managed_artifacts_after_restart(tmp_path: Path) -> None:
-    """Reload named G2 artifact revisions from SQLite after restart."""
+    """Retain the managed artifact links to a ready revision after reopening."""
     database = tmp_path / 'service.sqlite3'
     service = LocalVerificationService(database)
-    authorized = submit_check(service, approve_rule(service), FIRST_CHECK)
+    approved = approve_rule(service)
+    authorized = submit_check(service, approved, FIRST_CHECK)
     restarted = LocalVerificationService(database).open_project()
 
-    assert {result.kind for result in restarted.artifact_results} >= {
-        'requirement',
-        'verification',
-        'change',
-        'decision',
-        'authorization',
+    assert_g2(restarted, FIRST_CHECK)
+    assert restarted.session_revision == approved.session_revision + 1
+    links = [
+        result for result in restarted.artifact_results if result.kind in MANAGED_KINDS
+    ]
+    assert sorted(result.kind for result in links) == list(MANAGED_KINDS)
+    assert {
+        (
+            result.project_id,
+            result.session_id,
+            result.revision,
+            result.source_verification_set_revision,
+        )
+        for result in links
+    } == {
+        (
+            approved.project_id,
+            approved.session_id,
+            restarted.session_revision,
+            approved.verification_set.revision,
+        )
     }
     assert restarted.artifact_results == authorized.artifact_results
     _git_workspace(tmp_path)

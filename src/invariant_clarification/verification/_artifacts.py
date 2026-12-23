@@ -100,7 +100,10 @@ class AtddVerificationWrapper:
             fail(ValueError, 'unsupported observation shape')
         object.__setattr__(self, shape_field, shapes)
 
-    @Requirements('invariant-clarification:CORE_APP_0001.2')
+    @Requirements(
+        'invariant-clarification:CORE_APP_0001.2',
+        'invariant-clarification:CORE_APP_0002.1',
+    )
     def verify(
         self,
         observation: Observation | Mapping[str, object],

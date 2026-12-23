@@ -141,7 +141,10 @@ class ClarificationSession:
         """Advance only the session revision for an artifact-only transition."""
         self._revision += 1
 
-    @Requirements('invariant-clarification:CORE_0002')
+    @Requirements(
+        'invariant-clarification:CORE_0002',
+        'invariant-clarification:CORE_APP_0002',
+    )
     def select_question(
         self,
         observations: tuple[observation.Observation, ...],
@@ -166,7 +169,10 @@ class ClarificationSession:
         self.advance_revision()
         return selected
 
-    @Requirements('invariant-clarification:CORE_0003')
+    @Requirements(
+        'invariant-clarification:CORE_0003',
+        'invariant-clarification:CORE_APP_0002.3',
+    )
     def apply_answer(
         self,
         question_id: str,

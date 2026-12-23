@@ -158,7 +158,11 @@ def _assert_answer_rejected(
     assert session.to_dict() == before
 
 
-@SVCs('invariant-clarification:SVC_CORE_0003', 'invariant-clarification:SVC_CORE_0005')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0003',
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0002.3',
+)
 @settings(max_examples=_MAX_EXAMPLES)
 @given(st.lists(st.sampled_from(_OPERATIONS), max_size=_MAX_STEPS))
 def test_history_after_generated_transitions(operations: list[str]) -> None:

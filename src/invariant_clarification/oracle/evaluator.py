@@ -59,7 +59,10 @@ def validate_candidate_expressions(candidate: OracleCandidate) -> tuple[str, ...
     return tuple(diagnostics)
 
 
-@Requirements('invariant-clarification:CORE_0001')
+@Requirements(
+    'invariant-clarification:CORE_0001',
+    'invariant-clarification:CORE_APP_0002.1',
+)
 def evaluate_candidate(
     candidate: OracleCandidate,
     observation: Observation,

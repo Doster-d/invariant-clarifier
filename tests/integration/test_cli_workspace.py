@@ -7,6 +7,7 @@ from functools import partialmethod
 import pytest
 from fastmcp import FastMCP
 from fastmcp.utilities.tests import asgi_client
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration.mcp_fixtures import approve_over_client, prepared_check
 from tests.integration.workspace_fixtures import POINTER_PATH, Workspace
 
@@ -51,6 +52,7 @@ def _assert_publication(recorded: StateResponse, workspace: Workspace) -> None:
     assert workspace.service().open_project().authorization == recorded.authorization
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.2')
 def test_serve_cli_publishes_g2_in_selected_workspace(
     monkeypatch: pytest.MonkeyPatch,
     workspace: Workspace,

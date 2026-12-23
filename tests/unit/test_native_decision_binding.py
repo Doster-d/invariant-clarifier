@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 
 from invariant_clarification.integrations.specmgr import _markdown
 from invariant_clarification.native_preparation.decision_binding import (
@@ -348,6 +349,7 @@ class TestNativeAuthorityInputs:
         assert native_rule_stamp(replace(artifacts, candidate=foreign)) != reviewed
 
     @pytest.mark.parametrize('artifact', ['property', 'candidate'])
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_draft_rule_cannot_get_an_approval_stamp(self, artifact: str) -> None:
         """A missing property or candidate cannot acquire a native approval stamp."""
         draft = replace(generate_verification_set(_LOCAL_RULE), **{artifact: None})

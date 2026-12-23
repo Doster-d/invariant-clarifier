@@ -30,7 +30,6 @@ def foreign_candidate(request: pytest.FixtureRequest) -> OracleCandidate:
     return replace(original, property_revision=original.property_revision + 1)
 
 
-@SVCs('invariant-clarification:SVC_CORE_0001')
 def test_session_rejects_foreign_candidate(foreign_candidate: OracleCandidate) -> None:
     """Matching revision numbers alone do not identify a property."""
     with pytest.raises(ValueError, match=_MISMATCH):
@@ -44,6 +43,7 @@ def test_cannot_compare_unrelated_rules(foreign_candidate: OracleCandidate) -> N
         select_distinguishing_question(pair, make_observations())
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0002.3')
 def test_foreign_proposal_preserves_question(
     foreign_candidate: OracleCandidate,
 ) -> None:
@@ -60,6 +60,7 @@ def test_foreign_proposal_preserves_question(
     assert session.to_dict() == before
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_rejects_foreign_candidate(foreign_candidate: OracleCandidate) -> None:
     """A stored candidate cannot be rebound by changing the enclosing property."""
     session = make_session(make_property(), make_candidates())
@@ -82,7 +83,10 @@ def _scope_session() -> ClarificationSession:
     return make_session(make_property(), (limited, second))
 
 
-@SVCs('invariant-clarification:SVC_CORE_0001')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0001',
+    'invariant-clarification:SVC_CORE_0002',
+)
 def test_candidate_scope_depends_on_input() -> None:
     """The same competing outputs only form a split inside the candidate scope."""
     session = _scope_session()

@@ -4,6 +4,7 @@ from itertools import repeat
 from unittest.mock import Mock
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import make_candidate
 
 from invariant_clarification import Observation, evaluate_candidate
@@ -48,6 +49,10 @@ def test_programming_failure_propagates(monkeypatch: pytest.MonkeyPatch) -> None
             'predicate must return a boolean',
         ),
     ],
+)
+@SVCs(
+    'invariant-clarification:SVC_CORE_0001',
+    'invariant-clarification:SVC_CORE_APP_0002.1',
 )
 def test_native_failure_is_error(
     predicate: str, observed_value: list[int] | dict[str, int], diagnostic: str

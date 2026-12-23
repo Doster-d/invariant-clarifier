@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from sqlalchemy.exc import IntegrityError
 from tests.integration.workspace_expectations import (
     assert_g2,
@@ -22,8 +23,7 @@ from tests.integration.workspace_fixtures import (
 
 from invariant_clarification.persistence.artifacts import SQLiteArtifactRepository
 from invariant_clarification.persistence.sqlite import SessionStore
-from invariant_clarification.service import LocalVerificationService
-from invariant_clarification.service.models import StateResponse
+from invariant_clarification.service import LocalVerificationService, StateResponse
 
 _DATABASE = 'state.sqlite3'
 _VERIFICATION_SET = 'verification_set'
@@ -120,6 +120,10 @@ def _replace_stored_verification(
         )
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0001.4',
+    'invariant-clarification:SVC_CORE_APP_0003.2',
+)
 def test_demo_restores_only_the_approved_rule(tmp_path: Path) -> None:
     """A valid verification set for the other interpretation cannot replace approval."""
     database = tmp_path / _DATABASE

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration.mcp_fixtures import approve_over_client, prepared_check
 
 from invariant_clarification.domain.enums import ClarificationAnswer
@@ -71,6 +72,7 @@ async def _exercise_mcp_g2(server: FastMCP) -> None:
         assert (await client.check_readiness()).ready
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_mcp_checks_control_g2_readiness(tmp_path: Path) -> None:
     """Reject stale and unlinked checks and grant G2 only after a passing check."""
     server = create_mcp_server(LocalVerificationService(tmp_path / 'g2.sqlite3'))
@@ -100,6 +102,7 @@ async def _exercise_answer_failures(server: FastMCP) -> None:
         await _assert_answer_failures(McpVerificationClient(invoke_for_results))
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0004.1')
 def test_mcp_client_decodes_answer_failures(tmp_path: Path) -> None:
     """Expose typed failures from both tool exceptions and error results."""
     server = create_mcp_server(

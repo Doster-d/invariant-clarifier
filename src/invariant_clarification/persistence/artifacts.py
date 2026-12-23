@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Protocol, Unpack, runtime_checkable
 
+from reqstool_python_decorators.decorators.decorators import Requirements
 from sqlalchemy.engine import Connection
 
 from invariant_clarification.domain.errors import PersistenceConflictError, fail
@@ -185,6 +186,7 @@ class WorkspaceArtifactRepository:  # noqa: WPS214 - single publication owner
             self._git.run,
         )
 
+    @Requirements('invariant-clarification:CORE_APP_0003')
     def apply_revision(  # noqa: PLR0913, WPS210, WPS211 - ordered publication phases
         self,
         *,
@@ -244,6 +246,7 @@ class WorkspaceArtifactRepository:  # noqa: WPS214 - single publication owner
             self._git_policy.assert_status_safe()
         return self._assert_clean_workspace()
 
+    @Requirements('invariant-clarification:CORE_APP_0003')
     def load_latest(
         self,
         *,

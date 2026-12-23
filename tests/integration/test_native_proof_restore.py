@@ -4,6 +4,7 @@ import sqlite3
 from contextlib import closing
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration import native_gate_example as example
 from tests.integration import native_gate_fixtures as native_gate
 from tests.integration import workspace_fixtures as fixtures
@@ -64,6 +65,7 @@ def test_g2_requires_the_bound_native_commit(
         pytest.param('$.workspace_commit_id', id='workspace-commit-binding'),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.4')
 def test_incomplete_native_snapshot_revokes_g2(
     workspace: fixtures.Workspace,
     preparation: native_gate.Preparation,

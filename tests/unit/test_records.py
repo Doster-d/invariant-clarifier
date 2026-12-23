@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import cast
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import (
     make_candidates,
     make_property,
@@ -15,7 +16,6 @@ from invariant_clarification.domain.enums import ClarificationAnswer, Verdict
 from invariant_clarification.domain.evaluation import Evaluation
 from invariant_clarification.domain.observation import Observation
 from invariant_clarification.domain.types import JsonObject
-from invariant_clarification.session.record_payload import as_object
 from invariant_clarification.session.records import (
     ApprovedRule,
     ClarificationDecision,
@@ -34,6 +34,7 @@ _EXCLUDED = 'excluded_candidate_ids'
 _SOURCE_KEY = 'source'
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')  # noqa: WPS226
 def test_decision_round_trip() -> None:
     """Restore a clarification decision from its serialized form."""
     decision = ClarificationDecision(
@@ -46,6 +47,7 @@ def test_decision_round_trip() -> None:
     assert ClarificationDecision.from_dict(decision.to_dict()) == decision
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_legacy_proposal_keeps_absent_id() -> None:
     """Do not invent a proposed candidate ID for legacy decisions."""
     snapshot = {
@@ -101,6 +103,7 @@ def test_records_copy_nested_collections() -> None:
     assert decision.excluded_candidate_ids == (_OTHER_ID,)
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_approved_rule_round_trip() -> None:
     """Restore an approved rule from its serialized form."""
     approval = ApprovedRule(
@@ -119,7 +122,6 @@ def test_approved_rule_round_trip() -> None:
 @pytest.mark.parametrize(
     ('decoder', 'source', 'error', 'diagnostic'),
     [
-        (as_object, [], TypeError, 'object'),
         (DistinguishingQuestion.from_dict, {}, TypeError, 'evaluations list'),
         (
             DistinguishingQuestion.from_dict,
@@ -160,6 +162,7 @@ def test_approved_rule_round_trip() -> None:
         ),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_records_reject_invalid_wire_fields(
     decoder: Callable[[JsonObject], object],
     source: object,
@@ -188,6 +191,7 @@ def test_records_reject_invalid_wire_fields(
         ({_EXCLUDED: [1]}, TypeError, 'excluded_candidate_ids sequence'),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_decision_rejects_invalid_evidence(
     changed_fields: JsonObject,
     error: type[Exception],

@@ -20,7 +20,7 @@ from invariant_clarification.domain.candidates import OracleCandidate, Property
 _INPUT_ONLY = ('input',)
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
 def test_readiness_accepts_restored_candidate() -> None:
     """Accept an equal candidate restored as a distinct immutable record."""
     artifacts = generate_verification_set(make_revision())
@@ -34,7 +34,7 @@ def test_readiness_accepts_restored_candidate() -> None:
     assert assess_readiness(replace(artifacts, wrapper=wrapper)).ready
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
 def test_readiness_blocks_incomplete_set() -> None:
     """Report incomplete fields and candidate revision mismatches."""
     artifacts = generate_verification_set(make_revision())
@@ -72,7 +72,7 @@ def test_readiness_blocks_incomplete_set() -> None:
     }
 
 
-@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
 def test_readiness_reports_broken_bindings() -> None:
     """Records can be valid individually and still come from incompatible revisions."""
     artifacts = generate_verification_set(make_revision())
@@ -135,6 +135,7 @@ def test_readiness_reports_broken_bindings() -> None:
     }
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
 def test_readiness_recovers_when_property_returns() -> None:
     """A candidate and working wrapper do not substitute for the property."""
     artifacts = generate_verification_set(make_revision())
@@ -150,6 +151,7 @@ def test_readiness_recovers_when_property_returns() -> None:
     assert assess_readiness(artifacts) == ReadinessResult(ready=True)
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
 def test_readiness_requires_generated_set() -> None:
     """An accepted revision alone does not provide readiness evidence."""
     with pytest.raises(TypeError, match='verification set required'):

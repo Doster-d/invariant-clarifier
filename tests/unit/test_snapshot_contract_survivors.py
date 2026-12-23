@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import (
     make_candidate,
     make_candidates,
@@ -34,6 +35,7 @@ def conflicted_proposal() -> ClarificationSession:
     return session
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')  # noqa: WPS226
 def test_snapshot_writes_open_question_id() -> None:
     """Write the reference explicitly instead of relying on legacy inference."""
     session = make_session(make_property(), make_candidates())
@@ -42,6 +44,7 @@ def test_snapshot_writes_open_question_id() -> None:
     assert session.to_dict()['current_question_id'] == question.question_id
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_snapshot_rejects_unrecorded_source() -> None:
     """A matching first source cannot justify an extra reference."""
     session = make_session(make_property(), make_candidates())
@@ -55,6 +58,7 @@ def test_snapshot_rejects_unrecorded_source() -> None:
         ClarificationSession.from_dict(snapshot)
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_conflicted_proposal_excludes_only_itself(
     conflicted_proposal: ClarificationSession,
 ) -> None:
@@ -74,6 +78,7 @@ def test_conflicted_proposal_excludes_only_itself(
         ClarificationSession.from_dict(snapshot)
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_question_rejects_preproposal_evaluation(
     conflicted_proposal: ClarificationSession,
 ) -> None:

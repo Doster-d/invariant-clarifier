@@ -4,6 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration.session_history_fixtures import (
     store_legacy_conflict,
     store_with_snapshot,
@@ -28,6 +29,10 @@ _PROPOSE = ClarificationAnswer.PROPOSE
 _SELECTED = 'C2'
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0003.1',
+)
 def test_continue_with_null_proposal_id(tmp_path: Path) -> None:
     """An omitted proposal and an explicit null both mean no proposal on ACCEPT."""
     session = make_session(make_property(), make_candidates())
@@ -53,6 +58,10 @@ def test_continue_with_null_proposal_id(tmp_path: Path) -> None:
     )
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0002.3',
+)
 def test_legacy_conflict_keeps_question(tmp_path: Path) -> None:
     """A new contradiction cannot close the last chance to supply a viable rule."""
     store = store_legacy_conflict(
@@ -105,6 +114,10 @@ def _legacy_store_with_unsplit_batch(database: Path) -> SessionStore:
     )
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0003.1',
+)
 def test_legacy_batch_survives_approval(tmp_path: Path) -> None:
     """Keep earlier reports even when approval persists a replay exclusion."""
     store = _legacy_store_with_unsplit_batch(tmp_path / _DATABASE)

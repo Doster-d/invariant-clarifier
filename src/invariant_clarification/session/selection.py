@@ -73,6 +73,7 @@ def evaluate_observations(
     return tuple(evaluate_one(active, observation) for observation in observations)
 
 
+@Requirements('invariant-clarification:CORE_APP_0002.2')
 def select_from_evaluated(
     evaluated: tuple[EvaluatedObservation, ...],
 ) -> DistinguishingQuestion | None:

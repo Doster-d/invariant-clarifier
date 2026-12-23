@@ -59,7 +59,7 @@ def _assert_invalid(snapshot: JsonObject, reason: str) -> None:
 class TestSelectionHistory:
     """Check that restored questions agree with their selection evidence."""
 
-    @SVCs('invariant-clarification:SVC_CORE_0005')
+    @SVCs('invariant-clarification:SVC_CORE_0005')  # noqa: WPS226
     def test_open_question_verdicts_match_batch(
         self, open_session: ClarificationSession
     ) -> None:
@@ -69,7 +69,7 @@ class TestSelectionHistory:
 
         _assert_invalid(snapshot, 'does not match the evaluation batch')
 
-    @SVCs('invariant-clarification:SVC_CORE_0002')
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_open_question_must_win_its_batch(
         self, open_session: ClarificationSession
     ) -> None:
@@ -86,6 +86,7 @@ class TestSelectionHistory:
         _assert_invalid(snapshot, 'does not match the evaluation batch')
 
     @pytest.mark.parametrize('first', [True, 1.0], ids=['boolean', 'float'])
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_selected_observation_keeps_json_types(
         self, open_session: ClarificationSession, *, first: bool | float
     ) -> None:
@@ -99,6 +100,7 @@ class TestSelectionHistory:
         _assert_invalid(snapshot, 'does not match the evaluation batch')
 
     @pytest.mark.parametrize('bad_id', ['unrelated', _SECOND])
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_batch_rows_share_candidates(
         self, open_session: ClarificationSession, bad_id: str
     ) -> None:
@@ -113,6 +115,7 @@ class TestSelectionHistory:
 
         _assert_invalid(snapshot, 'does not match the candidate set')
 
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_consistent_evidence_is_not_replayed(
         self, open_session: ClarificationSession
     ) -> None:
@@ -131,6 +134,7 @@ class TestSelectionHistory:
         assert restored.current_question == changed
         assert restored.to_dict() == snapshot
 
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_nonempty_split_requires_question(
         self, open_session: ClarificationSession
     ) -> None:
@@ -163,7 +167,7 @@ class TestDecisionHistory:
         [[], [_SECOND], ['C1', 'C1']],
         ids=['unrecorded-exclusion', 'opposite-candidate', 'duplicated-exclusion'],
     )
-    @SVCs('invariant-clarification:SVC_CORE_0003')
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_definite_answer_excludes_opposition(
         self, open_session: ClarificationSession, excluded: list[str]
     ) -> None:
@@ -179,6 +183,7 @@ class TestDecisionHistory:
 
         _assert_invalid(snapshot, 'decision exclusions')
 
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_repeated_exclusion(self, later_session: ClarificationSession) -> None:
         """Reject two individually consistent answers with a repeated exclusion."""
         first, second = later_session.questions
@@ -232,6 +237,7 @@ class TestDecisionHistory:
             ),
         ],
     )
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_nondefinite_answer_respects_transition(
         self, answer: ClarificationAnswer, changes: JsonObject, reason: str
     ) -> None:
@@ -271,6 +277,7 @@ class TestDecisionHistory:
             'too-few-revisions',
         ],
     )
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_history_preserves_known_order(
         self, open_session: ClarificationSession, changes: JsonObject
     ) -> None:
@@ -287,6 +294,7 @@ class TestDecisionHistory:
         snapshot = {**open_session.to_dict(), **changes}
         _assert_invalid(snapshot, r'source references|session revision')
 
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_sources_can_begin_with_a_legacy_suffix(
         self, open_session: ClarificationSession
     ) -> None:
@@ -303,6 +311,7 @@ class TestDecisionHistory:
         assert reopened.source_references == (_ASSISTANT, _OWNER)
 
     @pytest.mark.parametrize('transition', ['no-split', 'approval'])
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_revision_counts_last_transition(
         self, open_session: ClarificationSession, transition: str
     ) -> None:
@@ -327,6 +336,7 @@ class TestDecisionHistory:
         snapshot['revision'] = expected_revision - 1
         _assert_invalid(snapshot, 'session revision')
 
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_legacy_question_without_saved_batch(
         self, open_session: ClarificationSession
     ) -> None:
@@ -336,10 +346,12 @@ class TestDecisionHistory:
         snapshot = dict(open_session.to_dict())
         snapshot.pop(_BATCH)
         snapshot.pop('current_question_id')
+        snapshot.pop(_SOURCES)
         restored = ClarificationSession.from_dict(snapshot)
 
         assert restored.current_question == question
         assert restored.evaluated_observations == ()
+        assert restored.source_references == ()
         restored.apply_answer(question.question_id, ClarificationAnswer.DEFER)
         reopened = ClarificationSession.from_dict(restored.to_dict())
         assert reopened.current_question == question
@@ -348,6 +360,7 @@ class TestDecisionHistory:
 class TestCandidateHistory:
     """Check candidate eligibility across selections, answers, and legacy replay."""
 
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_later_question_cannot_restore_excluded(
         self, later_session: ClarificationSession
     ) -> None:
@@ -366,6 +379,7 @@ class TestCandidateHistory:
 
         _assert_invalid(snapshot, 'question evaluations')
 
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_older_question_keeps_active_candidate(
         self, later_session: ClarificationSession
     ) -> None:
@@ -379,6 +393,7 @@ class TestCandidateHistory:
                 {**later_session.to_dict(), _QUESTIONS: questions}
             )
 
+    @SVCs('invariant-clarification:SVC_CORE_0005')
     def test_legacy_replay_keeps_saved_error(
         self, later_session: ClarificationSession
     ) -> None:

@@ -56,7 +56,10 @@ def test_validation_requires_boolean_expressions(
     assert tuple(message.partition(':')[0] for message in diagnostics) == stages
 
 
-@SVCs('invariant-clarification:SVC_CORE_0001')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0001',
+    'invariant-clarification:SVC_CORE_APP_0002.1',
+)
 @pytest.mark.parametrize(
     ('candidate', 'observation', 'outcome'),
     [
@@ -78,6 +81,13 @@ def test_validation_requires_boolean_expressions(
             (Verdict.P, True, True),
         ),
     ],
+    ids=(
+        'return-pass',
+        'return-fail',
+        'return-unknown',
+        'return-na',
+        'expected-exception',
+    ),
 )
 def test_completed_verdicts(
     candidate: OracleCandidate,
@@ -87,7 +97,9 @@ def test_completed_verdicts(
     """Keep terminal stage flags distinct, including an observed target exception."""
     evaluation = evaluate_candidate(candidate, observation)
 
+    assert evaluation.candidate_id == candidate.candidate_id
     assert (evaluation.verdict, evaluation.applicable, evaluation.sufficient) == outcome
+    assert evaluation.diagnostics == ()
 
 
 @pytest.mark.parametrize(

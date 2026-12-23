@@ -34,8 +34,9 @@ def test_generation_is_deterministic() -> None:
         first.candidate.property_revision,
         first.candidate.property_id,
         first.candidate.applicability_expression,
+        first.candidate.sufficiency_expression,
         first.candidate.predicate_expression,
-    ) == (1, 1, first.property.property_id, 'true', UNCHANGED_PREDICATE)
+    ) == (1, 1, first.property.property_id, 'true', 'true', UNCHANGED_PREDICATE)
     assert (first.requirement_id, first.svc_ids) == (REQUIREMENT_ID, SVC_IDS)
 
 
@@ -72,6 +73,7 @@ def test_generation_rejects_invalid_requirement(
         replace(make_revision(), **overrides)
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.1')
 def test_generation_requires_accepted_revision() -> None:
     """A property artifact cannot replace the accepted requirement revision."""
     verification_set = generate_verification_set(make_revision())

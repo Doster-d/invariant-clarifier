@@ -3,6 +3,7 @@
 from typing import cast
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 
 from invariant_clarification.domain.enums import Verdict
 from invariant_clarification.domain.evaluation import Evaluation
@@ -37,6 +38,7 @@ _INSUFFICIENT = (
 )
 @pytest.mark.parametrize(_APPLICABLE, [True, False, None])
 @pytest.mark.parametrize(_SUFFICIENT, [True, False, None])
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restored_verdict_stage_matrix(
     verdict: Verdict,
     allowed_flags: tuple[tuple[bool | None, bool | None], ...],
@@ -65,6 +67,7 @@ def test_restored_verdict_stage_matrix(
 
 
 @pytest.mark.parametrize(_VERDICT, list(Verdict))
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_legacy_verdict_can_omit_both_flags(verdict: Verdict) -> None:
     """Legacy entries do not invent facts about completed CEL stages."""
     restored = Evaluation.from_dict(

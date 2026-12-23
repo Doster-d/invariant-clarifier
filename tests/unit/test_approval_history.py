@@ -1,6 +1,7 @@
 """Verify that saved clarification decisions support approval."""
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import (
     make_candidate,
     make_candidates,
@@ -30,6 +31,7 @@ _RESOLUTION_ERROR = 'approval does not match a resolved question'
         pytest.param(ClarificationAnswer.ACCEPT, True, id='open-after-resolution'),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_0005')  # noqa: WPS226
 def test_restore_rejects_incoherent_question(
     answer: ClarificationAnswer | None,
     *,
@@ -50,6 +52,10 @@ def test_restore_rejects_incoherent_question(
         ClarificationSession.from_dict(snapshot)
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_0003',
+    'invariant-clarification:SVC_CORE_0005',
+)
 def test_restore_preserves_deferred_question() -> None:
     """Re-select the deferred question and approve after a resolving answer."""
     session = make_session(make_property(), make_candidates())
@@ -78,6 +84,7 @@ def test_restore_preserves_deferred_question() -> None:
     assert approval.observation == question.observation
 
 
+@SVCs('invariant-clarification:SVC_CORE_0004')
 def test_approval_is_only_for_active_candidates() -> None:
     """Reject the excluded candidate and refuse a second approval."""
     session = make_session(make_property(), make_candidates())
@@ -173,6 +180,7 @@ def approved_session() -> ClarificationSession:
         ),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_rejects_untraced_approval(
     approved_session: ClarificationSession,
     changed_snapshot: JsonObject,
@@ -192,6 +200,7 @@ def test_restore_rejects_untraced_approval(
 
 
 @pytest.mark.parametrize('legacy', [False, True])
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_keeps_traced_approval(
     approved_session: ClarificationSession,
     *,
@@ -237,6 +246,7 @@ def test_restore_keeps_traced_approval(
         ({'scope': 'all outputs'}, False, 'approval does not match the property'),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_rejects_mismatched_rule(
     approved_session: ClarificationSession,
     changed_approval: JsonObject,
