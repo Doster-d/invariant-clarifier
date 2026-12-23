@@ -1,4 +1,3 @@
-# flake8: noqa: WPS202
 """Typed preparation declarations and run evidence."""
 
 from dataclasses import dataclass

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 
 from invariant_clarification.atdd_preparation import ExpectedCheck, PreparationPlugin
 
@@ -80,6 +81,11 @@ def test_oracle():
 
 def test_plain():
     pass
+
+
+def test_report_metadata(record_property):
+    record_property('observed_mismatch_id', 'SVC-result')
+    record_property('oracle_verdict', 'P')
 
 
 @pytest.fixture
@@ -275,10 +281,12 @@ def test_manifest_accepts_red_then_green(target: Path) -> None:
     assert green['nodes'][1]['observed_mismatch_id'] == 'SVC-result'
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_declared_green_requires_its_oracle(target: Path) -> None:
-    """Reject ordinary passes, setup-phase passes and passes from the wrong oracle."""
+    """Reject passes without the declared oracle's genuine call-phase evidence."""
     expected = {
         'test_plain': ('oracle_not_observed', 'call'),
+        'test_report_metadata': ('oracle_not_observed', 'call'),
         'test_setup_only': ('oracle_not_observed', 'call'),
         'test_wrong_oracle': ('mismatch_id_mismatch', 'call'),
     }
@@ -293,13 +301,28 @@ def test_declared_green_requires_its_oracle(target: Path) -> None:
     assert evidence['ready'] is False
     assert evidence['exit_code'] == 0
     assert {
-        _short_id(node['check']['node_id']): (node['outcome'], node['oracle_verdict'])
+        _short_id(node['check']['node_id']): (
+            node['outcome'],
+            node['oracle_verdict'],
+            node['observed_mismatch_id'],
+        )
         for node in evidence['nodes']
         if node['outcome'] != 'blocked'
-    } == {'test_match': ('passed', 'P'), 'test_match_other_oracle': ('passed', 'P')}
+    } == {
+        'test_match': ('passed', 'P', 'SVC-result'),
+        'test_match_other_oracle': ('passed', 'P', 'SVC-other'),
+    }
     assert _phase_issues(evidence) == expected
+    metadata = next(
+        node
+        for node in evidence['nodes']
+        if _short_id(node['check']['node_id']) == 'test_report_metadata'
+    )
+    assert metadata['observed_mismatch_id'] is None
+    assert metadata['oracle_verdict'] is None
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_unittest_and_runtime_xfail_block_red(target: Path) -> None:
     """Do not count semantic red from unittest lifecycle or a runtime xfail node."""
     expected = {
@@ -319,6 +342,7 @@ def test_unittest_and_runtime_xfail_block_red(target: Path) -> None:
     } == expected
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_fixture_setup_cannot_supply_evidence(target: Path) -> None:
     """Reject lazy fixture evidence even when a setup hook bypasses the cache."""
     (target / 'conftest.py').write_text(
@@ -343,6 +367,7 @@ def test_fixture_setup_cannot_supply_evidence(target: Path) -> None:
     assert _phase_issues(evidence) == expected
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_subtest_reports_are_not_supported(target: Path) -> None:
     """Reject subtest lifecycles even if the outer call executes the CEL oracle."""
     node_id = 'test_acceptance.py::test_with_subtest'
@@ -353,6 +378,7 @@ def test_subtest_reports_are_not_supported(target: Path) -> None:
     ]
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_unusable_tests_block_expected_red(target: Path) -> None:
     """Reject non-semantic reports even when their node declares a mismatch."""
     expected = {
@@ -386,6 +412,7 @@ def test_unusable_tests_block_expected_red(target: Path) -> None:
     }
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_collect_only_is_not_execution_evidence(target: Path) -> None:
     """Do not treat successful collection as a successfully executed check."""
     node_id = 'test_acceptance.py::test_match'
@@ -399,6 +426,7 @@ def test_collect_only_is_not_execution_evidence(target: Path) -> None:
     ]
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_xfail_override_cannot_hide_dynamic_xfail(target: Path) -> None:
     """Reject the pytest option that would make pytest.xfail() a no-op."""
     node_id = 'test_acceptance.py::test_dynamic_xfail'
@@ -411,6 +439,7 @@ def test_xfail_override_cannot_hide_dynamic_xfail(target: Path) -> None:
     ]
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_extra_parameter_instance_blocks_run(target: Path) -> None:
     """Keep distinct parametrized node IDs independent, even when both pass."""
     (target / 'test_params.py').write_text(
@@ -432,6 +461,7 @@ def test_extra_parameter_instance_blocks_run(target: Path) -> None:
     ]
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_import_failure_and_missing_node_block(target: Path) -> None:
     """Treat collection diagnostics and omitted expected nodes as blockers."""
     (target / 'test_broken.py').write_text(
@@ -451,6 +481,7 @@ def test_import_failure_and_missing_node_block(target: Path) -> None:
     } <= {(issue['reason'], issue['node_id']) for issue in evidence['issues']}
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_parallel_runs_require_the_declared_id(target: Path) -> None:
     """Classify identical test names independently and reject mismatched IDs."""
     node_id = 'test_acceptance.py::test_oracle'
@@ -465,6 +496,7 @@ def test_parallel_runs_require_the_declared_id(target: Path) -> None:
     ]
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
 def test_empty_and_duplicate_manifests_block() -> None:
     """Reject invalid declarations before pytest can start."""
     with pytest.raises(ValueError, match='at least one'):

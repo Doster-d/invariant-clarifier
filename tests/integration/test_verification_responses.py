@@ -7,6 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration import native_gate_fixtures as native_gate
 from tests.integration import workspace_fixtures as fixtures
 
@@ -38,6 +39,7 @@ def _replace_snapshot(
         )
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.2')
 def test_demo_response_survives_legacy_snapshot(workspace: fixtures.Workspace) -> None:
     """Keep the old snapshot readable without projecting private metadata."""
     service = workspace.service()
@@ -80,6 +82,10 @@ def _extend_legacy_snapshot(
     _replace_snapshot(database, issued, snapshot)
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0001.4',
+    'invariant-clarification:SVC_CORE_APP_0003.2',
+)
 def test_native_response_keeps_reference(
     workspace: fixtures.Workspace, preparation: native_gate.Preparation
 ) -> None:

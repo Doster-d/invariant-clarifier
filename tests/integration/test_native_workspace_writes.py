@@ -5,6 +5,7 @@ from functools import partial
 from hashlib import sha256
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration import artifact_fixtures as fixtures
 from tests.integration.workspace_fixtures import POINTER_PATH, Workspace
 
@@ -41,6 +42,7 @@ def _observe_baseline(workspace: Workspace, head: str) -> None:
     assert not (workspace.root / POINTER_PATH).exists()
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.3')
 def test_native_commit_scope(  # noqa: WPS218 - one Git/SQLite publication oracle
     native_workspace: Workspace,
 ) -> None:
@@ -104,6 +106,7 @@ def test_native_publication_detaches_input(native_workspace: Workspace) -> None:
     assert _load_latest(native_workspace) == records
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.3')
 def test_native_binds_unchanged_qa(  # noqa: WPS210, WPS218 - one commit then drift
     native_workspace: Workspace,
 ) -> None:

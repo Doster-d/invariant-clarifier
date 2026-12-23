@@ -6,23 +6,27 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from invariant_clarification.domain import frozen
-from invariant_clarification.domain.candidates import OracleCandidate
+from invariant_clarification.domain import (
+    JsonObject,
+    OracleCandidate,
+    Property,
+    frozen,
+    types,
+)
 from invariant_clarification.domain.errors import fail
-from invariant_clarification.domain.types import JsonObject, is_json_array
 from invariant_clarification.domain.validation import required_string
+from invariant_clarification.session._selection_history import (
+    resolved_questions,
+    validate_questions,
+)
+from invariant_clarification.session.record_payload import as_object
 from invariant_clarification.session.records import (
     ApprovedRule,
     ClarificationDecision,
     DistinguishingQuestion,
     EvaluatedObservation,
-    as_object,
 )
-from invariant_clarification.session.selection_ops import (
-    find_question,
-    resolved_questions,
-    validate_questions,
-)
+from invariant_clarification.session.selection_ops import find_question
 
 if TYPE_CHECKING:
     from invariant_clarification.session.aggregate import ClarificationSession
@@ -74,16 +78,20 @@ def decode_snapshot_list[Entry](
 ) -> tuple[Entry, ...]:
     """Restore an ordered record collection, preserving optional legacy fields."""
     entries = source.get(name, () if optional else None)
-    if not is_json_array(entries):
+    if not types.is_json_array(entries):
         fail(TypeError, f'{name} list required')
     return tuple(decode(entry) for entry in entries)
 
 
-def decode_candidates(source: JsonObject) -> tuple[OracleCandidate, ...]:
-    """Restore the candidates in their original order."""
-    return decode_snapshot_list(
-        source, 'candidates', lambda entry: OracleCandidate.from_dict(as_object(entry))
+def decode_rules(source: JsonObject) -> tuple[Property, tuple[OracleCandidate, ...]]:
+    """Restore the property and its candidate definitions."""
+    property_spec = Property.from_dict(as_object(source.get('property_spec')))
+    candidates = decode_snapshot_list(
+        source,
+        'candidates',
+        lambda entry: OracleCandidate.from_dict(as_object(entry)),
     )
+    return property_spec, candidates
 
 
 def decode_history(

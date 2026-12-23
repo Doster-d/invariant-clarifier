@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 
 from invariant_clarification.atdd_preparation import (
     ExpectedCheck,
@@ -62,6 +63,7 @@ def _node(check: ExpectedCheck, *, red: bool = False) -> NodeEvidence:
 class TestNativeCheckBinding:
     """Verify coverage and the exact preparation result for each case."""
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
     def test_missing_native_case_blocks(self) -> None:
         """One conclusive result cannot establish an absent required SVC."""
         with pytest.raises(
@@ -91,6 +93,7 @@ class TestNativeCheckBinding:
             _SECOND.node_id,
         )
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
     def test_old_manifest_cannot_cover_new_check(self) -> None:
         """The same test name with a different CEL ID is different evidence."""
         older = ExpectedCheck(_FIRST.node_id, 'old-oracle')
@@ -100,6 +103,7 @@ class TestNativeCheckBinding:
             _bind_two(_evidence(_node(older, red=True), _node(_SECOND)))
 
     @pytest.mark.parametrize('red', [False, True])
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
     def test_wrong_observed_cel_id_blocks(self, *, red: bool) -> None:
         """Keep the declared ID and tamper only with the observed CEL result."""
         different = replace(_node(_FIRST, red=red), observed_mismatch_id='other-oracle')
@@ -108,6 +112,7 @@ class TestNativeCheckBinding:
         ):
             _bind_two(_evidence(different, _node(_SECOND)))
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
     def test_missing_teardown_cannot_be_ready(self) -> None:
         """A plain ready flag does not establish a complete test lifecycle."""
         first = _node(_FIRST)
@@ -115,6 +120,7 @@ class TestNativeCheckBinding:
         with pytest.raises(NativeCheckBindingError, match='invalid phase evidence'):
             _bind_two(_evidence(incomplete, _node(_SECOND)))
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
     def test_wrong_pytest_exit_code_cannot_be_ready(self) -> None:
         """A report with expected red cannot claim that pytest exited cleanly."""
         observed = _evidence(_node(_FIRST, red=True), _node(_SECOND))

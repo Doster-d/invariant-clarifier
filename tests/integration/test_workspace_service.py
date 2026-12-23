@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration.workspace_expectations import (
     MANAGED_KINDS,
     assert_blocked,
@@ -31,6 +32,10 @@ from invariant_clarification.service import LocalVerificationService
 from invariant_clarification.service.models import StateResponse
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0003',
+    'invariant-clarification:SVC_CORE_APP_0003.3',
+)
 def test_g2_commit_survives_restart(workspace: Workspace) -> None:
     """Authorize G2 only after committing the exact managed revision."""
     service = workspace.service()
@@ -183,6 +188,7 @@ def test_wrong_project_keeps_active_session(workspace: Workspace) -> None:
     assert_g2(submit_check(service, authorized, NEXT_CHECK), NEXT_CHECK)
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.2')
 def test_workspace_database_survives_chdir(
     workspace: Workspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

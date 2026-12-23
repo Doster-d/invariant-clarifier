@@ -4,6 +4,7 @@ from functools import partial
 from pathlib import Path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import (
     make_candidate,
     make_candidates,
@@ -24,6 +25,7 @@ _ANSWERED_REVISION = 2
 
 
 @pytest.mark.parametrize('with_artifacts', [False, True], ids=['session', 'snapshot'])
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.1')  # noqa: WPS226
 def test_stale_branch_conflicts(tmp_path: Path, *, with_artifacts: bool) -> None:
     """Replaying the old question is safe, but changing its saved answer is not."""
     store = SessionStore(tmp_path / _DATABASE_NAME)
@@ -54,6 +56,7 @@ def test_stale_branch_conflicts(tmp_path: Path, *, with_artifacts: bool) -> None
         assert store.load_artifacts(_SESSION_ID)['revision'] == _ANSWERED_REVISION
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.1')
 def test_saved_question_cannot_change(tmp_path: Path) -> None:
     """A fresh branch cannot reuse a saved question ID for different evidence."""
     store = SessionStore(tmp_path / _DATABASE_NAME)
@@ -71,6 +74,7 @@ def test_saved_question_cannot_change(tmp_path: Path) -> None:
     assert store.load(_SESSION_ID).questions[0].observation == first
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.1')
 def test_saved_approval_cannot_be_omitted(tmp_path: Path) -> None:
     """Keeping the accepted decision is not enough if the approval was recorded."""
     store = SessionStore(tmp_path / _DATABASE_NAME)
@@ -95,6 +99,7 @@ def test_saved_approval_cannot_be_omitted(tmp_path: Path) -> None:
     assert store.load(_SESSION_ID).approvals[0].candidate_id == 'C2'
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.1')
 def test_saved_proposal_keeps_its_predicate(tmp_path: Path) -> None:
     """Identical proposal decisions cannot stand for different predicates."""
     store = SessionStore(tmp_path / _DATABASE_NAME)

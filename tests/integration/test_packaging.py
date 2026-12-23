@@ -16,15 +16,17 @@ def test_serve_help_without_runtime_imports(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Display installed CLI help even if implementation imports are unavailable."""
+    """Display installed CLI help and loopback limits without runtime imports."""
     for module_name in ('fastmcp', 'textual', 'invariant_clarification.tui'):
         monkeypatch.setitem(sys.modules, module_name, None)
 
-    cli_source = files('invariant_clarification').joinpath('cli.py')
-    with as_file(cli_source) as source_path:
+    with as_file(files('invariant_clarification').joinpath('cli.py')) as source_path:
         entrypoint = runpy.run_path(str(source_path))['main']
     with pytest.raises(SystemExit) as exited:
         entrypoint(['serve', '--help'])
 
     assert exited.value.code == 0
-    assert '--database' in capsys.readouterr().out
+    help_text = capsys.readouterr().out
+    assert '--database' in help_text
+    assert '--host' in help_text
+    assert 'loopback' in help_text

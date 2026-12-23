@@ -2,6 +2,7 @@
 
 import subprocess
 from functools import partial
+from os import name as os_name
 from os import pathsep
 from shutil import which
 from stat import S_IRWXU
@@ -31,6 +32,9 @@ _CONFIG = 'config'
 _GIT_ENABLED = 'true'
 _CLEAN_FILTER_DIAGNOSTIC = 'Git clean filters'
 _EDITS = (NativeArtifactEdit(_PATH, _BEFORE, _AFTER),)
+_POSIX_GIT_WRAPPER = pytest.mark.skipif(
+    os_name != 'posix', reason='the disposable Git wrapper requires POSIX execution'
+)
 
 _apply = fixtures.apply_native_revision
 _assert_unrelated_kept = fixtures.assert_unrelated_kept
@@ -127,6 +131,7 @@ class TestNativeWritePolicy:
         )
         assert _load_latest(workspace) == records
 
+    @_POSIX_GIT_WRAPPER
     def test_native_apply_rejects_malformed_tree(
         self, native_workspace: Workspace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -189,6 +194,7 @@ class TestNativeStatusPolicy:
 
         assert not (workspace.root / 'filter-ran').exists()
 
+    @_POSIX_GIT_WRAPPER
     @pytest.mark.parametrize(
         ('diagnostic', 'error_type', 'message'),
         [
@@ -270,6 +276,7 @@ class TestNativeStatusPolicy:
         assert repository.workspace_head(native=True) == workspace.head
 
 
+@_POSIX_GIT_WRAPPER
 def test_native_rollback_keeps_concurrent_save(
     native_workspace: Workspace, monkeypatch: pytest.MonkeyPatch
 ) -> None:

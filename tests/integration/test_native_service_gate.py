@@ -8,6 +8,7 @@ from tests.integration import native_gate_example as example
 from tests.integration import native_gate_fixtures as native_gate
 from tests.integration import workspace_fixtures as fixtures
 from tests.integration.workspace_expectations import (
+    assert_managed_revision,
     assert_no_authorized_results,
     assert_unrelated_work_preserved,
 )
@@ -65,7 +66,9 @@ def _assert_commit_references(
     change = next(
         record for record in reopened.artifact_results if record.kind == 'change'
     )
-    assert change.commit_id == commit
+    assert_managed_revision(
+        reopened, reopened.session_revision, commit, workspace.changed_paths(commit)
+    )
     native_paths = {edit.path for edit in edits}
     written = {edit.path for edit in edits if edit.before != edit.after}
     assert native_paths.intersection(change.changed_paths) == written
@@ -122,12 +125,22 @@ def _assert_native_restart(
         == preparation.receipt.scope.base_commit
     )
     for edit in preparation.edits:
-        assert git_bytes(workspace.root, 'show', f'{commit}:{edit.path}') == edit.after
+        published = git_bytes(workspace.root, 'show', f'{commit}:{edit.path}')
+        assert published == edit.after
     assert_unrelated_work_preserved(workspace)
     reopened = workspace.service().open_project()
     assert workspace.head == commit
-    assert reopened.authorization == authorized.authorization
-    assert reopened.session_revision == preparation.approved.session_revision + 1
+    assert (
+        reopened.authorization,
+        reopened.session_revision,
+        reopened.verification_set,
+        reopened.artifact_results,
+    ) == (
+        authorized.authorization,
+        preparation.approved.session_revision + 1,
+        authorized.verification_set,
+        authorized.artifact_results,
+    )
     _assert_native_authorization(reopened, preparation.approved)
     _assert_commit_references(workspace, reopened, commit, preparation.edits)
     assert_no_authorized_results(
@@ -137,6 +150,8 @@ def _assert_native_restart(
 
 @SVCs(
     'invariant-clarification:SVC_CORE_APP_0001.4',
+    'invariant-clarification:SVC_CORE_APP_0003',
+    'invariant-clarification:SVC_CORE_APP_0003.2',
     'invariant-clarification:SVC_CORE_APP_0003.3',
 )
 def test_native_red_survives_restart(
@@ -147,6 +162,12 @@ def test_native_red_survives_restart(
     _assert_native_restart(workspace, preparation)
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0001.4',
+    'invariant-clarification:SVC_CORE_APP_0003',
+    'invariant-clarification:SVC_CORE_APP_0003.2',
+    'invariant-clarification:SVC_CORE_APP_0003.3',
+)
 def test_native_reqstool_export_survives_restart(
     workspace: fixtures.Workspace, reqstool_preparation: native_gate.Preparation
 ) -> None:

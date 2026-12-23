@@ -1,4 +1,4 @@
-# flake8: noqa: WPS202
+# flake8: noqa: WPS202, WPS226
 """Bind external preparation to the same checked files and approved CEL."""
 
 import asyncio
@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 
 from invariant_clarification import (
     GeneratedVerificationSet,
@@ -313,6 +314,7 @@ def _scope() -> NativePreparationScope:
 class TestNativeReceipt:
     """Preserve one exact approved preparation boundary for the service."""
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_tampered_file_after_validation_blocks(
         self, prepared: _PreparedRun
     ) -> None:
@@ -326,6 +328,7 @@ class TestNativeReceipt:
         ):
             receipt.require_verification(_verification(), changed)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_old_cel_at_same_revision_blocks(self, prepared: _PreparedRun) -> None:
         """Changing the approved CEL cannot reuse a receipt at the same revision."""
         plan, files, observed = prepared
@@ -338,6 +341,7 @@ class TestNativeReceipt:
         ):
             receipt.require_verification(generate_verification_set(revised), files)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_incomplete_scope_never_creates_receipt(
         self, prepared: _PreparedRun
     ) -> None:
@@ -350,6 +354,7 @@ class TestNativeReceipt:
         ('scope', 'required_data'),
         [('another operation', _NEEDED), (_SCOPE, (*_NEEDED, 'meta'))],
     )
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_same_revision_different_rule_blocks(
         self, prepared: _PreparedRun, scope: str, required_data: tuple[str, ...]
     ) -> None:
@@ -366,6 +371,7 @@ class TestNativeReceipt:
                 replace(verification, candidate=updated), files
             )
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_stale_run_cannot_prepare_new_input(self, prepared: _PreparedRun) -> None:
         """Reuse only results from a run of the exact generated input."""
         _, files, observed = prepared
@@ -376,6 +382,7 @@ class TestNativeReceipt:
         ):
             make_native_receipt(_scope(), _binding(), (revised,), observed, different)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_pytest_run_in_other_checkout_blocks(self, tmp_path: Path) -> None:
         """A real run with the same node ID cannot prove files in another root."""
         node = 'tests/test_other_checkout.py::test_transform'
@@ -393,6 +400,7 @@ class TestNativeReceipt:
         ):
             make_native_receipt(_scope(), _binding(), (plan,), observed, planned)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_change_during_pytest_capture_blocks(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -418,6 +426,7 @@ class TestReceiptFileScope:
     """Keep approved input roles, generated checks and observed scope aligned."""
 
     @pytest.mark.parametrize('paths', [(), (_SPEC_FILE, _SPEC_FILE)])
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_requires_distinct_normative_files(
         self, prepared: _PreparedRun, paths: tuple[str, ...]
     ) -> None:
@@ -429,6 +438,7 @@ class TestReceiptFileScope:
         ):
             make_native_receipt(scope, _binding(), (plan,), observed, files)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_rejects_check_from_an_older_revision(self, prepared: _PreparedRun) -> None:
         """A previously generated test cannot silently stand in for the new rule."""
         plan, files, observed = prepared
@@ -436,6 +446,7 @@ class TestReceiptFileScope:
         with pytest.raises(NativeReceiptError, match='different verification revision'):
             make_native_receipt(updated, _binding(), (plan,), observed, files)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_rejects_a_normative_and_generated_file_overlap(
         self, prepared: _PreparedRun
     ) -> None:
@@ -447,6 +458,7 @@ class TestReceiptFileScope:
         ):
             make_native_receipt(scope, _binding(), (plan,), observed, files)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_rejects_edited_generated_wrapper(self, prepared: _PreparedRun) -> None:
         """A modified pytest wrapper cannot use the approved generated plan."""
         plan, files, observed = prepared
@@ -456,6 +468,7 @@ class TestReceiptFileScope:
         ):
             make_native_receipt(observed.scope, _binding(), (plan,), observed, changed)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_run_cannot_be_reused_in_another_session(
         self, prepared: _PreparedRun
     ) -> None:
@@ -485,6 +498,7 @@ class TestNativeRunFailure:
         assert isinstance(captured.value.__cause__.__cause__, FileNotFoundError)
         assert str(root) not in str(captured.value)
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_project_file_removed_during_run(self, tmp_path: Path) -> None:
         """A lost project input invalidates the run even with a zero exit code."""
         plan = _plan([4])
@@ -544,6 +558,7 @@ class TestNativeRunFailure:
             (_TEST_FILE, 'files must be distinct'),
         ],
     )
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')
     def test_invalid_manifest_is_refused_before_running(
         self, tmp_path: Path, path: str, error: str
     ) -> None:

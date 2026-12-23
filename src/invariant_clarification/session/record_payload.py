@@ -1,8 +1,9 @@
-"""Shared codecs for fields repeated across session records."""
+"""Shared validation and codecs for evaluated session records."""
 
 from collections.abc import Mapping, Sequence
-from typing import NamedTuple, cast
+from typing import cast
 
+from invariant_clarification.domain.enums import Verdict
 from invariant_clarification.domain.errors import fail
 from invariant_clarification.domain.evaluation import Evaluation
 from invariant_clarification.domain.observation import Observation
@@ -11,13 +12,6 @@ from invariant_clarification.domain.types import JsonObject, JsonValue, is_json_
 EVALUATIONS_KEY = 'evaluations'
 OBSERVATION_KEY = 'observation'
 SCORE_KEY = 'score'
-
-
-class EvaluationPayload(NamedTuple):
-    """Fields shared by evaluated observations and selected questions."""
-
-    observation: Observation
-    evaluations: tuple[Evaluation, ...]
 
 
 def as_object(candidate: object) -> JsonObject:
@@ -40,6 +34,31 @@ def typed_tuple[Entry](
     if not all(isinstance(entry, item_type) for entry in entries):
         fail(TypeError, diagnostic)
     return cast(tuple[Entry, ...], entries)
+
+
+def score(evaluations: tuple[Evaluation, ...]) -> int:
+    """Count the number of opposing P/F pairs in the candidate evaluations."""
+    positive = 0
+    negative = 0
+    for entry in evaluations:
+        if entry.verdict is Verdict.P:
+            positive += 1
+        elif entry.verdict is Verdict.F:
+            negative += 1
+    return min(positive, negative)
+
+
+def require_score(candidate: object, *, distinguishing: bool) -> int:
+    """Require the integer range for the relevant record without coercion."""
+    minimum = 1 if distinguishing else 0
+    if (
+        not isinstance(candidate, int)
+        or isinstance(candidate, bool)
+        or candidate < minimum
+    ):
+        score_range = 'positive' if distinguishing else 'non-negative'
+        fail(ValueError, f'{score_range} score required')
+    return candidate
 
 
 def encode_evaluation_payload(
@@ -66,9 +85,9 @@ def evaluation_entries(source: JsonObject) -> Sequence[JsonValue]:
 def decode_evaluation_payload(
     source: JsonObject,
     entries: Sequence[JsonValue],
-) -> EvaluationPayload:
+) -> tuple[Observation, tuple[Evaluation, ...]]:
     """Decode the observation and evaluations in snapshot order."""
-    return EvaluationPayload(
+    return (
         Observation.from_dict(as_object(source.get(OBSERVATION_KEY))),
         tuple(Evaluation.from_dict(as_object(entry)) for entry in entries),
     )

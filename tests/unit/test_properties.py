@@ -2,7 +2,6 @@
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from reqstool_python_decorators.decorators.decorators import SVCs
 
 from invariant_clarification.domain.observation import Observation
 
@@ -35,7 +34,6 @@ _json_objects = st.dictionaries(
 )
 
 
-@SVCs('invariant-clarification:SVC_CORE_0001')
 @settings(max_examples=_MAX_EXAMPLES)
 @given(_json_objects)
 def test_observation_round_trip_preserves_json(case: dict[str, object]) -> None:
@@ -43,7 +41,6 @@ def test_observation_round_trip_preserves_json(case: dict[str, object]) -> None:
     assert Observation.from_value(case).to_dict() == case
 
 
-@SVCs('invariant-clarification:SVC_CORE_0001')
 @settings(max_examples=_MAX_EXAMPLES)
 @given(_json_objects)
 def test_observation_copy_is_independent(case: dict[str, object]) -> None:

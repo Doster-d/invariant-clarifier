@@ -1,4 +1,3 @@
-# flake8: noqa: WPS201
 """Clarify software invariants and derive traceable checks with AI agents."""
 
 from importlib import import_module
@@ -21,7 +20,6 @@ from invariant_clarification.domain.errors import (
 from invariant_clarification.domain.errors import (
     PersistenceConflictError as PersistenceConflictError,
 )
-from invariant_clarification.domain.errors import fail
 from invariant_clarification.domain.evaluation import (
     CommonOracleResult as CommonOracleResult,
 )
@@ -45,7 +43,7 @@ if TYPE_CHECKING:
         new_session_id,
         select_distinguishing_question,
     )
-    from invariant_clarification.verification import (
+    from invariant_clarification.verification import (  # noqa: WPS235
         AtddVerificationResult,
         AtddVerificationWrapper,
         DecisionBasisEvidence,
@@ -61,7 +59,7 @@ if TYPE_CHECKING:
         generate_verification_set,
     )
 
-__all__ = (  # noqa: WPS410, WPS412
+__all__ = (  # noqa: WPS410
     'ApprovedRule',
     'AtddVerificationResult',
     'AtddVerificationWrapper',
@@ -102,7 +100,7 @@ __all__ = (  # noqa: WPS410, WPS412
 )
 
 
-def __getattr__(name: str) -> object:
+def __getattr__(name: str) -> object:  # noqa: WPS413 - lazy public exports
     """Load workflow exports on demand without initializing them for model imports."""
     if name == 'duplicate_removal_session':
         return import_module('.demo', __name__).duplicate_removal_session
@@ -134,4 +132,5 @@ def __getattr__(name: str) -> object:
         'select_distinguishing_question',
     }:
         return getattr(import_module('.session', __name__), name)
-    return fail(AttributeError, f'module {__name__!r} has no attribute {name!r}')
+    message = f'module {__name__!r} has no attribute {name!r}'
+    raise AttributeError(message)

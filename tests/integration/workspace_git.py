@@ -5,7 +5,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from invariant_clarification.persistence.workspace import _git
+from invariant_clarification.persistence.workspace._git import (
+    GitWorkspaceTimeoutError,
+)
+from invariant_clarification.persistence.workspace._git import (
+    git_environment as _base_git_environment,
+)
+from invariant_clarification.persistence.workspace._git import run_git as _base_run_git
 
 
 def initialize_git(root: Path) -> None:
@@ -43,7 +49,7 @@ def git_bytes(root: Path, *arguments: str) -> bytes:
 
 def git_environment() -> dict[str, str]:
     """Run real Git without system configuration or machine-wide attributes."""
-    environment = _git.git_environment()
+    environment = _base_git_environment()
     environment['GIT_CONFIG_NOSYSTEM'] = '1'
     environment['GIT_ATTR_NOSYSTEM'] = '1'
     return environment
@@ -65,7 +71,7 @@ class TimeoutAfterGit:
         commits: bool,
     ) -> bytes:
         """Return real Git output or raise the runner's sanitized timeout."""
-        output = _git.run_git(
+        output = _base_run_git(
             command,
             environment=environment,
             stdin=stdin,
@@ -73,5 +79,5 @@ class TimeoutAfterGit:
             commits=commits,
         )
         if self.verb in command:
-            raise _git.GitWorkspaceTimeoutError
+            raise GitWorkspaceTimeoutError
         return output

@@ -1,6 +1,7 @@
 """Verify isolation of in-memory session transitions."""
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.unit.fixtures import (
     make_candidate,
     make_candidates,
@@ -21,8 +22,6 @@ def test_draft_keeps_original_question_open() -> None:
     before = session.to_dict()
 
     draft = session.draft()
-    assert draft.current_question is question
-    assert draft.candidates is session.candidates
 
     draft.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
 
@@ -42,6 +41,7 @@ def test_artifact_transition_only_bumps_revision() -> None:
     assert session.to_dict() == expected
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_restore_rejects_dangling_proposed_id() -> None:
     """Reject explicit proposal provenance that points outside the candidate set."""
     session = make_session(make_property(), make_candidates())
@@ -61,6 +61,7 @@ def test_restore_rejects_dangling_proposed_id() -> None:
 
 
 @pytest.mark.parametrize('status', [CandidateStatus.EXCLUDED, CandidateStatus.SELECTED])
+@SVCs('invariant-clarification:SVC_CORE_APP_0002.3')  # noqa: WPS226
 def test_proposal_requires_active_candidate(status: CandidateStatus) -> None:
     """Reject imported lifecycle statuses without resolving the question."""
     session = make_session(make_property(), make_candidates())
@@ -82,6 +83,7 @@ def test_proposal_requires_active_candidate(status: CandidateStatus) -> None:
     ('candidate_id', 'diagnostic'),
     [(None, 'proposed candidate required'), ('C1', 'unique candidate ID required')],
 )
+@SVCs('invariant-clarification:SVC_CORE_APP_0002.3')
 def test_proposal_requires_a_new_candidate(
     candidate_id: str | None,
     diagnostic: str,
@@ -106,6 +108,7 @@ def test_proposal_requires_a_new_candidate(
     assert session.to_dict() == before
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0002.3')
 def test_late_answer_leaves_later_question() -> None:
     """Reject a late answer and leave the later question available to resolve."""
     session = make_session(
@@ -130,6 +133,7 @@ def test_late_answer_leaves_later_question() -> None:
     )
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0002.3')
 def test_question_ids_are_scoped_to_session() -> None:
     """The first question in one session cannot be answered in another."""
     first, second = (

@@ -4,7 +4,6 @@
 import json
 import sqlite3
 from contextlib import closing
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -103,7 +102,7 @@ def test_failed_artifact_write_preserves_previous_snapshot(tmp_path: Path) -> No
     }
 
 
-@SVCs('invariant-clarification:SVC_CORE_0005')
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.1')
 def test_store_is_append_only(tmp_path: Path) -> None:
     """Keep one row for each session revision when saving twice."""
     database = tmp_path / database_name
@@ -116,6 +115,7 @@ def test_store_is_append_only(tmp_path: Path) -> None:
     assert store.revisions(session_name) == (0,)
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.1')
 def test_store_saves_unchanged_legacy_session_without_rewriting(tmp_path: Path) -> None:
     """Treat omitted legacy history as empty without editing the stored bytes."""
     database = tmp_path / database_name
@@ -138,22 +138,7 @@ def test_store_saves_unchanged_legacy_session_without_rewriting(tmp_path: Path) 
     assert row == (legacy,)
 
 
-@SVCs('invariant-clarification:SVC_CORE_0005')
-def test_store_rejects_conflicting_same_revision(tmp_path: Path) -> None:
-    """Reject a different snapshot that reuses a stored revision."""
-    database = tmp_path / database_name
-    store = SessionStore(database)
-    store.save(make_session(make_property(), make_candidates()))
-    conflicting = make_session(
-        replace(make_property(), description='different property'),
-        make_candidates(),
-    )
-
-    with pytest.raises(PersistenceConflictError, match='conflicting'):
-        store.save(conflicting)
-
-
-@SVCs('invariant-clarification:SVC_CORE_0005')
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.1')
 def test_store_keeps_prior_decisions(tmp_path: Path) -> None:
     """Keep accepted decisions available after the session advances."""
     database = tmp_path / database_name

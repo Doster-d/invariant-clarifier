@@ -52,7 +52,10 @@ def history(tmp_path: Path) -> SessionStore:
     return SessionStore(database)
 
 
-@SVCs('invariant-clarification:SVC_CORE_0005')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0003.1',
+)
 def test_read_each_saved_stage(history: SessionStore) -> None:
     """Approval must not rewrite earlier question, decision, or scope state."""
     initial = history.load(_SESSION_ID, revision=0)
@@ -60,34 +63,62 @@ def test_read_each_saved_stage(history: SessionStore) -> None:
     answered = history.load(_SESSION_ID, revision=2)
     approved = history.load(_SESSION_ID, revision=3)
 
-    assert (initial.revision, initial.current_question) == (0, None)
     assert before_answer.current_question is not None
-    assert not before_answer.decisions
-    assert (answered.decisions[0].answer, answered.property_spec.scope) == (
+    assert (
+        history.revisions(_SESSION_ID),
+        initial.revision,
+        initial.current_question,
+        before_answer.decisions,
+        history.load(_SESSION_ID).property_spec,
+        history.load(_SESSION_ID, revision=None).property_spec,
+    ) == ((0, 1, 2, 3), 0, None, (), approved.property_spec, approved.property_spec)
+    assert (
+        answered.decisions[0].answer,
+        answered.decisions[0].question_id,
+        answered.property_spec.scope,
+        tuple(entry.candidate_id for entry in answered.active_candidates),
+    ) == (
         ClarificationAnswer.ACCEPT,
+        before_answer.current_question.question_id,
         _INITIAL_SCOPE,
+        ('C2',),
     )
-    assert approved.property_spec.scope == _APPROVED_SCOPE
+    assert (
+        approved.decisions,
+        approved.questions,
+        approved.source_references,
+    ) == (answered.decisions, answered.questions, ('user', 'reviewer'))
+    assert (
+        approved.approvals[0].candidate_id,
+        approved.approvals[0].property_revision,
+        approved.property_spec.revision,
+        approved.property_spec.scope,
+    ) == (
+        'C2',
+        answered.property_spec.revision + 1,
+        answered.property_spec.revision + 1,
+        _APPROVED_SCOPE,
+    )
 
 
-def test_read_none_uses_latest(history: SessionStore) -> None:
-    """Omitting the revision and explicitly passing None both load the latest state."""
-    latest = history.load(_SESSION_ID, revision=None)
-    assert history.load(_SESSION_ID).property_spec.scope == _APPROVED_SCOPE
-    assert latest.property_spec.scope == _APPROVED_SCOPE
-
-
-def test_conflicting_save_keeps_old_revision(history: SessionStore) -> None:
-    """A different revision-zero snapshot must not replace the original row."""
+@pytest.mark.parametrize('revision', [0, 3], ids=['historical', 'latest'])
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.1')
+def test_conflicting_save_keeps_old_revision(
+    history: SessionStore, revision: int
+) -> None:
+    """A competing snapshot cannot replace a historical or latest row."""
+    original = history.load(_SESSION_ID, revision=revision).to_dict()
     conflicting = make_session(
         replace(make_property(), description='different property'),
         make_candidates(),
     )
+    for _ in range(revision):
+        conflicting.advance_revision()
 
     with pytest.raises(PersistenceConflictError, match='conflicting'):
         history.save(conflicting)
 
-    assert history.load(_SESSION_ID, revision=0).property_spec == make_property()
+    assert history.load(_SESSION_ID, revision=revision).to_dict() == original
 
 
 @pytest.mark.parametrize(

@@ -46,6 +46,7 @@ def _generated_candidate(
 
 
 @Requirements(
+    'invariant-clarification:CORE_APP_0001',
     'invariant-clarification:CORE_APP_0001.1',
     'invariant-clarification:CORE_APP_0001.2',
 )

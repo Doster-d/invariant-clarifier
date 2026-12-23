@@ -7,6 +7,7 @@ from threading import Event
 from typing import override
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration import workspace_fixtures as fixtures
 from tests.integration.workspace_expectations import (
     MANAGED_KINDS,
@@ -20,29 +21,33 @@ from invariant_clarification.domain.errors import (
     PersistenceConflictError,
     WorkspaceReconciliationError,
 )
-from invariant_clarification.persistence.workspace._publication import (
-    WorkspacePublication,
-)
-from invariant_clarification.service import LocalVerificationService, StateResponse
-from invariant_clarification.service.artifacts import (
-    NativeArtifactEdit,
-    WorkspaceArtifactRepository,
+from invariant_clarification.persistence.workspace import _git, _publication
+from invariant_clarification.service import (
+    LocalVerificationService,
+    StateResponse,
+    artifacts,
 )
 
 _EVENT_TIMEOUT = 10
 _AFTER_CLAIM = 'after_claim'
 
 
-class _PausedRepository(WorkspaceArtifactRepository):
+class _PausedRepository(artifacts.WorkspaceArtifactRepository):
     """Suspend one service without replacing the real Git or SQLite operations."""
 
-    def __init__(self, workspace: fixtures.Workspace, checkpoint: str) -> None:
+    def __init__(
+        self,
+        workspace: fixtures.Workspace,
+        checkpoint: str,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
         super().__init__(workspace.root, sqlite_path=workspace.database)
         self.client = LocalVerificationService(workspace.database, self)
         self.reached = Event()
         self.release = Event()
         self._checkpoint = checkpoint
         self._workspace = workspace
+        self._pause_at_git_command(monkeypatch)
 
     def publish_during(self, approved: StateResponse, operation: str) -> None:
         """Run one external workspace edit while publication is paused."""
@@ -56,28 +61,33 @@ class _PausedRepository(WorkspaceArtifactRepository):
             self.release.set()
             publishing.result(timeout=_EVENT_TIMEOUT)
 
-    @override
-    def _git(
-        self,
-        *arguments: str,
-        exact: bool = False,
-        allow_missing: bool = False,
-        reflog_action: str | None = None,
-    ) -> str:
-        if arguments[0] == self._checkpoint:
-            self._pause()
-        return super()._git(
-            *arguments,
-            exact=exact,
-            allow_missing=allow_missing,
-            reflog_action=reflog_action,
-        )
+    def _pause_at_git_command(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        git_text = _git.WorkspaceGit.text
+
+        def pause_text(  # noqa: WPS430 - fixture-local checkpoint
+            git: _git.WorkspaceGit,
+            *arguments: str,
+            exact: bool = False,
+            allow_missing: bool = False,
+            reflog_action: str | None = None,
+        ) -> str:
+            if git is self._git and arguments[0] == self._checkpoint:
+                self._pause()
+            return git_text(
+                git,
+                *arguments,
+                exact=exact,
+                allow_missing=allow_missing,
+                reflog_action=reflog_action,
+            )
+
+        monkeypatch.setattr(_git.WorkspaceGit, 'text', pause_text)
 
     @override
     def _claim_publication(
         self,
-        publication: WorkspacePublication | None,
-        edits: Sequence[NativeArtifactEdit],
+        publication: _publication.WorkspacePublication | None,
+        edits: Sequence[artifacts.NativeArtifactEdit],
     ) -> None:
         super()._claim_publication(publication, edits)
         if self._checkpoint == _AFTER_CLAIM:
@@ -139,12 +149,19 @@ def _contend(
         ),
     ],
 )
+@SVCs(
+    'invariant-clarification:SVC_CORE_APP_0003',
+    'invariant-clarification:SVC_CORE_APP_0003.3',
+)
 def test_contender_cannot_release_active_claim(
-    workspace: fixtures.Workspace, checkpoint: str, conflict: str
+    workspace: fixtures.Workspace,
+    checkpoint: str,
+    conflict: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Only the claimant advances the durable revision and grants G2."""
-    winner = _PausedRepository(workspace, checkpoint)
-    contender = _PausedRepository(workspace, 'check-ignore')
+    winner = _PausedRepository(workspace, checkpoint, monkeypatch)
+    contender = _PausedRepository(workspace, 'check-ignore', monkeypatch)
     baseline = workspace.service()
     previous = fixtures.submit_check(
         baseline, fixtures.approve_rule(baseline), fixtures.FIRST_CHECK
@@ -185,9 +202,11 @@ def _assert_single_publication(
 class TestOperatorContention:
     """Keep operator edits separate from a concurrent managed write."""
 
-    def test_preflight_head_advance(self, workspace: fixtures.Workspace) -> None:
+    def test_preflight_head_advance(
+        self, workspace: fixtures.Workspace, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Reject the stale base before claiming, then publish from the new HEAD."""
-        writer = _PausedRepository(workspace, 'check-ignore')
+        writer = _PausedRepository(workspace, 'check-ignore', monkeypatch)
         approved = fixtures.approve_rule(writer.client)
         with pytest.raises(PersistenceConflictError, match='HEAD changed'):
             writer.publish_during(approved, 'advance')
@@ -205,10 +224,13 @@ class TestOperatorContention:
 
     @pytest.mark.parametrize('operation', ['write', 'advance'])
     def test_rollback_after_claim(
-        self, workspace: fixtures.Workspace, operation: str
+        self,
+        workspace: fixtures.Workspace,
+        operation: str,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Do not clear evidence or overwrite an operator's managed work."""
-        writer = _PausedRepository(workspace, _AFTER_CLAIM)
+        writer = _PausedRepository(workspace, _AFTER_CLAIM, monkeypatch)
         approved = fixtures.approve_rule(writer.client)
         base = workspace.head
         with pytest.raises(WorkspaceReconciliationError) as error:

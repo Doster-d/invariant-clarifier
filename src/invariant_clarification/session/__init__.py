@@ -1,4 +1,3 @@
-# flake8: noqa: WPS412
 """Clarification session aggregate and state transitions."""
 
 from invariant_clarification.session.aggregate import (

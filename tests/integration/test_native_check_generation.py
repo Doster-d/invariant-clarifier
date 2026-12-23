@@ -14,6 +14,7 @@ from invariant_clarification import (
     GeneratedVerificationSet,
     Observation,
     RequirementRevision,
+    assess_readiness,
     generate_verification_set,
 )
 from invariant_clarification.atdd_preparation import ExpectedCheck
@@ -35,7 +36,8 @@ _REVISION = 7
 _RUNNER_TIMEOUT = 15
 _INPUT_KEY = 'input'
 _RESULT_KEY = 'result'
-_INPUT = (('points', 2), ('label', 'quote \'" and newline\nπ'))
+_LABEL = 'quote \'" and newline\nπ'
+_INPUT = (('points', 2), ('label', _LABEL))
 _EXAMPLE = Observation.from_value({_INPUT_KEY: dict(_INPUT), _RESULT_KEY: 3})
 _TARGET_MISMATCH = """
 from invariant_clarification import Evaluation, Verdict
@@ -78,7 +80,11 @@ else:
 """
 
 
-def _verification_set(requirement_id: str = _REQ_ID) -> GeneratedVerificationSet:
+def _verification_set(
+    requirement_id: str = _REQ_ID,
+    *,
+    predicate_expression: str | None = ' result == input.points + 1 ',
+) -> GeneratedVerificationSet:
     return generate_verification_set(
         RequirementRevision(
             requirement_id=requirement_id,
@@ -89,7 +95,7 @@ def _verification_set(requirement_id: str = _REQ_ID) -> GeneratedVerificationSet
             svc_ids=(_SVC_ID,),
             applicability_expression=' input.points >= 0  // π\r\n',
             sufficiency_expression='\tinput.label.endsWith("π")\n',
-            predicate_expression=' result == input.points + 1 ',
+            predicate_expression=predicate_expression,
         ),
     )
 
@@ -128,14 +134,16 @@ def _run(sandbox: Path, implementation: str) -> object:
     return json.loads(process.stdout.splitlines()[-1])
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.2')
 def test_external_check_preserves_input_order(tmp_path: Path) -> None:
-    """Sorting approved keys would falsely reject this real Python target."""
+    """Run a generated check with exact key order and escaped input literals."""
     plan = generate_native_check(_verification_set(), _GOAL, _TARGET, _EXAMPLE)
     _install_plan(tmp_path, plan)
 
     evidence = _run(
         tmp_path,
         'def increment(payload):\n'
+        f"    assert payload['label'] == {_LABEL!r}\n"
         '    points_first = next(iter(payload)) == "points"\n'
         '    return payload["points"] + points_first\n',
     )
@@ -145,6 +153,26 @@ def test_external_check_preserves_input_order(tmp_path: Path) -> None:
 
 class TestCheckPlan:
     """Keep the supplied collection path and defer imports to the external runner."""
+
+    @pytest.mark.parametrize(
+        ('predicate', 'diagnostic'),
+        [(None, 'MISSING_EXPRESSION'), ('result ==', 'TECHNICAL_ORACLE_ERROR')],
+    )
+    @SVCs(
+        'invariant-clarification:SVC_CORE_APP_0001',
+        'invariant-clarification:SVC_CORE_APP_0001.3',  # noqa: WPS226
+    )
+    def test_unready_blocks_native_check(
+        self, predicate: str | None, diagnostic: str
+    ) -> None:
+        """Block executable checks for incomplete and technically invalid sets."""
+        verification_set = _verification_set(predicate_expression=predicate)
+        readiness = assess_readiness(verification_set)
+
+        assert not readiness.ready
+        assert diagnostic in {entry.code for entry in readiness.diagnostics}
+        with pytest.raises(NativeCheckGenerationError):
+            generate_native_check(verification_set, _GOAL, _TARGET, _EXAMPLE)
 
     def test_generation_does_not_import_target(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -163,6 +191,7 @@ class TestCheckPlan:
 
         assert not (tmp_path / 'generation_probe.imported').exists()
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
     def test_missing_candidate_cannot_emit_check(self) -> None:
         """A valid example alone does not supply an executable interpretation."""
         draft = replace(_verification_set(), candidate=None)
@@ -217,6 +246,7 @@ class TestCheckPlan:
         ),
     ],
 )
+@SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
 def test_target_mismatch_is_technical_failure(
     tmp_path: Path, target_behavior: str
 ) -> None:
@@ -232,26 +262,35 @@ def test_target_mismatch_is_technical_failure(
 class TestNativeCheckGeneration:
     """Verify native CEL plans and reject unsupported generation inputs."""
 
-    @SVCs('invariant-clarification:SVC_CORE_APP_0001.2')
+    @SVCs(
+        'invariant-clarification:SVC_CORE_APP_0001',
+        'invariant-clarification:SVC_CORE_APP_0001.2',
+    )
     def test_external_semantic_red_then_green(self, tmp_path: Path) -> None:
-        """The same approved oracle observes actual returns, not fixture results."""
-        plan = generate_native_check(_verification_set(), _GOAL, _TARGET, _EXAMPLE)
+        """Execute the same ready set against matching and mismatching targets."""
+        verification_set = _verification_set()
+        property_model = verification_set.property
+        assert property_model is not None
+        assert (property_model.property_id, property_model.revision) == (
+            f'{_REQ_ID}:property',
+            _REVISION,
+        )
+        assert assess_readiness(verification_set).ready
+
+        plan = generate_native_check(verification_set, _GOAL, _TARGET, _EXAMPLE)
         red_target = tmp_path / 'red'
         green_target = tmp_path / 'green'
         _install_plan(red_target, plan)
         _install_plan(green_target, plan)
 
-        red = _run(
+        assert _run(
             red_target,
             'def increment(payload):\n    return payload.pop("points")\n',
-        )
-        green = _run(
+        ) == [1, 'expected_mismatch', 'F', _CEL_ID, [_SVC_ID]]
+        assert _run(
             green_target,
             'def increment(payload):\n    return payload.pop("points") + 1\n',
-        )
-
-        assert red == [1, 'expected_mismatch', 'F', _CEL_ID, [_SVC_ID]]
-        assert green == [0, 'passed', 'P', _CEL_ID, [_SVC_ID]]
+        ) == [0, 'passed', 'P', _CEL_ID, [_SVC_ID]]
 
     @pytest.mark.parametrize(
         ('kind', 'expected'),
@@ -261,6 +300,7 @@ class TestNativeCheckGeneration:
             ('predicate', [1, 'expected_mismatch', 'F', _CEL_ID, [_SVC_ID]]),
         ],
     )
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.2')
     def test_external_wrapper_reads_sibling_cel(
         self, tmp_path: Path, kind: str, expected: list[object]
     ) -> None:
@@ -276,6 +316,7 @@ class TestNativeCheckGeneration:
 
         assert evidence == expected
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.1')
     def test_preserves_named_cel_bytes(self) -> None:
         """Repeated approved input produces the same files without rewriting CEL."""
         verification_set = _verification_set()
@@ -311,6 +352,7 @@ class TestNativeCheckGeneration:
             == plan
         )
 
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
     def test_rejects_candidate_revision_mismatch(self) -> None:
         """A structurally valid CEL predicate cannot replace the approved one."""
         verification_set = _verification_set()
@@ -355,6 +397,7 @@ class TestNativeCheckGeneration:
             ),
         ],
     )
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
     def test_rejects_unbound_or_unsafe_goal(
         self, goal: NativeCaseCheck, requirement_id: str, error: str
     ) -> None:
@@ -388,6 +431,7 @@ class TestNativeCheckGeneration:
             {_INPUT_KEY: dict(_INPUT, label='other'), _RESULT_KEY: 3},
         ],
     )
+    @SVCs('invariant-clarification:SVC_CORE_APP_0001.3')  # noqa: WPS226
     def test_rejects_unsuitable_example(self, example: dict[str, object]) -> None:
         """Exception, semantic F, NA and U are not passing return examples."""
         with pytest.raises(NativeCheckGenerationError):

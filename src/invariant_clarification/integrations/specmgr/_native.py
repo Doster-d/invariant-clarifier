@@ -28,7 +28,7 @@ def native_client(executable: Path, root: Path, docs: Path) -> Client[StdioTrans
     installed = executable.resolve(strict=True)
     if installed.is_relative_to(root):
         raise SpecMgrArtifactError(Refusal.EXECUTABLE)
-    env = dict.fromkeys(('LOGNAME', 'SHELL', 'TERM', 'USER'), '')
+    env: dict[str, str] = dict.fromkeys(('LOGNAME', 'SHELL', 'TERM', 'USER'), '')
     env.update(
         {
             'HOME': str(root),
@@ -105,7 +105,8 @@ class NativeArtifact:
 
     async def frontmatter(self) -> dict[str, object]:
         """Read the exact structured native metadata snapshot."""
-        response, _ = await self._call(_METADATA_READ, f'get_{self.kind}', self.locator)
+        operation = f'get_{self.kind}'
+        response, _ = await self._call(_METADATA_READ, operation, self.locator)
         document = response.get('result')
         metadata = document.get('frontmatter') if isinstance(document, dict) else None
         if not isinstance(metadata, dict):

@@ -1,0 +1,46 @@
+name: Mutation audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Mutation scope
+        type: choice
+        options:
+          - fast
+          - full
+        default: fast
+  schedule:
+    - cron: '0 4 * * 0'
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.scope == 'fast' && 20 || 60 }}
+    env:
+      MUTATION_SCOPE: ${{ inputs.scope || 'full' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.14.0'
+          enable-cache: true
+      - name: Run mutation audit
+        run: >-
+          uv run --no-project --python "$(cat .python-version)" python scripts/run_mutation_audit.py
+          --scope "$MUTATION_SCOPE" --workers 2 --output "$RUNNER_TEMP/ic-mutation-evidence"
+      - name: Upload mutation evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mutation-${{ env.MUTATION_SCOPE }}
+          path: ${{ runner.temp }}/ic-mutation-evidence/
+          if-no-files-found: warn
+          retention-days: 14

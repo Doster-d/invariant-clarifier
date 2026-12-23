@@ -20,7 +20,7 @@ from invariant_clarification.persistence.schema import (
 from invariant_clarification.session import ClarificationSession
 
 
-def latest_snapshot(table: Table, session_id: str) -> Select[tuple[int, str]]:
+def latest_snapshot(table: Table, session_id: str) -> Select[int, str]:
     """Select the latest row identity and snapshot in one table."""
     return (
         _snapshots_for_session(table, session_id)
@@ -29,23 +29,23 @@ def latest_snapshot(table: Table, session_id: str) -> Select[tuple[int, str]]:
     )
 
 
-def snapshot_at_revision(session_id: str, revision: int) -> Select[tuple[int, str]]:
+def snapshot_at_revision(session_id: str, revision: int) -> Select[int, str]:
     """Select the session snapshot at the exact composite key."""
     return _snapshots_for_session(SESSION_REVISIONS, session_id).where(
         SESSION_REVISIONS.c.revision == revision,
     )
 
 
-def _snapshots_for_session(table: Table, session_id: str) -> Select[tuple[int, str]]:
+def _snapshots_for_session(table: Table, session_id: str) -> Select[int, str]:
     return select(
-        type_coerce(table.c.revision, Integer).label('revision'),
-        type_coerce(table.c.snapshot, Text).label('snapshot'),
+        type_coerce(table.c.revision, Integer()).label('revision'),
+        type_coerce(table.c.snapshot, Text()).label('snapshot'),
     ).where(table.c.session_id == session_id)
 
 
 def project_snapshot(
     session_id: str,
-) -> Select[tuple[int, str, int | None, str | None]]:
+) -> Select[int, str, int | None, str | None]:
     """Select the latest session and the newest artifacts not ahead of it."""
     latest = latest_snapshot(SESSION_REVISIONS, session_id).subquery()
     artifacts = ARTIFACT_SNAPSHOTS.c
@@ -61,10 +61,10 @@ def project_snapshot(
         .scalar_subquery()
     )
     return select(
-        type_coerce(latest.c.revision, Integer).label('revision'),
-        type_coerce(latest.c.snapshot, Text).label('snapshot'),
-        Nullable(type_coerce(artifacts.revision, Integer).label('artifact_revision')),
-        Nullable(type_coerce(artifacts.snapshot, Text).label('artifact_snapshot')),
+        type_coerce(latest.c.revision, Integer()).label('revision'),
+        type_coerce(latest.c.snapshot, Text()).label('snapshot'),
+        Nullable(type_coerce(artifacts.revision, Integer()).label('artifact_revision')),
+        Nullable(type_coerce(artifacts.snapshot, Text()).label('artifact_snapshot')),
     ).join_from(
         latest,
         ARTIFACT_SNAPSHOTS,

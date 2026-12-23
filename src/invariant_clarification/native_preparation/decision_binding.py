@@ -9,7 +9,7 @@ from hashlib import sha256
 from typing import ClassVar
 
 from invariant_clarification.domain.errors import fail
-from invariant_clarification.integrations.specmgr._document import document_parts
+from invariant_clarification.integrations.specmgr import _document, _markdown
 from invariant_clarification.integrations.specmgr._types import SpecMgrArtifactError
 from invariant_clarification.reqstool_binding import ReqstoolBinding
 from invariant_clarification.verification import GeneratedVerificationSet
@@ -79,12 +79,10 @@ class NativeAuthorityPaths:
             fail(NativeDecisionBindingError, 'OpenSpec names other Reqstool sources')
 
     def _linked_sources(self, blob: bytes | None) -> list[tuple[str, str]]:
-        matches = _NativeAuthorityFiles.section_bodies(
-            self._task_text(blob), _SOURCE_HEADING
-        )
-        if len(matches) != 1 or not matches[0].startswith('\n\n'):
+        section = _markdown.authority_section(self._task_text(blob), _SOURCE_HEADING)
+        if section is None or not section.startswith('\n\n'):
             fail(NativeDecisionBindingError, 'expected one Reqstool sources block')
-        lines = matches[0].removeprefix('\n\n').rstrip('\n').split('\n')
+        lines = section.removeprefix('\n\n').rstrip('\n').split('\n')
         return [self._linked_source(line) for line in lines]
 
     def _task_text(self, blob: bytes | None) -> str:
@@ -238,18 +236,7 @@ def bind_native_decision(  # noqa: PLR0913, WPS211
 @dataclass(frozen=True, slots=True)
 class _NativeAuthorityFiles:
     _outcome_heading: ClassVar[str] = '## Decision Outcome'
-    _sections: ClassVar[re.Pattern[str]] = re.compile(
-        r'(?m)^( {0,3}#{1,6}(?=[ \t]|$).*)$'
-    )
-
     files: Mapping[str, bytes]
-
-    @classmethod
-    def section_bodies(cls, markdown: str, heading: str) -> list[str]:
-        sections = iter(cls._sections.split(markdown))
-        next(sections)  # Preamble before the first heading.
-        pairs = zip(sections, sections, strict=True)
-        return [body for title, body in pairs if title == heading]
 
     def active_qa(self, path: str) -> str:
         header, _ = self._document(path, 'qa', 'active')
@@ -275,7 +262,7 @@ class _NativeAuthorityFiles:
         if blob is None:
             fail(NativeDecisionBindingError, f'native {kind.upper()} was not tested')
         try:
-            header, body = document_parts(blob)
+            header, body = _document.document_parts(blob)
         except (SpecMgrArtifactError, UnicodeError) as error:
             msg = f'invalid native {kind.upper()} frontmatter'
             raise NativeDecisionBindingError(msg) from error
@@ -286,10 +273,11 @@ class _NativeAuthorityFiles:
     def _require_approval(self, body: str, approval: str) -> None:
         if _RAW_BLOCK.search(body):
             fail(NativeDecisionBindingError, 'native approval is not visible Markdown')
-        matching = [
-            section.partition(_APPROVAL_LINE)[2].rstrip('\n')
-            for section in self.section_bodies(body, self._outcome_heading)
-        ]
+        section = _markdown.authority_section(body, self._outcome_heading)
         facts = approval.removeprefix(f'{_APPROVAL_MARKER}\n')
-        if body.count(_APPROVAL_LINE) != 1 or matching != [facts]:
+        if (
+            section is None
+            or body.count(_APPROVAL_LINE) != 1
+            or section.partition(_APPROVAL_LINE)[2].rstrip('\n') != facts
+        ):
             fail(NativeDecisionBindingError, 'native approval differs from the binding')

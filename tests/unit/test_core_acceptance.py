@@ -23,10 +23,16 @@ _KEEP_COPY = 'C1'
 _REMOVE_REPEATED = 'C2'
 _BALANCED_SCORE = 2
 _NEUTRAL_VERDICTS = frozenset((Verdict.U, Verdict.NA, Verdict.ERROR))
+_INPUT_KEY = 'input'
+_RESULT_KEY = 'result'
 
 
 @pytest.mark.parametrize('observation_step', [1, -1], ids=['as-given', 'reversed'])
-@SVCs('invariant-clarification:SVC_CORE_0002', 'invariant-clarification:SVC_CORE_0003')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0002',
+    'invariant-clarification:SVC_CORE_0003',
+    'invariant-clarification:SVC_CORE_APP_0002.2',
+)
 def test_score_outweighs_simplicity(observation_step: int) -> None:
     """Use the longer 2/2 split over the shorter 3/1 split before excluding F."""
     observations = make_observations()
@@ -47,10 +53,8 @@ def test_score_outweighs_simplicity(observation_step: int) -> None:
 
     assert question is not None
     assert (question.observation, question.score) == (observations[0], _BALANCED_SCORE)
-    assert {entry.score for entry in session.evaluated_observations} == {
-        1,
-        _BALANCED_SCORE,
-    }
+    scores = tuple(entry.score for entry in session.evaluated_observations)
+    assert scores == (_BALANCED_SCORE, 1)[::observation_step]
 
     decision = session.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
 
@@ -62,19 +66,36 @@ def test_score_outweighs_simplicity(observation_step: int) -> None:
 
 
 @pytest.mark.parametrize('step', [1, -1])
-@SVCs('invariant-clarification:SVC_CORE_0002')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0002',
+    'invariant-clarification:SVC_CORE_APP_0002.2',
+)
 def test_three_candidates_break_tie_by_simplicity(step: int) -> None:
-    """Prefer the shorter example when both splits have one minority vote."""
-    candidates = (*make_candidates(), make_candidate('C3', 'Allow either list', 'true'))
-    session = make_session(make_property(), candidates)
-    observations = make_observations()
+    """Prefer shorter examples, then break equal-length ties independent of order."""
+    session = make_session(
+        make_property(),
+        (*make_candidates(), make_candidate('C3', 'Allow either list', 'true')),
+    )
+    _, shorter = make_observations()
+    observations = (
+        Observation.from_value(
+            {_INPUT_KEY: [0, 1, 2, 2, 3], _RESULT_KEY: [1, 3]},
+        ),
+        shorter,
+        Observation.from_value({_INPUT_KEY: [3, 2, 2, 1], _RESULT_KEY: [1, 3]}),
+    )
     chosen = session.select_question(observations[::step])
     assert chosen is not None
-    assert chosen.observation == observations[1]
-    assert tuple(entry.score for entry in session.evaluated_observations) == (1, 1)
+    assert chosen.observation == shorter
+    assert tuple(entry.score for entry in session.evaluated_observations) == (1, 1, 1)
 
 
-@SVCs('invariant-clarification:SVC_CORE_0001', 'invariant-clarification:SVC_CORE_0003')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0001',
+    'invariant-clarification:SVC_CORE_0003',
+    'invariant-clarification:SVC_CORE_0004',
+    'invariant-clarification:SVC_CORE_APP_0002',
+)
 def test_multiple_valid_outputs_stay_unapproved() -> None:
     """Accept either input member, reject an outsider, and leave the rule open."""
     property_spec = replace(
@@ -99,7 +120,7 @@ def test_multiple_valid_outputs_stay_unapproved() -> None:
         ),
     )
     observations = tuple(
-        Observation.from_value({'input': ['east', 'west'], 'result': output})
+        Observation.from_value({_INPUT_KEY: ['east', 'west'], _RESULT_KEY: output})
         for output in ('east', 'west', 'north')
     )
 
@@ -123,7 +144,12 @@ def test_multiple_valid_outputs_stay_unapproved() -> None:
     )
 
 
-@SVCs('invariant-clarification:SVC_CORE_0001', 'invariant-clarification:SVC_CORE_0002')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0001',
+    'invariant-clarification:SVC_CORE_0002',
+    'invariant-clarification:SVC_CORE_APP_0002',
+    'invariant-clarification:SVC_CORE_APP_0002.2',
+)
 def test_neutral_verdicts_do_not_make_a_split() -> None:
     """Keep the property open when P and F occur only on separate observations."""
     candidates = (make_candidates()[0], *_neutral_candidates())
@@ -156,7 +182,11 @@ def test_neutral_verdicts_do_not_make_a_split() -> None:
         (ClarificationAnswer.REJECT, _KEEP_COPY, _REMOVE_REPEATED),
     ],
 )
-@SVCs('invariant-clarification:SVC_CORE_0001', 'invariant-clarification:SVC_CORE_0003')
+@SVCs(
+    'invariant-clarification:SVC_CORE_0001',
+    'invariant-clarification:SVC_CORE_0003',
+    'invariant-clarification:SVC_CORE_APP_0002.3',
+)
 def test_definite_answers_keep_neutral_candidates(
     answer: ClarificationAnswer,
     excluded: str,
@@ -191,8 +221,8 @@ def _partial_observation(observation: Observation) -> Observation:
     """Observe the list contents, but not the original indices of each item."""
     return Observation.from_value(
         {
-            'input': {'values': observation.value['input']},
-            'result': observation.value['result'],
+            _INPUT_KEY: {'values': observation.value[_INPUT_KEY]},
+            _RESULT_KEY: observation.value[_RESULT_KEY],
         },
     )
 

@@ -12,10 +12,17 @@ description: Подключение отдельного Python-клиента �
 Команда `tui` без `--url` использует этот же контракт в своем процессе, без HTTP. Для отдельного
 процесса `serve` принимает Streamable HTTP на `/mcp`. См. [параметры CLI](../reference/cli.md).
 
+Установленный `serve` запускается без доступа к интернету и не проверяет обновления FastMCP.
+Команда `tui --url` подключается к `localhost` и IP-адресам loopback без прокси. Для других
+адресов настройки прокси клиента не меняются.
+Имя `localhost` клиент разрешает средствами ОС. Чтобы не зависеть от разрешения имен,
+укажите в URL IP-адрес, на котором слушает сервер: `127.0.0.1` или `[::1]`.
+
 ## Подключить отдельный клиент на loopback { #loopback-example }
 
-Понадобятся Python и `uv`, как в [быстром старте](../quickstart/first-run.md), два терминала
-в корне репозитория и свободный порт `8765`. Пример использует синтетическую сессию.
+Сначала [установите зависимости](../installation/install.md). Для запуска примера нужны два
+терминала Bash в корне репозитория и свободный порт `8765`. Команды используют установленное
+окружение `.venv` и синтетическую сессию.
 
 !!! warning "Запускайте HTTP только среди доверенных процессов"
     Сервер принимает соединения только на loopback и не проверяет личность клиента.
@@ -27,26 +34,39 @@ description: Подключение отдельного Python-клиента �
     экземпляр сервиса.
 
     ```bash
-    demo_dir=$(mktemp -d) && uv run --locked invariant-clarifier serve \
+    demo_dir=$(mktemp -d) && .venv/bin/invariant-clarifier serve \
       --host 127.0.0.1 --port 8765 --database "$demo_dir/state.sqlite3"
     ```
 
     Когда сервер начнет прослушивать порт, перейдите во второй терминал.
 
 2. Во втором терминале откройте сессию, примите наблюдение из текущего вопроса и проверьте
-    готовность. Запустите этот шаг один раз на новой базе.
+    готовность. Запустите этот шаг один раз на новой базе. Пример создает прямой HTTP-транспорт
+    только для этого соединения с `127.0.0.1`. Он не меняет переменные `HTTP_PROXY`,
+    `HTTPS_PROXY`, `ALL_PROXY` и настройки системного прокси.
 
     ```bash
-    NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 uv run --locked python - <<'PY'
+    .venv/bin/python - <<'PY'
     import asyncio
 
+    import httpx2
     from fastmcp import Client
+    from fastmcp.client.transports import StreamableHttpTransport
 
     from invariant_clarification.service import ReadinessResponse, StateResponse
 
 
+    def direct_client(**options):
+        options.setdefault('timeout', httpx2.Timeout(30.0, read=None))
+        options['follow_redirects'] = False
+        return httpx2.AsyncClient(transport=httpx2.AsyncHTTPTransport(), **options)
+
+
     async def main():
-        async with Client('http://127.0.0.1:8765/mcp') as client:
+        transport = StreamableHttpTransport(
+            'http://127.0.0.1:8765/mcp', httpx_client_factory=direct_client
+        )
+        async with Client(transport) as client:
             reply = await client.call_tool('open_project', {})
             opened = StateResponse.model_validate(reply.structured_content)
             question = opened.current_question

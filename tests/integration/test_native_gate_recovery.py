@@ -6,17 +6,19 @@ from functools import partial, partialmethod
 from pathlib import Path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from sqlalchemy.exc import IntegrityError
 from tests.integration import native_gate_example as example
 from tests.integration import native_gate_fixtures as native_gate
 from tests.integration import workspace_fixtures as fixtures
 from tests.integration.workspace_expectations import (
+    assert_g2,
+    assert_managed_revision,
     assert_no_authorized_results,
     assert_unrelated_work_preserved,
 )
 
 from invariant_clarification.domain.errors import PersistenceConflictError
-from invariant_clarification.service import LocalVerificationService
 
 preparation = native_gate.preparation
 
@@ -101,6 +103,7 @@ def _deny_git_blob_read(
     return start(argv, **kwargs)
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.3b')
 def test_native_retry_requires_exact_intent(
     workspace: fixtures.Workspace,
     preparation: native_gate.Preparation,
@@ -117,17 +120,28 @@ def test_native_retry_requires_exact_intent(
     assert commit != preparation.receipt.scope.base_commit
     fresh = workspace.service()
     assert_no_authorized_results(fresh.open_project())
-    _assert_alternate_intents_rejected(fresh, preparation, commit)
+    retry = replace(preparation, service=fresh)
+    _assert_alternate_intents_rejected(retry, commit)
     assert workspace.head == commit
     assert_no_authorized_results(fresh.get_state())
-    recovered = replace(preparation, service=fresh).publish()
-    assert recovered.readiness.ready
+    recovered = retry.publish()
+    assert_g2(recovered, example.NODE_ID, example.UNIQUE_NODE_ID)
+    assert_managed_revision(
+        recovered,
+        preparation.approved.session_revision + 1,
+        commit,
+        workspace.changed_paths(commit),
+    )
     assert workspace.head == commit
-    assert workspace.service().open_project().authorization == recovered.authorization
+    reopened = workspace.service().open_project()
+    assert (reopened.authorization, reopened.artifact_results) == (
+        recovered.authorization,
+        recovered.artifact_results,
+    )
 
 
 def _assert_alternate_intents_rejected(
-    service: LocalVerificationService, preparation: native_gate.Preparation, commit: str
+    preparation: native_gate.Preparation, commit: str
 ) -> None:
     receipt, edits = preparation.receipt, preparation.edits
     changed_baseline = (
@@ -148,6 +162,4 @@ def _assert_alternate_intents_rejected(
         (receipt, changed_baseline),
     ):
         with pytest.raises(PersistenceConflictError):
-            replace(
-                preparation, service=service, receipt=replay, edits=replay_edits
-            ).publish()
+            replace(preparation, receipt=replay, edits=replay_edits).publish()

@@ -43,7 +43,7 @@ Remove repeated values.
 
 ## Functional Suitability
 
-> **1.0010**: How many copies should be kept?
+> **1.0010**: Which café values should we preserve  exactly?
 
 Keep exactly one copy.
 

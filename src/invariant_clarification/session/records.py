@@ -11,21 +11,15 @@ from invariant_clarification.domain.evaluation import Evaluation
 from invariant_clarification.domain.observation import Observation
 from invariant_clarification.domain.types import JsonObject, JsonValue
 from invariant_clarification.domain.validation import required_revision
-from invariant_clarification.session.record_payload import (
-    EVALUATIONS_KEY,
-    OBSERVATION_KEY,
-    SCORE_KEY,
-    as_object,
-    decode_evaluation_payload,
-    encode_evaluation_payload,
-    evaluation_entries,
-    typed_tuple,
-)
+from invariant_clarification.session import record_payload
 
 _EXCLUDED_IDS_KEY = 'excluded_candidate_ids'
 _PROPOSED_ID_KEY = 'proposed_candidate_id'
 _CONTEXT_KEY = 'property_spec'
 _CONFLICT_KEY = 'conflicting_question_id'
+_QUESTION_ID_KEY = 'question_id'
+_SOURCE_KEY = 'source'
+_BASIS_KEY = 'basis'
 
 
 def _text(candidate: object, name: str) -> str:
@@ -34,6 +28,23 @@ def _text(candidate: object, name: str) -> str:
     if not candidate:
         fail(ValueError, f'{name} required')
     return candidate
+
+
+def _validated_evaluations(
+    candidate: object,
+    saved_score: int,
+    *,
+    distinguishing: bool,
+) -> tuple[Evaluation, ...]:
+    entries = record_payload.typed_tuple(
+        candidate, record_payload.EVALUATIONS_KEY, Evaluation
+    )
+    declared_score = record_payload.require_score(
+        saved_score, distinguishing=distinguishing
+    )
+    if declared_score != record_payload.score(entries):
+        fail(ValueError, 'score does not match P/F verdicts')
+    return entries
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,17 +66,17 @@ class DistinguishingQuestion:
     open: bool = True
 
     def __post_init__(self) -> None:
-        """Normalize evaluations to an immutable tuple."""
+        """Normalize the evaluations and require the actual positive split score."""
         object.__setattr__(
             self,
-            EVALUATIONS_KEY,
-            typed_tuple(self.evaluations, EVALUATIONS_KEY, Evaluation),
+            record_payload.EVALUATIONS_KEY,
+            _validated_evaluations(self.evaluations, self.score, distinguishing=True),
         )
 
     def to_dict(self) -> JsonObject:
         """Return the question as a JSON-compatible dictionary."""
-        payload = encode_evaluation_payload(
-            {'question_id': self.question_id},  # noqa: WPS226
+        payload = record_payload.encode_evaluation_payload(
+            {_QUESTION_ID_KEY: self.question_id},
             self.observation,
             self.evaluations,
             self.score,
@@ -76,19 +87,16 @@ class DistinguishingQuestion:
     @classmethod
     def from_dict(cls, source: JsonObject) -> DistinguishingQuestion:
         """Decode a selected question with a positive split score."""
-        entries = evaluation_entries(source)
+        entries = record_payload.evaluation_entries(source)
         open_value = source.get('open')
         if not isinstance(open_value, bool):
             fail(TypeError, 'open boolean required')
-        score = source.get(SCORE_KEY)
-        if not isinstance(score, int) or isinstance(score, bool) or score < 1:
-            fail(ValueError, 'positive score required')
-        question_id = _text(source.get('question_id'), 'question_id')
-        payload = decode_evaluation_payload(source, entries)
+        score = record_payload.require_score(
+            source.get(record_payload.SCORE_KEY), distinguishing=True
+        )
         return cls(
-            question_id=question_id,
-            observation=payload.observation,
-            evaluations=payload.evaluations,
+            _text(source.get(_QUESTION_ID_KEY), _QUESTION_ID_KEY),
+            *record_payload.decode_evaluation_payload(source, entries),
             score=score,
             open=open_value,
         )
@@ -109,30 +117,28 @@ class EvaluatedObservation:
     score: int
 
     def __post_init__(self) -> None:
-        """Normalize evaluations to an immutable tuple."""
+        """Normalize the evaluations and require the actual split score."""
         object.__setattr__(
             self,
-            EVALUATIONS_KEY,
-            typed_tuple(self.evaluations, EVALUATIONS_KEY, Evaluation),
+            record_payload.EVALUATIONS_KEY,
+            _validated_evaluations(self.evaluations, self.score, distinguishing=False),
         )
 
     def to_dict(self) -> JsonObject:
         """Return the evaluated observation as a JSON-compatible dictionary."""
-        return encode_evaluation_payload(
+        return record_payload.encode_evaluation_payload(
             {}, self.observation, self.evaluations, self.score
         )
 
     @classmethod
     def from_dict(cls, source: JsonObject) -> EvaluatedObservation:
         """Decode an evaluation; a zero score means no P/F split."""
-        entries = evaluation_entries(source)
-        score = source.get(SCORE_KEY)
-        if not isinstance(score, int) or isinstance(score, bool) or score < 0:
-            fail(ValueError, 'non-negative score required')
-        observation, evaluations = decode_evaluation_payload(source, entries)
+        entries = record_payload.evaluation_entries(source)
+        score = record_payload.require_score(
+            source.get(record_payload.SCORE_KEY), distinguishing=False
+        )
         return cls(
-            observation=observation,
-            evaluations=evaluations,
+            *record_payload.decode_evaluation_payload(source, entries),
             score=score,
         )
 
@@ -166,16 +172,18 @@ class ClarificationDecision:
         object.__setattr__(
             self,
             _EXCLUDED_IDS_KEY,
-            typed_tuple(self.excluded_candidate_ids, _EXCLUDED_IDS_KEY, str),
+            record_payload.typed_tuple(
+                self.excluded_candidate_ids, _EXCLUDED_IDS_KEY, str
+            ),
         )
 
     def to_dict(self) -> JsonObject:
         """Return the clarification decision as a JSON-compatible dictionary."""
         payload: dict[str, JsonValue] = {
-            'question_id': self.question_id,  # noqa: WPS226
+            _QUESTION_ID_KEY: self.question_id,
             'answer': self.answer.value,
-            'source': self.source,  # noqa: WPS226
-            'basis': self.basis,  # noqa: WPS226
+            _SOURCE_KEY: self.source,
+            _BASIS_KEY: self.basis,
             _EXCLUDED_IDS_KEY: list(self.excluded_candidate_ids),
         }
         if self.proposed_candidate_id is not None:
@@ -192,7 +200,7 @@ class ClarificationDecision:
         answer_value = source.get('answer')
         if not isinstance(answer_value, str):
             fail(TypeError, 'answer string required')
-        question_id = _text(source.get('question_id'), 'question_id')
+        question_id = _text(source.get(_QUESTION_ID_KEY), _QUESTION_ID_KEY)
         answer = ClarificationAnswer(answer_value)
         proposed_id = source.get(_PROPOSED_ID_KEY)
         if proposed_id is not None:
@@ -202,15 +210,17 @@ class ClarificationDecision:
         return cls(
             question_id=question_id,
             answer=answer,
-            source=_text(source.get('source'), 'source'),
-            basis=_text(source.get('basis'), 'basis'),
-            excluded_candidate_ids=typed_tuple(
+            source=_text(source.get(_SOURCE_KEY), _SOURCE_KEY),
+            basis=_text(source.get(_BASIS_KEY), _BASIS_KEY),
+            excluded_candidate_ids=record_payload.typed_tuple(
                 source.get(_EXCLUDED_IDS_KEY),
                 _EXCLUDED_IDS_KEY,
                 str,
             ),
             proposed_candidate_id=proposed_id,
-            property_spec=Property.from_dict(as_object(source[_CONTEXT_KEY]))
+            property_spec=Property.from_dict(
+                record_payload.as_object(source[_CONTEXT_KEY])
+            )
             if _CONTEXT_KEY in source
             else None,
             conflicting_question_id=_text(source[_CONFLICT_KEY], _CONFLICT_KEY)
@@ -250,10 +260,10 @@ class ApprovedRule:
             'rule': self.rule,
             'property_revision': self.property_revision,
             'scope': self.scope,
-            'source': self.source,
-            'basis': self.basis,
-            'question_id': self.question_id,
-            OBSERVATION_KEY: self.observation.to_dict(),
+            _SOURCE_KEY: self.source,
+            _BASIS_KEY: self.basis,
+            _QUESTION_ID_KEY: self.question_id,
+            record_payload.OBSERVATION_KEY: self.observation.to_dict(),
         }
 
     @classmethod
@@ -270,8 +280,10 @@ class ApprovedRule:
             rule=_text(source.get('rule'), 'rule'),
             property_revision=required_revision(property_revision),
             scope=_text(source.get('scope'), 'scope'),
-            source=_text(source.get('source'), 'source'),
-            basis=_text(source.get('basis'), 'basis'),
-            question_id=_text(source.get('question_id'), 'question_id'),
-            observation=Observation.from_dict(as_object(source.get(OBSERVATION_KEY))),
+            source=_text(source.get(_SOURCE_KEY), _SOURCE_KEY),
+            basis=_text(source.get(_BASIS_KEY), _BASIS_KEY),
+            question_id=_text(source.get(_QUESTION_ID_KEY), _QUESTION_ID_KEY),
+            observation=Observation.from_dict(
+                record_payload.as_object(source.get(record_payload.OBSERVATION_KEY))
+            ),
         )

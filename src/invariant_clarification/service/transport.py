@@ -1,8 +1,7 @@
-"""Expose a single local verification service over MCP."""
+"""Expose the local verification service over MCP."""
 
 from collections.abc import Generator
 from contextlib import contextmanager
-from ipaddress import ip_address
 from pathlib import Path
 
 from fastmcp import FastMCP
@@ -18,6 +17,7 @@ from invariant_clarification.domain.errors import (
     WorkspaceReconciliationError,
 )
 from invariant_clarification.service import _attribution, _storage_errors
+from invariant_clarification.service._loopback import loopback_host
 from invariant_clarification.service.api import LocalVerificationService
 from invariant_clarification.service.models import (
     DemoPreparedCheckRequest,
@@ -109,22 +109,14 @@ def run_mcp_server(
     project_root: str | Path | None = None,
 ) -> None:
     """Run the application MCP server over loopback Streamable HTTP."""
-    bind_host = _loopback_host(host)
+    bind_host = loopback_host(host)
     server = create_mcp_server(
         LocalVerificationService(
             database_path,
             project_root=project_root,
         ),
     )
-    server.run(transport='streamable-http', host=bind_host, port=port)
-
-
-def _loopback_host(host: str) -> str:
-    message = 'MCP server host must be a loopback address or localhost.'
-    try:
-        address = ip_address(_LOOPBACK_HOST if host.lower() == 'localhost' else host)
-    except ValueError:
-        raise ValueError(message) from None
-    if not address.is_loopback:
-        raise ValueError(message)
-    return str(address)
+    # FastMCP checks PyPI while rendering its optional startup banner.
+    server.run(
+        transport='streamable-http', host=bind_host, port=port, show_banner=False
+    )

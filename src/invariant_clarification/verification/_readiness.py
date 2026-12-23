@@ -227,7 +227,10 @@ def _wrapper_diagnostics(
     return diagnostics
 
 
-@Requirements('invariant-clarification:CORE_APP_0001.3')
+@Requirements(
+    'invariant-clarification:CORE_APP_0001',
+    'invariant-clarification:CORE_APP_0001.3',
+)
 def assess_readiness(verification_set: GeneratedVerificationSet) -> ReadinessResult:
     """Check that the set is complete, exactly bound, and has compilable CEL."""
     if not isinstance(verification_set, GeneratedVerificationSet):

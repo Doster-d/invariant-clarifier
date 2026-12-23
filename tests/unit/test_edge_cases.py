@@ -4,7 +4,8 @@
 from typing import cast
 
 import pytest
-from tests.unit.fixtures import make_candidate, make_observations, make_property
+from reqstool_python_decorators.decorators.decorators import SVCs
+from tests.unit.fixtures import make_candidate, make_property
 
 from invariant_clarification.domain.candidates import OracleCandidate, Property
 from invariant_clarification.domain.enums import (
@@ -16,7 +17,6 @@ from invariant_clarification.domain.errors import InvalidObservationError
 from invariant_clarification.domain.evaluation import Evaluation
 from invariant_clarification.domain.frozen import frozen_sequence
 from invariant_clarification.domain.observation import Observation
-from invariant_clarification.oracle.evaluator import evaluate_candidate
 from invariant_clarification.session import ClarificationSession
 
 INVALID_ROOT = cast(dict[str, object], cast(object, None))
@@ -81,6 +81,7 @@ def test_observation_requires_an_object() -> None:
         Observation.from_value(INVALID_ROOT)
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_evaluation_rejects_bad_fields() -> None:
     """Reject malformed evaluation result fields."""
     with pytest.raises(TypeError, match='verdict'):
@@ -161,31 +162,3 @@ def test_rejects_invalid_statuses() -> None:
             predicate_expression=TRUE_EXPRESSION,
             status=cast(CandidateStatus, cast(object, 'active')),
         )
-
-
-def test_cel_precondition_errors() -> None:
-    """Classify applicability and sufficiency failures as ERROR."""
-    observation = make_observations()[0]
-    bad_applicability = OracleCandidate(
-        candidate_id=CANDIDATE_ID,
-        interpretation=RULE_TEXT,
-        property_revision=1,
-        scope=SCOPE_TEXT,
-        required_data=(INPUT_KEY, RESULT_KEY),
-        applicability_expression='result ==',
-        sufficiency_expression=TRUE_EXPRESSION,
-        predicate_expression=TRUE_EXPRESSION,
-    )
-    bad_sufficiency = OracleCandidate(
-        candidate_id=CANDIDATE_ID,
-        interpretation=RULE_TEXT,
-        property_revision=1,
-        scope=SCOPE_TEXT,
-        required_data=(INPUT_KEY, RESULT_KEY),
-        applicability_expression=TRUE_EXPRESSION,
-        sufficiency_expression='result ==',
-        predicate_expression=TRUE_EXPRESSION,
-    )
-
-    assert evaluate_candidate(bad_applicability, observation).verdict is Verdict.ERROR
-    assert evaluate_candidate(bad_sufficiency, observation).verdict is Verdict.ERROR

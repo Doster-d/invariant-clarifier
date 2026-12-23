@@ -280,6 +280,17 @@ cases:
     lifecycle:
       state: draft
     revision: "0.1.0"
+  - id: SVC_CORE_APP_0004.3a
+    requirement_ids: ["CORE_APP_0004.3"]
+    title: Render clarification state received through MCP
+    verification: automated-test
+    description: |
+      GIVEN a Textual client connected to the duplicate-removal project through MCP
+      WHEN the client opens the project or displays an updated state
+      THEN the panels show the candidates, evaluated observations, question, decisions, readiness, and artifact results for that state
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
   - id: SVC_CORE_APP_0005
     requirement_ids: ["CORE_APP_0005"]
     title: Complete the duplicate-removal acceptance flow
@@ -289,6 +300,18 @@ cases:
       WHEN a user inspects candidates, accepts or rejects an observation, defers a question, proposes a candidate, approves a rule, restarts the service, and reconnects
       THEN the final screen shows the approved rule, restored state, and related artifact revision
     instructions: "Follow the external manual acceptance protocol and record the visible result for each operation."
+    lifecycle:
+      state: draft
+    revision: "0.1.0"
+  - id: SVC_CORE_APP_0005a
+    requirement_ids: ["CORE_APP_0005"]
+    title: Approve a proposal and recover the same artifact through Textual
+    verification: automated-test
+    description: |
+      GIVEN a Textual client and the duplicate-removal project
+      WHEN the user proposes and approves a rule, then reconnects to a new service instance using the same database
+      THEN the client shows the recorded decision, the approved rule, and the same committed artifact revision
+      AND the readiness panel remains blocked because rule approval alone does not grant authorization
     lifecycle:
       state: draft
     revision: "0.1.0"

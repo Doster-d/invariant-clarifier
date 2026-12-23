@@ -52,6 +52,10 @@ def _propose_after_answer(proposed: OracleCandidate) -> ClarificationSession:
     ],
     ids=['compatible', 'insufficient', 'inapplicable', 'evaluation-error'],
 )
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',  # noqa: WPS226
+    'invariant-clarification:SVC_CORE_APP_0002.3',
+)
 def test_proposal_survives_without_opposition(proposed: OracleCandidate) -> None:
     """Restore the proposal without reopening the earlier accepted example."""
     session = _propose_after_answer(proposed)
@@ -61,6 +65,10 @@ def test_proposal_survives_without_opposition(proposed: OracleCandidate) -> None
     assert restored.select_question((make_observations()[1],)) is None
 
 
+@SVCs(
+    'invariant-clarification:SVC_CORE_0004',
+    'invariant-clarification:SVC_CORE_0005',
+)
 def test_legacy_conflict_cannot_be_approved() -> None:
     """Keep the original record but prevent approval or a duplicate question."""
     legacy_snapshot = _legacy_snapshot()
@@ -103,6 +111,7 @@ def _legacy_snapshot(*, answer: ClarificationAnswer | None = None):
     }
 
 
+@SVCs('invariant-clarification:SVC_CORE_0003', 'invariant-clarification:SVC_CORE_0005')
 def test_legacy_question_survives_deferral() -> None:
     """Keep the original question evidence even if replay now excludes a proposal."""
     restored = ClarificationSession.from_dict(
@@ -116,6 +125,7 @@ def test_legacy_question_survives_deferral() -> None:
     assert restored.candidates[-1].status is CandidateStatus.EXCLUDED
 
 
+@SVCs('invariant-clarification:SVC_CORE_0005')
 def test_replay_conflict_preserves_history() -> None:
     """Reading is safe, but a search must not persist a set with no eligible rule."""
     snapshot = _legacy_snapshot(answer=ClarificationAnswer.REJECT)
@@ -127,7 +137,6 @@ def test_replay_conflict_preserves_history() -> None:
     assert restored.to_dict() == snapshot
 
 
-@SVCs('invariant-clarification:SVC_CORE_0003')
 def test_no_active_candidates_is_a_conflict() -> None:
     """Do not report an empty search when all interpretations were excluded."""
     excluded = tuple(

@@ -9,7 +9,8 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from fastmcp import Client, FastMCP
+    from fastmcp import FastMCP
+    from fastmcp.client.transports import ClientTransport
 
     from invariant_clarification.tui import DuplicateRemovalApp, McpVerificationClient
 
@@ -57,12 +58,21 @@ def _local_mcp_server(args: argparse.Namespace) -> FastMCP:
     )
 
 
+def _tui_target(args: argparse.Namespace) -> FastMCP | str | ClientTransport:
+    if not args.url:
+        return _local_mcp_server(args)
+    transport = import_module('invariant_clarification.service._loopback')
+    return transport.mcp_client_target(args.url)
+
+
 async def _run_tui(args: argparse.Namespace) -> None:
-    connect: type[Client] = import_module('fastmcp').Client
+    # Keep FastMCP unloaded for parser-only commands such as --help.
+    from fastmcp import Client  # noqa: PLC0415, WPS433
+
     terminal = import_module('invariant_clarification.tui')
     adapt: type[McpVerificationClient] = terminal.McpVerificationClient
     app: type[DuplicateRemovalApp] = terminal.DuplicateRemovalApp
-    async with connect(args.url or _local_mcp_server(args)) as mcp_client:
+    async with Client(_tui_target(args)) as mcp_client:
         await app(adapt.from_fastmcp_client(mcp_client)).run_async()
 
 

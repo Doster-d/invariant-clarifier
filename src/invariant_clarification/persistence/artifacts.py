@@ -1,14 +1,15 @@
 """Persist managed revisions and their verified Git workspace projections."""
 
-# flake8: noqa: WPS210, WPS211, WPS213, WPS214, WPS221, WPS231, WPS527, WPS602
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Protocol, Unpack, runtime_checkable
 
+from reqstool_python_decorators.decorators.decorators import Requirements
 from sqlalchemy.engine import Connection
 
 from invariant_clarification.domain.errors import PersistenceConflictError, fail
@@ -26,8 +27,7 @@ from invariant_clarification.persistence._native_snapshot import NATIVE_FILES
 from invariant_clarification.persistence.schema import SQLiteDatabase
 from invariant_clarification.persistence.workspace._git import (
     GitWorkspaceTimeoutError,
-    git_environment,
-    run_git,
+    WorkspaceGit,
 )
 from invariant_clarification.persistence.workspace._git_policy import NativeGitPolicy
 from invariant_clarification.persistence.workspace._native_artifacts import (
@@ -54,13 +54,14 @@ _NATIVE_FORMAT_KEY = 'native_files_format'
 _NATIVE_FORMAT = 'sha256-v1'
 _NATIVE_RECHECK_FAILURE = 'native baseline could not be verified before writing'
 _SQLITE_SUFFIXES = ('', '-journal', '-shm', '-wal')
+_MANAGED_PATHS = (PROJECTION_DIRECTORY.as_posix(),)
 
 
 @runtime_checkable
 class ArtifactRepository(Protocol):
     """Store managed project artifact revisions behind an adapter."""
 
-    def apply_revision(  # noqa: PLR0913
+    def apply_revision(  # noqa: PLR0913, WPS211 - adapter keyword contract
         self,
         *,
         project_id: str,
@@ -135,8 +136,8 @@ class _WorkspaceRollback:
     commit_started: bool = False
 
 
-class WorkspaceArtifactRepository:
-    """Persist artifact revisions and project them into a local Git workspace."""
+class WorkspaceArtifactRepository:  # noqa: WPS214 - single publication owner
+    """Own workspace publication and replay before storing the verified revision."""
 
     def __init__(
         self,
@@ -166,28 +167,27 @@ class WorkspaceArtifactRepository:
         self._project_root = Path(project_root).resolve()
         self._owned_store: SQLiteArtifactRepository | None = None
         if sqlite_repository is None:
-            self._owned_store = (
-                SQLiteArtifactRepository(sqlite_database)
-                if sqlite_database is not None
-                else SQLiteArtifactRepository(
-                    sqlite_path or self._project_root / 'invariant.sqlite3',
-                )
-            )
+            database: SQLiteDatabase | str | Path | None = sqlite_database
+            if database is None:
+                database = sqlite_path or self._project_root / 'invariant.sqlite3'
+            self._owned_store = SQLiteArtifactRepository(database)
             self._repository: ArtifactRepository = self._owned_store
         else:
             self._repository = sqlite_repository
+        self._git = WorkspaceGit(self._project_root)
         self._projections = ManagedProjections(
-            self._project_root, self._git, self._git_bytes, self._replace_file
+            self._project_root, self._git.text, self._git.run, _replace_file
         )
-        self._native = NativeWorkspace(self._project_root, self._git_bytes)
+        self._native = NativeWorkspace(self._project_root, self._git.run)
         self._git_policy = NativeGitPolicy(
             self._project_root,
             PROJECTION_DIRECTORY.as_posix(),
-            self._git,
-            self._git_bytes,
+            self._git.text,
+            self._git.run,
         )
 
-    def apply_revision(  # noqa: PLR0913
+    @Requirements('invariant-clarification:CORE_APP_0003')
+    def apply_revision(  # noqa: PLR0913, WPS210, WPS211 - ordered publication phases
         self,
         *,
         project_id: str,
@@ -205,16 +205,16 @@ class WorkspaceArtifactRepository:
         An exact retry can also reconcile a verified Git commit not yet stored.
         Native writes need a bound intent and a SQLite store for the prepared records.
         """
-        edits = tuple(native_edits) if native_edits is not None else ()
+        edits = () if native_edits is None else tuple(native_edits)
         metadata = (
-            self._native_metadata(edits, expected_revision, publication)
-            if native_edits is not None
-            else None
+            None
+            if native_edits is None
+            else self._native_metadata(edits, expected_revision, publication)
         )
         prepared_store = (
-            self._native_store(metadata) if metadata is not None else self._owned_store
+            self._owned_store if metadata is None else self._native_store(metadata)
         )
-        artifacts = self._with_native_metadata(artifacts, metadata)
+        artifacts = _with_native_metadata(artifacts, metadata)
         requested = records_from_revision(
             project_id=project_id,
             session_id=session_id,
@@ -238,7 +238,27 @@ class WorkspaceArtifactRepository:
                 requested, expected_revision=expected_revision
             )
         )
-        return self._with_commit_metadata(stored, commit)
+        return _with_commit_metadata(stored, commit)
+
+    def workspace_head(self, *, native: bool = False) -> str:
+        """Return the base commit if the managed workspace is clean."""
+        if native:
+            self._git_policy.assert_status_safe()
+        return self._assert_clean_workspace()
+
+    @Requirements('invariant-clarification:CORE_APP_0003')
+    def load_latest(
+        self,
+        *,
+        project_id: str,
+        session_id: str,
+    ) -> tuple[ArtifactRecord, ...]:
+        """Attach verified commit metadata, or propagate ``KeyError`` if absent."""
+        records = self._repository.load_latest(
+            project_id=project_id,
+            session_id=session_id,
+        )
+        return _with_commit_metadata(records, self._stored_commit(records))
 
     def _publish_revision(
         self,
@@ -260,7 +280,7 @@ class WorkspaceArtifactRepository:
         pointer = self._project_root / POINTER_PATH
         requested_pointer = write.projections[POINTER_PATH]
         if pointer.is_file() and pointer.read_bytes() == requested_pointer:
-            self._assert_replay_revision(
+            _assert_replay_revision(
                 request, latest, expected_revision, publication, metadata
             )
         else:
@@ -275,30 +295,9 @@ class WorkspaceArtifactRepository:
             publication.bind_verified(
                 commit.commit_id,
                 commit.parent,
-                self._reflog_witnesses,
+                self._git.reflog_witnesses,
             )
         return commit
-
-    @staticmethod
-    def _assert_replay_revision(
-        request: ArtifactRecord,
-        latest: Sequence[ArtifactRecord] | None,
-        expected_revision: int,
-        publication: WorkspacePublication | None,
-        metadata: Mapping[str, NativeFileDigests] | None,
-    ) -> None:
-        if metadata is not None and (
-            publication is None or publication.intent.publication_started is not True
-        ):
-            fail(PersistenceConflictError, 'native publication was not recorded')
-        current_revision = latest[0].revision if latest is not None else 0
-        if request.revision != current_revision:
-            # Git can be ahead of storage after a failed write, but not behind it.
-            assert_new_revision(
-                current_revision=current_revision,
-                expected_revision=expected_revision,
-                revision=request.revision,
-            )
 
     def _store_injected_revision(
         self,
@@ -359,7 +358,7 @@ class WorkspaceArtifactRepository:
         elif pointer.exists():
             fail(PersistenceConflictError, 'managed workspace pointer is divergent')
         assert_new_revision(
-            current_revision=latest[0].revision if latest is not None else 0,
+            current_revision=0 if latest is None else latest[0].revision,
             expected_revision=expected_revision,
             revision=revision,
         )
@@ -403,111 +402,16 @@ class WorkspaceArtifactRepository:
                 )
         return repository
 
-    @staticmethod
-    def _with_native_metadata(
-        artifacts: Mapping[str, Mapping[str, object]],
-        metadata: Mapping[str, NativeFileDigests] | None,
-    ) -> Mapping[str, Mapping[str, object]]:
-        change = artifacts.get('change', {})
-        payload = change.get('payload') if isinstance(change, Mapping) else None
-        if metadata is None:
-            if isinstance(payload, Mapping) and _NATIVE_FORMAT_KEY in payload:
-                fail(
-                    PersistenceConflictError, 'native metadata requires explicit edits'
-                )
-            return artifacts
-        if not isinstance(payload, Mapping):
-            fail(PersistenceConflictError, 'native edit requires a change artifact')
-        if NATIVE_FILES in payload and payload[NATIVE_FILES] != metadata:
-            fail(PersistenceConflictError, 'native edit differs from change metadata')
-        if payload.get(_NATIVE_FORMAT_KEY, _NATIVE_FORMAT) != _NATIVE_FORMAT:
-            fail(PersistenceConflictError, 'unsupported native metadata format')
-        return {
-            **artifacts,
-            'change': {
-                **change,
-                'payload': {
-                    **payload,
-                    _NATIVE_FORMAT_KEY: _NATIVE_FORMAT,
-                    NATIVE_FILES: metadata,
-                },
-            },
-        }
-
-    def workspace_head(self, *, native: bool = False) -> str:
-        """Return the base commit if the managed workspace is clean."""
-        if native:
-            self._git_policy.assert_status_safe()
-        return self._assert_clean_workspace()
-
-    def _reflog_witnesses(self, action: str) -> list[str]:
-        prefix = f'{action}: '
-        entries = self._git(
-            'reflog',
-            'show',
-            '--fixed-strings',
-            f'--grep-reflog={prefix}',
-            '--format=%H%x09%gs',
-            'HEAD',
-            exact=True,
-        )
-        return [
-            commit
-            for commit, _, subject in (
-                line.partition('\t') for line in entries.splitlines()
-            )
-            if subject.startswith(prefix)
-        ]
-
-    def load_latest(
-        self,
-        *,
-        project_id: str,
-        session_id: str,
-    ) -> tuple[ArtifactRecord, ...]:
-        """Attach verified commit metadata, or propagate ``KeyError`` if absent."""
-        records = self._repository.load_latest(
-            project_id=project_id,
-            session_id=session_id,
-        )
-        return self._with_commit_metadata(records, self._stored_commit(records))
-
     def _assert_clean_workspace(self) -> str:
-        head = self._git_head()
-        if self._status_paths():
+        head = self._git.head()
+        if self._git.status_paths(_MANAGED_PATHS):
             fail(PersistenceConflictError, 'managed workspace has pre-existing changes')
         return head
-
-    def _git_head(self) -> str:
-        self._assert_worktree_root()
-        return self._git('rev-parse', 'HEAD')
-
-    def _assert_worktree_root(self) -> None:
-        git_root = Path(self._git('rev-parse', '--show-toplevel')).resolve()
-        if git_root != self._project_root:
-            fail(PersistenceConflictError, 'project root must be the Git worktree root')
-
-    def _status_paths(self, paths: Sequence[str] = ()) -> set[str]:
-        output = self._git_bytes(
-            'status',
-            '--porcelain=v1',
-            '-z',
-            '--no-renames',
-            '--untracked-files=all',
-            '--ignore-submodules=none',
-            '--',
-            *(paths or (PROJECTION_DIRECTORY.as_posix(),)),
-        )
-        return {
-            row[3:].decode('utf-8', errors='surrogateescape')
-            for row in output.split(b'\x00')
-            if row
-        }
 
     def _stored_commit(self, records: Sequence[ArtifactRecord]) -> ProjectionCommit:
         return self._verify_workspace_commit(
             expected_projections(records),
-            self._stored_native_metadata(records),
+            _stored_native_metadata(records),
         )
 
     def _verify_workspace_commit(
@@ -515,10 +419,10 @@ class WorkspaceArtifactRepository:
         projections: Mapping[str, bytes],
         native: Mapping[str, NativeFileDigests] | None,
     ) -> ProjectionCommit:
-        self._assert_worktree_root()
+        self._git.assert_worktree_root()
         if native:
             self._git_policy.assert_status_safe((*projections, *native))
-        if self._status_paths():
+        if self._git.status_paths(_MANAGED_PATHS):
             fail(PersistenceConflictError, 'managed workspace has pre-existing changes')
         native_changes = (
             path
@@ -531,33 +435,16 @@ class WorkspaceArtifactRepository:
             self._assert_clean_native(tuple(native))
         return commit
 
-    @staticmethod
-    def _stored_native_metadata(
-        records: Sequence[ArtifactRecord],
-    ) -> dict[str, NativeFileDigests]:
-        for record in records:
-            if record.kind == 'change' and _NATIVE_FORMAT_KEY in record.payload:
-                if record.payload[_NATIVE_FORMAT_KEY] != _NATIVE_FORMAT:
-                    fail(PersistenceConflictError, 'invalid native metadata format')
-                return read_native_file_metadata(record.payload.get(NATIVE_FILES))
-        return {}
-
     def _publish_workspace_files(
         self,
         write: _WorkspaceWrite,
         revision: int,
         publication: WorkspacePublication | None,
     ) -> None:
-        if write.edits:
-            self._git_policy.assert_write_safe(write.policy_paths)
-            self._native.assert_baselines(write.head, write.edits)
-            self._assert_clean_native(write.native_paths)
         rollback = _WorkspaceRollback(
-            self._preflight_write(
-                write.head, tuple(write.projections), write.native_paths
-            ),
+            self._preflight_write(write),
             (
-                NativeFileWrite(self._project_root, self._replace_file)
+                NativeFileWrite(self._project_root, _replace_file)
                 if write.edits
                 else None
             ),
@@ -566,22 +453,9 @@ class WorkspaceArtifactRepository:
         try:
             self._write_and_commit(write, rollback, revision, publication)
         except (OSError, RuntimeError) as error:
-            if rollback.commit_started and isinstance(error, GitWorkspaceTimeoutError):
-                # Git may have committed even though it never reported success.
+            if not self._rollback_workspace(write, rollback, error):
                 raise
-            if not self._rollback_workspace(write, rollback):
-                raise
-            message = (
-                'workspace file operation failed'
-                if isinstance(error, OSError)
-                else str(error)
-            )
-            error_type = (
-                WorkspaceWriteRejectedError
-                if publication is not None
-                else PersistenceConflictError
-            )
-            raise error_type(message) from error
+            raise _rejected_write(error, journaled=publication is not None) from error
 
     def _claim_publication(
         self,
@@ -604,22 +478,25 @@ class WorkspaceArtifactRepository:
         revision: int,
         publication: WorkspacePublication | None,
     ) -> None:
-        for path, content in write.projections.items():
-            self._projections.write(path, content)
-            rollback.projections[path] = content
+        for path, encoded in write.projections.items():
+            self._projections.write(path, encoded)
+            rollback.projections[path] = encoded
         if rollback.native is not None:
             rollback.native.apply(write.edits)
             self._git_policy.assert_write_safe(write.policy_paths)
         if (
-            self._git_head() != write.head
-            or self._status_paths() != write.projections.keys()
+            self._git.head() != write.head
+            or self._git.status_paths(_MANAGED_PATHS) != write.projections.keys()
         ):
             fail(PersistenceConflictError, 'managed workspace changed unexpectedly')
         paths = write.paths
         rollback.staging_started = True
-        self._stage_workspace_write(paths, write.projections, write.edits)
+        self._git.text('add', '--', *paths)
+        if write.edits:
+            self._native.assert_staged(write.edits)
+            self._projections.assert_staged(write.projections)
         rollback.commit_started = True
-        self._git(
+        self._git.text(
             'commit',
             '--quiet',
             '-m',
@@ -633,151 +510,152 @@ class WorkspaceArtifactRepository:
         self,
         write: _WorkspaceWrite,
         rollback: _WorkspaceRollback,
+        error: OSError | RuntimeError,
     ) -> bool:
-        if self._git_head() != write.head:
+        # A commit timeout is ambiguous even if HEAD still appears unchanged.
+        if rollback.commit_started and isinstance(error, GitWorkspaceTimeoutError):
+            return False
+        if self._git.head() != write.head:
             return False
         self._projections.restore(rollback.projections, rollback.previous_pointer)
         if rollback.native is not None:
             rollback.native.restore()
             self._git_policy.assert_status_safe(write.policy_paths)
         if rollback.staging_started:
-            self._restore_index(write.head, write.paths)
+            self._git.restore_index(write.head, write.paths)
         self._native.assert_baselines(write.head, write.edits)
-        return not self._status_paths() and (
-            not write.edits or not self._status_paths(write.native_paths)
+        return not self._git.status_paths(_MANAGED_PATHS) and (
+            not write.edits or not self._git.status_paths(write.native_paths)
         )
 
     def _assert_clean_native(self, paths: Sequence[str]) -> None:
-        if self._status_paths(paths):
+        if self._git.status_paths(paths):
             fail(PersistenceConflictError, 'native workspace has pre-existing changes')
-
-    def _stage_workspace_write(
-        self,
-        paths: Sequence[str],
-        projections: Mapping[str, bytes],
-        edits: Sequence[NativeArtifactEdit],
-    ) -> None:
-        self._git('add', '--', *paths)
-        if edits:
-            self._native.assert_staged(edits)
-            self._projections.assert_staged(projections)
-
-    def _restore_index(self, head: str, paths: tuple[str, ...]) -> None:
-        output = self._git_bytes(
-            'diff',
-            '--cached',
-            '--name-only',
-            '--no-renames',
-            '-z',
-            head,
-            '--',
-            *paths,
-        )
-        staged = tuple(
-            row.decode('utf-8', errors='surrogateescape')
-            for row in output.split(b'\x00')
-            if row
-        )
-        if set(staged).difference(paths):
-            fail(PersistenceConflictError, 'cannot restore an unexpected index entry')
-        if staged:
-            self._git('restore', '--staged', '--source', head, '--', *staged)
 
     def _preflight_write(
         self,
-        head: str,
-        projections: tuple[str, ...],
-        native_paths: tuple[str, ...],
+        write: _WorkspaceWrite,
     ) -> bytes | None:
+        if write.edits:
+            self._git_policy.assert_write_safe(write.policy_paths)
+            self._native.assert_baselines(write.head, write.edits)
+            self._assert_clean_native(write.native_paths)
         # check-ignore accepts pathnames, not Git's literal pathspec magic.
         # A leading ./ also keeps a pathname starting with ':' literal.
-        destinations = tuple(f'./{path}' for path in (*projections, *native_paths))
-        if self._git('check-ignore', '--', *destinations, allow_missing=True):
+        destinations = tuple(f'./{path}' for path in write.policy_paths)
+        if self._git.text('check-ignore', '--', *destinations, allow_missing=True):
             fail(PersistenceConflictError, 'workspace write destination is ignored')
-        for path in projections:
+        for path in write.projections:
             if path != POINTER_PATH and (self._project_root / path).exists():
                 fail(PersistenceConflictError, 'immutable artifact projection exists')
-        if self._git_head() != head:
+        if self._git.head() != write.head:
             fail(
                 PersistenceConflictError, 'workspace HEAD changed during artifact apply'
             )
         previous = self._project_root / POINTER_PATH
         return previous.read_bytes() if previous.is_file() else None
 
-    def _with_commit_metadata(
-        self,
-        records: Sequence[ArtifactRecord],
-        commit: ProjectionCommit,
-    ) -> tuple[ArtifactRecord, ...]:
-        return tuple(
-            replace(
-                record,
-                commit_id=commit.commit_id,
-                changed_paths=commit.paths,
-            )
-            for record in records
+
+def _rejected_write(
+    error: OSError | RuntimeError, *, journaled: bool
+) -> PersistenceConflictError:
+    message = (
+        'workspace file operation failed' if isinstance(error, OSError) else str(error)
+    )
+    if journaled:
+        return WorkspaceWriteRejectedError(message)
+    return PersistenceConflictError(message)
+
+
+def _with_commit_metadata(
+    records: Sequence[ArtifactRecord],
+    commit: ProjectionCommit,
+) -> tuple[ArtifactRecord, ...]:
+    return tuple(
+        replace(record, commit_id=commit.commit_id, changed_paths=commit.paths)
+        for record in records
+    )
+
+
+def _assert_replay_revision(
+    request: ArtifactRecord,
+    latest: Sequence[ArtifactRecord] | None,
+    expected_revision: int,
+    publication: WorkspacePublication | None,
+    metadata: Mapping[str, NativeFileDigests] | None,
+) -> None:
+    if metadata is not None and (
+        publication is None or publication.intent.publication_started is not True
+    ):
+        fail(PersistenceConflictError, 'native publication was not recorded')
+    current_revision = 0 if latest is None else latest[0].revision
+    if request.revision != current_revision:
+        # Git can be ahead of storage after a failed write, but not behind it.
+        assert_new_revision(
+            current_revision=current_revision,
+            expected_revision=expected_revision,
+            revision=request.revision,
         )
 
-    def _git(
-        self,
-        *arguments: str,
-        exact: bool = False,
-        allow_missing: bool = False,
-        reflog_action: str | None = None,
-    ) -> str:
-        output = self._git_bytes(
-            *arguments,
-            allow_missing=allow_missing,
-            reflog_action=reflog_action,
-        ).decode('utf-8')
-        return output if exact else output.rstrip('\r\n')
 
-    def _git_bytes(
-        self,
-        *arguments: str,
-        allow_missing: bool = False,
-        reflog_action: str | None = None,
-        stdin: bytes | None = None,
-    ) -> bytes:
-        environment = git_environment()
-        command = ['git', '-C', str(self._project_root)]
-        if arguments[0] != 'check-ignore':
-            command.append('--literal-pathspecs')
-        if reflog_action is not None:
-            environment['GIT_REFLOG_ACTION'] = reflog_action
-            command.extend(('-c', 'core.logAllRefUpdates=true'))
-        if arguments[0] in {'log', 'show', 'reflog'}:
-            command.extend(('-c', 'log.showSignature=false'))
-        command.extend(arguments)
-        return run_git(
-            command,
-            environment=environment,
-            stdin=stdin,
-            allow_missing=allow_missing,
-            commits=arguments[0] == 'commit',
-        )
+def _with_native_metadata(
+    artifacts: Mapping[str, Mapping[str, object]],
+    metadata: Mapping[str, NativeFileDigests] | None,
+) -> Mapping[str, Mapping[str, object]]:
+    change = artifacts.get('change', {})
+    payload = change.get('payload') if isinstance(change, Mapping) else None
+    if metadata is None:
+        if isinstance(payload, Mapping) and _NATIVE_FORMAT_KEY in payload:
+            fail(PersistenceConflictError, 'native metadata requires explicit edits')
+        return artifacts
+    if not isinstance(payload, Mapping):
+        fail(PersistenceConflictError, 'native edit requires a change artifact')
+    if NATIVE_FILES in payload and payload[NATIVE_FILES] != metadata:
+        fail(PersistenceConflictError, 'native edit differs from change metadata')
+    if payload.get(_NATIVE_FORMAT_KEY, _NATIVE_FORMAT) != _NATIVE_FORMAT:
+        fail(PersistenceConflictError, 'unsupported native metadata format')
+    return {
+        **artifacts,
+        'change': {
+            **change,
+            'payload': {
+                **payload,
+                _NATIVE_FORMAT_KEY: _NATIVE_FORMAT,
+                NATIVE_FILES: metadata,
+            },
+        },
+    }
 
-    @staticmethod
-    def _replace_file(
-        path: Path,
-        value: bytes,
-        *,
-        mode: int | None = None,
-        create: bool = False,
-    ) -> None:
+
+def _stored_native_metadata(
+    records: Sequence[ArtifactRecord],
+) -> dict[str, NativeFileDigests]:
+    for record in records:
+        if record.kind == 'change' and _NATIVE_FORMAT_KEY in record.payload:
+            if record.payload[_NATIVE_FORMAT_KEY] != _NATIVE_FORMAT:
+                fail(PersistenceConflictError, 'invalid native metadata format')
+            return read_native_file_metadata(record.payload.get(NATIVE_FILES))
+    return {}
+
+
+def _replace_file(
+    path: Path,
+    encoded: bytes,
+    *,
+    mode: int | None = None,
+    create: bool = False,
+) -> None:
+    with ExitStack() as cleanup:
         with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
             replacement = Path(temporary.name)
-            try:
-                temporary.write(value)
-                temporary.close()
-                if mode is not None:
-                    replacement.chmod(mode)
-                if create:
-                    path.hardlink_to(replacement)
-                else:
-                    replacement.replace(path)
-            finally:
-                replacement.unlink(missing_ok=True)
+            cleanup.callback(replacement.unlink, missing_ok=True)
+            temporary.write(encoded)
+        if mode is not None:
+            replacement.chmod(mode)
+        if create:
+            path.hardlink_to(replacement)
+        else:
+            replacement.replace(path)
 
 
 def _overlaps_path(path: Path, reserved: Path) -> bool:

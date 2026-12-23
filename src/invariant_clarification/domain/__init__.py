@@ -1,4 +1,3 @@
-# flake8: noqa: WPS412
 """Domain models and validation for invariant clarification."""
 
 from invariant_clarification.domain.candidates import OracleCandidate, Property

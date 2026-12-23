@@ -14,3 +14,28 @@ results:
       Git confirmed the six projection paths and preserved both unrelated files.
       After restart, the terminal and MCP showed the same revision and G2 state.
       MCP returned the original commit and rejected a stale session revision.
+  - id: MVR_CORE_APP_0004.3_TERMINAL
+    svc_ids: [SVC_CORE_APP_0004.3]
+    pass: true
+    date: "2026-12-22T20:52:11Z"
+    comment: >-
+      An agent operated the Textual CLI in a Linux PTY against a running
+      loopback MCP service at revision 4a0e70924f7b3913f7a3d7814e87c79e57ebf1b1.
+      The screen showed the candidates, observations and verdicts, question,
+      decisions, readiness, and artifact results. Defer kept the question
+      open. Reject resolved it and excluded C2. Readiness stayed blocked.
+      External evidence: manual-svc-0004.3-0005.X6dT9aMF, branch A.
+      No human sign-off was obtained.
+  - id: MVR_CORE_APP_0005_RESTART
+    svc_ids: [SVC_CORE_APP_0005]
+    pass: true
+    date: "2026-12-22T20:52:59Z"
+    comment: >-
+      An agent drove both documented terminal flows at revision
+      4a0e70924f7b3913f7a3d7814e87c79e57ebf1b1. After defer and reject in the
+      first flow, the agent proposed C1-proposal-2 in a fresh session and then
+      approved its rule. The screen showed the selected rule, committed artifact
+      revision 3, and property revision 2. A restart restored the same screen
+      and MCP response. Demo readiness stayed blocked with no authorization.
+      External evidence: manual-svc-0004.3-0005.X6dT9aMF, branches A and B.
+      No human sign-off was obtained.

@@ -2,9 +2,11 @@
 
 from collections.abc import Callable
 from functools import partial
+from os import name as os_name
 from typing import BinaryIO, Never, cast
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from sqlalchemy.exc import IntegrityError
 from tests.integration import artifact_fixtures as fixtures
 from tests.integration.workspace_fixtures import (
@@ -16,7 +18,6 @@ from tests.integration.workspace_fixtures import (
 from invariant_clarification.domain.errors import PersistenceConflictError, fail
 from invariant_clarification.persistence import artifacts as workspace_storage
 from invariant_clarification.service import artifacts as adapter
-from invariant_clarification.service.artifacts import NativeArtifactEdit
 
 native_workspace = fixtures.native_workspace
 
@@ -27,6 +28,7 @@ _NEW_PATH = fixtures.NEW_NATIVE_PATH
 _NEW = fixtures.NEW_NATIVE_BYTES
 _CHANGE_PROJECTION = fixtures.CHANGE_PROJECTION
 _END_OPTIONS = fixtures.END_OPTIONS
+_MODE_BITS = 0o777
 
 _apply = fixtures.apply_native_revision
 _assert_unrelated_kept = fixtures.assert_unrelated_kept
@@ -38,22 +40,28 @@ _reject_publication = fixtures.reject_publication
 def test_native_rollback_restores_files(
     native_workspace: Workspace,
 ) -> None:
-    """Restore replaced bytes and remove created native files on commit rejection."""
+    """Restore replaced bytes and mode, and remove newly created files."""
     workspace = native_workspace
     base = workspace.head
+    target = workspace.root / _PATH
+    expected_mode = 0o640
+    if os_name == 'posix':
+        target.chmod(expected_mode)
     workspace.git('config', 'user.name', '')
 
     with pytest.raises(adapter.WorkspaceWriteRejectedError):
         _apply(
             workspace,
             (
-                NativeArtifactEdit(_PATH, _BEFORE, _AFTER),
-                NativeArtifactEdit(_NEW_PATH, None, _NEW),
+                adapter.NativeArtifactEdit(_PATH, _BEFORE, _AFTER),
+                adapter.NativeArtifactEdit(_NEW_PATH, None, _NEW),
             ),
         )
 
     assert workspace.head == base
-    assert (workspace.root / _PATH).read_bytes() == _BEFORE
+    assert target.read_bytes() == _BEFORE
+    if os_name == 'posix':
+        assert target.stat().st_mode & _MODE_BITS == expected_mode
     assert not (workspace.root / 'openspec').exists()
     assert not (workspace.root / POINTER_PATH).exists()
     _assert_unrelated_kept(workspace)
@@ -87,7 +95,7 @@ def test_native_apply_rolls_back_short_write(
         adapter.WorkspaceWriteRejectedError,
         match='workspace file operation failed',
     ):
-        _apply(workspace, (NativeArtifactEdit(_PATH, _BEFORE, _AFTER),))
+        _apply(workspace, (adapter.NativeArtifactEdit(_PATH, _BEFORE, _AFTER),))
 
     assert workspace.head == base
     assert not (workspace.root / _CHANGE_PROJECTION).exists()
@@ -106,7 +114,7 @@ def test_native_apply_keeps_changed_file(native_workspace: Workspace) -> None:
     with pytest.raises(adapter.WorkspaceWriteRejectedError):
         _apply(
             workspace,
-            (NativeArtifactEdit(_PATH, _BEFORE, _AFTER),),
+            (adapter.NativeArtifactEdit(_PATH, _BEFORE, _AFTER),),
             before_publication=partial(target.write_bytes, incoming),
         )
 
@@ -115,12 +123,13 @@ def test_native_apply_keeps_changed_file(native_workspace: Workspace) -> None:
     assert workspace.head == base
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.3c')
 def test_native_replay_recovers_git_witness(
     native_workspace: Workspace,
 ) -> None:
     """Retry the already-published exact edit without a second native commit."""
     workspace = native_workspace
-    edit = NativeArtifactEdit(_PATH, _BEFORE, _AFTER)
+    edit = adapter.NativeArtifactEdit(_PATH, _BEFORE, _AFTER)
     with (
         reject_sqlite_write(workspace.database, 'UPDATE ON pending_workspace_writes'),
         pytest.raises(IntegrityError),
@@ -132,7 +141,7 @@ def test_native_replay_recovers_git_witness(
     with pytest.raises(PersistenceConflictError):
         _apply(
             workspace,
-            (NativeArtifactEdit(_PATH, b'another approved baseline', _AFTER),),
+            (adapter.NativeArtifactEdit(_PATH, b'another approved baseline', _AFTER),),
             before_publication=_reject_publication,
             approved_edits=(edit,),
         )
@@ -152,7 +161,7 @@ def test_native_replay_and_reopen_reject_drift(
 ) -> None:
     """Deny even a clean worktree if its native tree no longer matches the commit."""
     workspace = native_workspace
-    edit = NativeArtifactEdit(_PATH, _BEFORE, _AFTER)
+    edit = adapter.NativeArtifactEdit(_PATH, _BEFORE, _AFTER)
     _apply(workspace, (edit,))
     (workspace.root / _PATH).write_bytes(b'later native change\n')
     if committed:
@@ -186,7 +195,7 @@ def test_native_apply_rolls_back_normalized_bytes(native_workspace: Workspace) -
         adapter.WorkspaceWriteRejectedError,
         match='staged native artifact content mismatch',
     ):
-        _apply(workspace, (NativeArtifactEdit(_PATH, _BEFORE, _AFTER),))
+        _apply(workspace, (adapter.NativeArtifactEdit(_PATH, _BEFORE, _AFTER),))
 
     assert workspace.head == base
     assert _git_file(workspace, f':{_PATH}') == _BEFORE

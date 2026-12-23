@@ -3,8 +3,10 @@
 from stat import S_IRWXU
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
 from tests.integration.workspace_expectations import (
     assert_g2,
+    assert_managed_revision,
     assert_no_authorized_results,
     assert_unrelated_work_preserved,
 )
@@ -23,7 +25,6 @@ from invariant_clarification.domain.errors import (
     PersistenceConflictError,
     WorkspaceReconciliationError,
 )
-from invariant_clarification.persistence import artifacts as workspace_storage
 from invariant_clarification.persistence.workspace import _git
 from invariant_clarification.service import LocalVerificationService
 from invariant_clarification.service.models import StateResponse
@@ -83,7 +84,7 @@ def test_staging_timeout_releases_intent(
     approved = approve_rule(service)
     head = workspace.head
     with monkeypatch.context() as patch:
-        patch.setattr(workspace_storage, 'run_git', TimeoutAfterGit('add'))
+        patch.setattr(_git, 'run_git', TimeoutAfterGit('add'))
         with pytest.raises(
             PersistenceConflictError, match='Git workspace operation timed out'
         ):
@@ -105,7 +106,7 @@ def _assert_uncertain_commit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with monkeypatch.context() as patch:
-        patch.setattr(workspace_storage, 'run_git', TimeoutAfterGit('commit'))
+        patch.setattr(_git, 'run_git', TimeoutAfterGit('commit'))
         with pytest.raises(
             WorkspaceReconciliationError, match='pending workspace publication'
         ) as error:
@@ -114,6 +115,7 @@ def _assert_uncertain_commit(
         assert str(error.value.__cause__) not in str(error.value)
 
 
+@SVCs('invariant-clarification:SVC_CORE_APP_0003.3c')
 def test_timed_out_commit_requires_exact_replay(
     workspace: Workspace,
     monkeypatch: pytest.MonkeyPatch,
@@ -131,8 +133,16 @@ def test_timed_out_commit_requires_exact_replay(
     service = workspace.service()
     approved = service.open_project()
     assert_no_authorized_results(approved)
-    assert_g2(submit_check(service, approved, FIRST_CHECK), FIRST_CHECK)
+    recovered = submit_check(service, approved, FIRST_CHECK)
+    assert_g2(recovered, FIRST_CHECK)
+    assert_managed_revision(
+        recovered,
+        approved.session_revision + 1,
+        commit,
+        workspace.changed_paths(commit),
+    )
     assert workspace.head == commit
+    assert workspace.service().open_project() == recovered
 
 
 def test_dirty_workspace_accepts_corrected_retry(workspace: Workspace) -> None:

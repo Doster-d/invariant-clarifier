@@ -10,9 +10,12 @@ license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dependencies = [
     "cel-expr-python==0.1.4",
     "fastmcp>=3.0",
+    "httpx2==2.18.1",
+    "jsonschema==4.26.0",
+    "markdown-it-py==4.4.0",
     "pydantic>=2.0",
     "reqstool-python-decorators==0.0.9",
-    "sqlalchemy==2.0.59",
+    "sqlalchemy==2.1.10",
     "textual>=0.50",
 ]
 
@@ -28,8 +31,8 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
-    "check-jsonschema==0.39.0",
-    "commitizen==4.19.3",
+    "check-jsonschema==0.40.0",
+    "commitizen==4.20.2",
     "coverage==7.18.0",
     "deptry==0.25.1",
     "detect-secrets==1.5.0",
@@ -40,12 +43,12 @@ dev = [
     "pre-commit-hooks==6.0.0",
     "pytest==9.2.0",
     "pyyaml==6.0.5",
-    "ruff==0.17.5",
-    "rumdl==0.3.4",
-    "shellcheck-py==0.11.0.1",
-    "ty==0.0.104",
+    "ruff==0.17.8",
+    "rumdl==0.4.2",
+    "shellcheck-py==0.12.0.1",
+    "ty==0.0.115",
     "vulture==2.16",
-    "wemake-python-styleguide==1.8.1",
+    "wemake-python-styleguide==1.9.1",
 ]
 
 [tool.hatch.build.targets.wheel]

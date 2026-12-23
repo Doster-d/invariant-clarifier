@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from tests.integration import workspace_fixtures as fixtures
 from tests.integration.workspace_git import git_environment, initialize_git
 
-from invariant_clarification.persistence import artifacts
+from invariant_clarification.persistence.workspace import _git
 from invariant_clarification.service import create_mcp_server
 from invariant_clarification.tui import McpVerificationClient
 
@@ -23,7 +23,7 @@ def _isolate_git(
     home = tmp_path_factory.mktemp('git-home')
     monkeypatch.setenv('HOME', str(home))
     monkeypatch.setenv('XDG_CONFIG_HOME', str(home / '.config'))
-    monkeypatch.setattr(artifacts, 'git_environment', git_environment)
+    monkeypatch.setattr(_git, 'git_environment', git_environment)
 
 
 @pytest.fixture

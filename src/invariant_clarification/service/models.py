@@ -1,22 +1,10 @@
 """Validated request and response models for the local application boundary."""
-# flake8: noqa: WPS202
 
 from collections.abc import Mapping
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import (
-    BaseModel,
-    BeforeValidator,
-    ConfigDict,
-    Field,
-    JsonValue,
-    RootModel,
-    StrictBool,
-    StrictInt,
-    StrictStr,
-    ValidationError,
-)
+import pydantic
 
 from invariant_clarification.domain.enums import (
     CandidateStatus,
@@ -28,211 +16,213 @@ from invariant_clarification.domain.enums import (
 type EvidenceMode = Literal['demo', 'native']
 
 
-def _wire_enum(enum_type: type[StrEnum]) -> BeforeValidator:
+def _wire_enum(enum_type: type[StrEnum]) -> pydantic.BeforeValidator:
     """Convert only the JSON string spelling before strict enum validation."""
-    return BeforeValidator(lambda raw: enum_type(raw) if isinstance(raw, str) else raw)
+    return pydantic.BeforeValidator(
+        lambda raw: enum_type(raw) if isinstance(raw, str) else raw
+    )
 
 
-class _ResponseModel(BaseModel):
-    """Apply strict validation to every response record."""
+class _BoundaryModel(pydantic.BaseModel):
+    """Keep local requests and responses strict and reject unknown fields."""
 
-    model_config = ConfigDict(extra='forbid', strict=True)
+    model_config = pydantic.ConfigDict(extra='forbid', strict=True)
 
 
-class PropertyResponse(_ResponseModel):
+class PropertyResponse(_BoundaryModel):
     """Expose one versioned property."""
 
-    property_id: StrictStr
-    revision: StrictInt
-    description: StrictStr
-    scope: StrictStr
-    required_data: list[StrictStr]
+    property_id: pydantic.StrictStr
+    revision: pydantic.StrictInt
+    description: pydantic.StrictStr
+    scope: pydantic.StrictStr
+    required_data: list[pydantic.StrictStr]
     status: Annotated[PropertyStatus, _wire_enum(PropertyStatus)]
 
 
-class CandidateResponse(_ResponseModel):
+class CandidateResponse(_BoundaryModel):
     """Expose one oracle candidate."""
 
-    candidate_id: StrictStr
-    interpretation: StrictStr
-    property_revision: StrictInt
-    scope: StrictStr
-    required_data: list[StrictStr]
-    applicability_expression: StrictStr
-    sufficiency_expression: StrictStr
-    predicate_expression: StrictStr
+    candidate_id: pydantic.StrictStr
+    interpretation: pydantic.StrictStr
+    property_revision: pydantic.StrictInt
+    scope: pydantic.StrictStr
+    required_data: list[pydantic.StrictStr]
+    applicability_expression: pydantic.StrictStr
+    sufficiency_expression: pydantic.StrictStr
+    predicate_expression: pydantic.StrictStr
     status: Annotated[CandidateStatus, _wire_enum(CandidateStatus)]
-    property_id: StrictStr | None = Field(
+    property_id: pydantic.StrictStr | None = pydantic.Field(
         default=None,
         exclude_if=lambda property_id: property_id is None,
     )
 
 
-class ObservationResponse(RootModel[dict[str, JsonValue]]):
+class ObservationResponse(pydantic.RootModel[dict[str, pydantic.JsonValue]]):
     """Expose one JSON observation object."""
 
-    root: dict[str, JsonValue]
+    root: dict[str, pydantic.JsonValue]
 
 
-class EvaluationResponse(_ResponseModel):
+class EvaluationResponse(_BoundaryModel):
     """Expose one candidate evaluation."""
 
-    candidate_id: StrictStr
+    candidate_id: pydantic.StrictStr
     verdict: Annotated[Verdict, _wire_enum(Verdict)]
-    diagnostics: list[StrictStr]
-    applicable: StrictBool | None
-    sufficient: StrictBool | None
+    diagnostics: list[pydantic.StrictStr]
+    applicable: pydantic.StrictBool | None
+    sufficient: pydantic.StrictBool | None
 
 
-class QuestionResponse(_ResponseModel):
+class QuestionResponse(_BoundaryModel):
     """Expose one clarification question."""
 
-    question_id: StrictStr
+    question_id: pydantic.StrictStr
     observation: ObservationResponse
     evaluations: list[EvaluationResponse]
-    score: StrictInt
-    open: StrictBool
+    score: pydantic.StrictInt
+    open: pydantic.StrictBool
 
 
-class EvaluatedObservationResponse(_ResponseModel):
+class EvaluatedObservationResponse(_BoundaryModel):
     """Expose one evaluated observation."""
 
     observation: ObservationResponse
     evaluations: list[EvaluationResponse]
-    score: StrictInt
+    score: pydantic.StrictInt
 
 
-class DecisionResponse(_ResponseModel):
+class DecisionResponse(_BoundaryModel):
     """Expose one recorded clarification decision."""
 
-    question_id: StrictStr
+    question_id: pydantic.StrictStr
     answer: Annotated[ClarificationAnswer, _wire_enum(ClarificationAnswer)]
-    source: StrictStr
-    basis: StrictStr
-    excluded_candidate_ids: list[StrictStr]
-    proposed_candidate_id: StrictStr | None = Field(
+    source: pydantic.StrictStr
+    basis: pydantic.StrictStr
+    excluded_candidate_ids: list[pydantic.StrictStr]
+    proposed_candidate_id: pydantic.StrictStr | None = pydantic.Field(
         default=None,
         exclude_if=lambda candidate_id: candidate_id is None,
     )
-    property_spec: PropertyResponse | None = Field(
+    property_spec: PropertyResponse | None = pydantic.Field(
         default=None,
         exclude_if=lambda property_spec: property_spec is None,
     )
-    conflicting_question_id: StrictStr | None = Field(
+    conflicting_question_id: pydantic.StrictStr | None = pydantic.Field(
         default=None,
         exclude_if=lambda question_id: question_id is None,
     )
 
 
-class ApprovedRuleResponse(_ResponseModel):
+class ApprovedRuleResponse(_BoundaryModel):
     """Expose one approved rule artifact."""
 
-    candidate_id: StrictStr
-    rule: StrictStr
-    property_revision: StrictInt
-    scope: StrictStr
-    source: StrictStr
-    basis: StrictStr
-    question_id: StrictStr
+    candidate_id: pydantic.StrictStr
+    rule: pydantic.StrictStr
+    property_revision: pydantic.StrictInt
+    scope: pydantic.StrictStr
+    source: pydantic.StrictStr
+    basis: pydantic.StrictStr
+    question_id: pydantic.StrictStr
     observation: ObservationResponse
 
 
-class ReadinessDiagnosticResponse(_ResponseModel):
+class ReadinessDiagnosticResponse(_BoundaryModel):
     """Describe one readiness blocker."""
 
-    code: StrictStr
-    message: StrictStr
+    code: pydantic.StrictStr
+    message: pydantic.StrictStr
 
 
-class ReadinessResponse(_ResponseModel):
+class ReadinessResponse(_BoundaryModel):
     """Report whether the project can advance."""
 
-    ready: StrictBool
+    ready: pydantic.StrictBool
     evidence_mode: EvidenceMode
-    diagnostics: list[ReadinessDiagnosticResponse] = Field(default_factory=list)
+    diagnostics: list[ReadinessDiagnosticResponse] = pydantic.Field(
+        default_factory=list
+    )
 
 
-class RequirementResponse(_ResponseModel):
+class RequirementResponse(_BoundaryModel):
     """Expose one traceable requirement revision."""
 
-    requirement_id: StrictStr
-    revision: StrictInt
-    description: StrictStr
-    scope: StrictStr
-    required_data: list[StrictStr]
-    svc_ids: list[StrictStr]
-    interpretation: StrictStr | None
-    applicability_expression: StrictStr | None
-    sufficiency_expression: StrictStr | None
-    predicate_expression: StrictStr | None
+    requirement_id: pydantic.StrictStr
+    revision: pydantic.StrictInt
+    description: pydantic.StrictStr
+    scope: pydantic.StrictStr
+    required_data: list[pydantic.StrictStr]
+    svc_ids: list[pydantic.StrictStr]
+    interpretation: pydantic.StrictStr | None
+    applicability_expression: pydantic.StrictStr | None
+    sufficiency_expression: pydantic.StrictStr | None
+    predicate_expression: pydantic.StrictStr | None
 
 
-class WrapperResponse(_ResponseModel):
+class WrapperResponse(_BoundaryModel):
     """Expose the generated ATDD wrapper."""
 
-    requirement_id: StrictStr
-    svc_ids: list[StrictStr]
-    generated_set_revision: StrictInt
+    requirement_id: pydantic.StrictStr
+    svc_ids: list[pydantic.StrictStr]
+    generated_set_revision: pydantic.StrictInt
     candidate: CandidateResponse
-    supported_observation_shapes: list[StrictStr]
+    supported_observation_shapes: list[pydantic.StrictStr]
 
 
-class VerificationResponse(_ResponseModel):
+class VerificationResponse(_BoundaryModel):
     """Expose the generated verification set."""
 
-    requirement_id: StrictStr
+    requirement_id: pydantic.StrictStr
     requirement_revision: RequirementResponse
-    revision: StrictInt
+    revision: pydantic.StrictInt
     property: PropertyResponse | None
     candidate: CandidateResponse | None
     wrapper: WrapperResponse | None
-    svc_ids: list[StrictStr]
+    svc_ids: list[pydantic.StrictStr]
 
 
-class ChangeEvidenceResponse(_ResponseModel):
+class ChangeEvidenceResponse(_BoundaryModel):
     """Expose OpenSpec change evidence."""
 
-    change_id: StrictStr
-    scope: StrictStr
-    requirement_id: StrictStr
-    revision: StrictInt
-    svc_ids: list[StrictStr]
+    change_id: pydantic.StrictStr
+    scope: pydantic.StrictStr
+    requirement_id: pydantic.StrictStr
+    revision: pydantic.StrictInt
+    svc_ids: list[pydantic.StrictStr]
 
 
-class BasisEvidenceResponse(_ResponseModel):
+class BasisEvidenceResponse(_BoundaryModel):
     """Expose decision basis evidence."""
 
-    basis_id: StrictStr
-    scope: StrictStr
-    requirement_id: StrictStr
-    revision: StrictInt
-    svc_ids: list[StrictStr]
+    basis_id: pydantic.StrictStr
+    scope: pydantic.StrictStr
+    requirement_id: pydantic.StrictStr
+    revision: pydantic.StrictInt
+    svc_ids: list[pydantic.StrictStr]
 
 
-class _PreparedCheckFields(BaseModel):
+class _PreparedCheckFields(_BoundaryModel):
     """Fields shared by demo requests and prepared-check responses."""
 
-    model_config = ConfigDict(extra='forbid', strict=True)
-
-    check_id: StrictStr
-    change_id: StrictStr
-    scope: StrictStr
-    requirement_id: StrictStr
-    revision: StrictInt
-    svc_ids: list[StrictStr]
+    check_id: pydantic.StrictStr
+    change_id: pydantic.StrictStr
+    scope: pydantic.StrictStr
+    requirement_id: pydantic.StrictStr
+    revision: pydantic.StrictInt
+    svc_ids: list[pydantic.StrictStr]
 
 
 class DemoPreparedCheckRequest(_PreparedCheckFields):
     """Accept an external demo check without trusted native outcome fields."""
 
-    passed: StrictBool
+    passed: pydantic.StrictBool
 
     @classmethod
     def parse_entry(cls, source: Mapping[str, object]) -> Self:
         """Validate local input without exposing rejected values to other clients."""
         try:
             return cls.model_validate(source)
-        except ValidationError as error:
+        except pydantic.ValidationError as error:
             location = error.errors(include_input=False)[0]['loc']
             field = location[0] if location else None
             name = field if field in cls.model_fields else 'fields'
@@ -253,32 +243,32 @@ class ExpectedMismatchCheckResponse(_PreparedCheckFields):
     expected_mismatch: Literal[True]
 
 
-class AuthorizationResponse(_ResponseModel):
+class AuthorizationResponse(_BoundaryModel):
     """Expose validated implementation authorization."""
 
-    level: StrictStr
+    level: pydantic.StrictStr
     evidence_mode: EvidenceMode
     change: ChangeEvidenceResponse
     requirement_revisions: list[RequirementResponse]
     basis: BasisEvidenceResponse
     prepared_checks: list[ExpectedMismatchCheckResponse | PassingPreparedCheckResponse]
-    generated_set_revision: StrictInt
+    generated_set_revision: pydantic.StrictInt
 
 
-class ArtifactResultResponse(_ResponseModel):
+class ArtifactResultResponse(_BoundaryModel):
     """Expose one persisted artifact result."""
 
-    artifact_id: StrictStr
-    revision_id: StrictStr
-    kind: StrictStr
-    project_id: StrictStr
-    session_id: StrictStr
-    source_verification_set_revision: StrictInt
-    status: StrictStr
-    revision: StrictInt
-    payload: dict[str, JsonValue]
-    commit_id: StrictStr | None = None
-    changed_paths: list[StrictStr] = Field(default_factory=list)
+    artifact_id: pydantic.StrictStr
+    revision_id: pydantic.StrictStr
+    kind: pydantic.StrictStr
+    project_id: pydantic.StrictStr
+    session_id: pydantic.StrictStr
+    source_verification_set_revision: pydantic.StrictInt
+    status: pydantic.StrictStr
+    revision: pydantic.StrictInt
+    payload: dict[str, pydantic.JsonValue]
+    commit_id: pydantic.StrictStr | None = None
+    changed_paths: list[pydantic.StrictStr] = pydantic.Field(default_factory=list)
     artifact: (
         VerificationResponse
         | AuthorizationResponse
@@ -290,14 +280,16 @@ class ArtifactResultResponse(_ResponseModel):
     )
 
 
-class StateResponse(_ResponseModel):
+class StateResponse(_BoundaryModel):
     """Expose the complete JSON-safe project and session state."""
 
-    project_id: StrictStr
-    session_id: StrictStr
-    project_revision: StrictInt = Field(description='Alias of session_revision.')
-    session_revision: StrictInt
-    artifact_revision: StrictInt = Field(
+    project_id: pydantic.StrictStr
+    session_id: pydantic.StrictStr
+    project_revision: pydantic.StrictInt = pydantic.Field(
+        description='Alias of session_revision.'
+    )
+    session_revision: pydantic.StrictInt
+    artifact_revision: pydantic.StrictInt = pydantic.Field(
         description=(
             'Alias of session_revision. For an individual artifact revision, '
             'use artifact_results[].revision.'
@@ -306,13 +298,13 @@ class StateResponse(_ResponseModel):
     property_spec: PropertyResponse
     candidates: list[CandidateResponse]
     current_question: QuestionResponse | None
-    observations: list[EvaluatedObservationResponse] = Field(
+    observations: list[EvaluatedObservationResponse] = pydantic.Field(
         description='Alias of evaluated_observations; contains evaluated records.',
     )
     evaluated_observations: list[EvaluatedObservationResponse]
     decisions: list[DecisionResponse]
     readiness: ReadinessResponse
     artifact_results: list[ArtifactResultResponse]
-    source_references: list[StrictStr]
+    source_references: list[pydantic.StrictStr]
     verification_set: VerificationResponse
     authorization: AuthorizationResponse | None = None

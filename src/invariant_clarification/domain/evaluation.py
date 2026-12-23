@@ -20,6 +20,24 @@ RUN_METADATA_KEY = 'run_metadata'
 _DIAGNOSTICS_KEY = 'diagnostics'
 
 
+def _consistent_stages(
+    verdict: Verdict,
+    *,
+    applicable: bool | None,
+    sufficient: bool | None,
+) -> bool:
+    """Match known completed-stage results; missing legacy flags are unknown."""
+    if verdict is Verdict.NA:
+        return applicable is not True and sufficient is None
+    if applicable is False:
+        return False
+    if verdict is Verdict.U:
+        return sufficient is not True
+    # P/F complete both stages; ERROR can occur before either one completes.
+    # Any known completed stage must be true for those three verdicts.
+    return sufficient is not False
+
+
 @dataclass(frozen=True, slots=True)
 class Evaluation:
     """Record one candidate evaluation for one observation.
@@ -40,7 +58,17 @@ class Evaluation:
     sufficient: bool | None = None
 
     def __post_init__(self) -> None:
-        """Normalize diagnostics to an immutable tuple."""
+        """Validate the verdict and stage flags, and freeze diagnostics."""
+        if not isinstance(self.verdict, Verdict):
+            fail(TypeError, 'verdict enum required')
+        if self.applicable is not None and not isinstance(self.applicable, bool):
+            fail(TypeError, 'applicable boolean required')
+        if self.sufficient is not None and not isinstance(self.sufficient, bool):
+            fail(TypeError, 'sufficient boolean required')
+        if not _consistent_stages(
+            self.verdict, applicable=self.applicable, sufficient=self.sufficient
+        ):
+            fail(ValueError, 'verdict conflicts with applicability or sufficiency')
         object.__setattr__(
             self,
             _DIAGNOSTICS_KEY,
@@ -63,24 +91,19 @@ class Evaluation:
 
         Raises:
             TypeError: For invalid verdict, diagnostics container, or flag types.
-            ValueError: If the candidate ID, verdict, or diagnostic entries are invalid.
+            ValueError: If the candidate ID, verdict, stage outcomes, or diagnostics
+                are invalid.
         """
         candidate_id = required_string(source.get('candidate_id'), 'candidate_id')
         verdict_value = source.get('verdict')
         if not isinstance(verdict_value, str):
             fail(TypeError, 'verdict string required')
-        applicable = source.get('applicable')
-        sufficient = source.get('sufficient')
-        if applicable is not None and not isinstance(applicable, bool):
-            fail(TypeError, 'applicable boolean required')
-        if sufficient is not None and not isinstance(sufficient, bool):
-            fail(TypeError, 'sufficient boolean required')
         return cls(
             candidate_id=candidate_id,
             verdict=Verdict(verdict_value),
             diagnostics=cast(tuple[str, ...], source.get(_DIAGNOSTICS_KEY, ())),
-            applicable=applicable,
-            sufficient=sufficient,
+            applicable=cast(bool | None, source.get('applicable')),
+            sufficient=cast(bool | None, source.get('sufficient')),
         )
 
 
@@ -116,10 +139,10 @@ class CommonOracleResult:
             'run_metadata',
             json_object(self.run_metadata),
         )
-        required_string(self.cel_oracle, 'cel_oracle')  # noqa: WPS226
-        required_string(self.applicability, 'applicability')  # noqa: WPS226
-        required_string(self.data_sufficiency, 'data_sufficiency')  # noqa: WPS226
-        required_string(self.pytest_wrapper, 'pytest_wrapper')  # noqa: WPS226
+        required_string(self.cel_oracle, 'cel_oracle')
+        required_string(self.applicability, 'applicability')
+        required_string(self.data_sufficiency, 'data_sufficiency')
+        required_string(self.pytest_wrapper, 'pytest_wrapper')
 
     def to_dict(self) -> JsonObject:
         """Return the common result as a JSON-compatible dictionary."""

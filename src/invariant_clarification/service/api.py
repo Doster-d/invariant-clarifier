@@ -1,4 +1,3 @@
-# flake8: noqa: WPS211, WPS214, WPS226
 """One local project: validate transitions, persist them, then expose the result."""
 
 from collections.abc import Mapping, Sequence
@@ -31,21 +30,18 @@ from invariant_clarification.native_preparation.receipt import (
 from invariant_clarification.service import (
     _attribution,
     _evidence,
+    _native_proof,
     _publication,
     _responses,
     _storage_errors,
+    _verification,
     artifacts,
-)
-from invariant_clarification.service._native_proof import (
-    NativeProof,
-    Preparation,
 )
 from invariant_clarification.service._project import (
     DEMO_TRACEABILITY,
     Project,
     approved,
 )
-from invariant_clarification.service._verification import build_verification
 from invariant_clarification.service.models import (
     DemoPreparedCheckRequest,
     ReadinessResponse,
@@ -87,7 +83,13 @@ def _proposal(source: Mapping[str, object] | None) -> OracleCandidate | None:
     return OracleCandidate.from_dict(source)
 
 
-class LocalVerificationService:
+def _require_approved_rule(session: ClarificationSession) -> None:
+    if not approved(session):
+        fail(ValueError, 'native preparation requires an approved rule')
+
+
+# Keep the public operations under one lock and project binding.
+class LocalVerificationService:  # noqa: WPS214
     """Share one project and session across local clients.
 
     A ProjectStateError requires the correct project and session. On a
@@ -110,9 +112,10 @@ class LocalVerificationService:
         self._project: Project | None = None
         self._lock = RLock()
 
+    # Keep repeated requirement IDs literal for source-level traceability.
     @Requirements(
         'invariant-clarification:CORE_APP_0004',
-        'invariant-clarification:CORE_APP_0004.1',
+        'invariant-clarification:CORE_APP_0004.1',  # noqa: WPS226
     )
     def open_project(
         self,
@@ -150,9 +153,9 @@ class LocalVerificationService:
 
     @Requirements(
         'invariant-clarification:CORE_APP_0004.1',
-        'invariant-clarification:CORE_APP_0005',
+        'invariant-clarification:CORE_APP_0005',  # noqa: WPS226
     )
-    def apply_answer(  # noqa: PLR0913
+    def apply_answer(  # noqa: PLR0913, WPS211 - preserve public answer parameters
         self,
         answer: ClarificationAnswer | str,
         expected_revision: StrictInt,
@@ -180,7 +183,7 @@ class LocalVerificationService:
         'invariant-clarification:CORE_APP_0004.1',
         'invariant-clarification:CORE_APP_0005',
     )
-    def approve_rule(  # noqa: PLR0913
+    def approve_rule(  # noqa: PLR0913, WPS211 - preserve public approval parameters
         self,
         candidate_id: str,
         expected_revision: StrictInt,
@@ -211,10 +214,9 @@ class LocalVerificationService:
         with self._lock:
             current = self._at_revision(expected_revision)
             self._require_workspace()
-            if not approved(current.session):
-                fail(ValueError, 'native preparation requires an approved rule')
+            _require_approved_rule(current.session)
             self._require_idle(current)
-            if current.preparation is not Preparation.DEMO:
+            if current.preparation is not _native_proof.Preparation.DEMO:
                 return self.get_state()
             return self._save(
                 replace(
@@ -222,7 +224,7 @@ class LocalVerificationService:
                     session=_next_revision(current),
                     evidence=None,
                     authorization=None,
-                    preparation=Preparation.AWAITING,
+                    preparation=_native_proof.Preparation.AWAITING,
                 )
             )
 
@@ -232,9 +234,8 @@ class LocalVerificationService:
         """Generate the approved rule under the validated Reqstool IDs."""
         with self._lock:
             session = self._current().session
-            if not approved(session):
-                fail(ValueError, 'native preparation requires an approved rule')
-            return build_verification(session, binding.qualified_trace())
+            _require_approved_rule(session)
+            return _verification.build_verification(session, binding.qualified_trace())
 
     @Requirements('invariant-clarification:CORE_APP_0005')
     def publish_native_preparation(
@@ -248,7 +249,7 @@ class LocalVerificationService:
         with self._lock:
             current = self._at_revision(expected_revision)
             self._require_workspace()
-            if current.preparation is Preparation.DEMO:
+            if current.preparation is _native_proof.Preparation.DEMO:
                 fail(
                     PersistenceConflictError,
                     'start native preparation before publishing',
@@ -260,7 +261,7 @@ class LocalVerificationService:
                 )
             verification = self.native_verification_set(receipt.requirement)
             edits = tuple(edits)
-            proof = NativeProof.capture(receipt, verification, edits)
+            proof = _native_proof.NativeProof.capture(receipt, verification, edits)
             evidence = _evidence.Evidence.native(
                 receipt, verification.requirement_revision
             )
@@ -289,7 +290,7 @@ class LocalVerificationService:
         with self._lock:
             current = self._at_revision(expected_revision)
             if (
-                current.preparation is not Preparation.DEMO
+                current.preparation is not _native_proof.Preparation.DEMO
                 or current.verification.requirement_id != DEMO_TRACEABILITY[0]
             ):
                 fail(
@@ -333,7 +334,7 @@ class LocalVerificationService:
         draft = replace(
             current,
             session=working,
-            verification=build_verification(working, DEMO_TRACEABILITY),
+            verification=_verification.build_verification(working, DEMO_TRACEABILITY),
             authorization=None,
         )
         return self._save(draft.with_authorization())

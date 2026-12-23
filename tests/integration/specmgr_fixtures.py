@@ -68,7 +68,8 @@ def document(
     revision: str = REVISION,
 ) -> AuthorizedSpecMgrTarget:
     """Write a real native document and approve its exact bytes."""
-    path = workspace / DOCS_ROOT / kind / 'en' / '20' / f'{DOC_ID}-sample.md'
+    language_dir = workspace / DOCS_ROOT / kind / 'en'
+    path = language_dir / '20' / f'{DOC_ID}-sample.md'
     path.parent.mkdir(parents=True, exist_ok=True)
     status = (
         'classification: null\nstatus: accepted' if kind == DEC else 'status: active'

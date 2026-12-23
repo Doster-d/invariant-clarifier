@@ -6,8 +6,11 @@ import subprocess
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
+from pathlib import Path
 from tempfile import TemporaryFile
 from typing import BinaryIO
+
+from invariant_clarification.domain.errors import PersistenceConflictError, fail
 
 _READ_TIMEOUT = 15
 _COMMIT_TIMEOUT = 60
@@ -139,3 +142,119 @@ def run_git(
     if allow_missing and status == 1:
         return b''
     raise GitWorkspaceCommandError
+
+
+@dataclass(frozen=True)
+class WorkspaceGit:
+    """Run literal Git operations against one worktree, never ambient Git state."""
+
+    root: Path
+
+    def text(
+        self,
+        *arguments: str,
+        exact: bool = False,
+        allow_missing: bool = False,
+        reflog_action: str | None = None,
+    ) -> str:
+        """Decode command output without trimming when parsing requires exact text."""
+        output = self.run(
+            *arguments, allow_missing=allow_missing, reflog_action=reflog_action
+        )
+        decoded = output.decode()
+        return decoded if exact else decoded.rstrip('\r\n')
+
+    def run(
+        self,
+        *arguments: str,
+        allow_missing: bool = False,
+        reflog_action: str | None = None,
+        stdin: bytes | None = None,
+    ) -> bytes:
+        """Run one command with the workspace's Git argument and I/O policy."""
+        environment = git_environment()
+        command = ['git', '-C', str(self.root)]
+        if arguments[0] != 'check-ignore':
+            command.append('--literal-pathspecs')
+        if reflog_action is not None:
+            environment['GIT_REFLOG_ACTION'] = reflog_action
+            command.extend(('-c', 'core.logAllRefUpdates=true'))
+        if arguments[0] in {'log', 'show', 'reflog'}:
+            command.extend(('-c', 'log.showSignature=false'))
+        command.extend(arguments)
+        return run_git(
+            command,
+            environment=environment,
+            stdin=stdin,
+            allow_missing=allow_missing,
+            commits=arguments[0] == 'commit',
+        )
+
+    def assert_worktree_root(self) -> None:
+        """Disallow writing from a directory merely contained in the worktree."""
+        git_root = Path(self.text('rev-parse', '--show-toplevel')).resolve()
+        if git_root != self.root:
+            fail(PersistenceConflictError, 'project root must be the Git worktree root')
+
+    def head(self) -> str:
+        """Return the commit at the configured worktree root."""
+        self.assert_worktree_root()
+        return self.text('rev-parse', 'HEAD')
+
+    def status_paths(self, paths: Sequence[str]) -> set[str]:
+        """Return all modified and untracked paths in the requested scope."""
+        output = self.run(
+            'status',
+            '--porcelain=v1',
+            '-z',
+            '--no-renames',
+            '--untracked-files=all',
+            '--ignore-submodules=none',
+            '--',
+            *paths,
+        )
+        return {
+            row[3:].decode('utf-8', errors='surrogateescape')
+            for row in output.split(b'\x00')
+            if row
+        }
+
+    def restore_index(self, head: str, paths: tuple[str, ...]) -> None:
+        """Restore only the staged paths belonging to this attempted write."""
+        output = self.run(
+            'diff',
+            '--cached',
+            '--name-only',
+            '--no-renames',
+            '-z',
+            head,
+            '--',
+            *paths,
+        )
+        staged = tuple(
+            row.decode('utf-8', errors='surrogateescape')
+            for row in output.split(b'\x00')
+            if row
+        )
+        if set(staged).difference(paths):
+            fail(PersistenceConflictError, 'cannot restore an unexpected index entry')
+        if staged:
+            self.text('restore', '--staged', '--source', head, '--', *staged)
+
+    def reflog_witnesses(self, action: str) -> list[str]:
+        """Return every exact reflog witness for this action, without deduplication."""
+        prefix = f'{action}: '
+        entries = self.run(
+            'reflog',
+            'show',
+            '--fixed-strings',
+            f'--grep-reflog={prefix}',
+            '--format=%H%x09%gs',
+            'HEAD',
+        ).decode()
+        matches: list[str] = []
+        for line in entries.splitlines():
+            entry = line.partition('\t')
+            if entry[2].startswith(prefix):
+                matches.append(entry[0])
+        return matches

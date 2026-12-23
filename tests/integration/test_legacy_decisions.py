@@ -1,12 +1,14 @@
 """Continue saved sessions created before proposals replayed earlier answers."""
 
-import json
-import sqlite3
-from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from reqstool_python_decorators.decorators.decorators import SVCs
+from tests.integration.session_history_fixtures import (
+    store_legacy_conflict,
+    store_with_snapshot,
+)
 from tests.unit.fixtures import (
     make_candidate,
     make_candidates,
@@ -18,110 +20,54 @@ from tests.unit.fixtures import (
 from invariant_clarification import (
     CandidateConflictError,
     ClarificationAnswer,
-    ClarificationSession,
     Observation,
 )
 from invariant_clarification.persistence.sqlite import SessionStore
 
 _DATABASE = 'legacy.sqlite3'
 _PROPOSE = ClarificationAnswer.PROPOSE
+_SELECTED = 'C2'
 
 
-def _legacy_store(
-    tmp_path: Path, session: ClarificationSession, **fields: object
-) -> SessionStore:
-    database = tmp_path / _DATABASE
-    SessionStore(database).save(session)
-    old_snapshot = json.dumps({**session.to_dict(), **fields}, sort_keys=True)
-    with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute(
-            'UPDATE session_revisions SET snapshot = ? '
-            'WHERE session_id = ? AND revision = ?',
-            (old_snapshot, session.session_id, session.revision),
-        )
-    return SessionStore(database)
-
-
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0003.1',
+)
 def test_continue_with_null_proposal_id(tmp_path: Path) -> None:
     """An omitted proposal and an explicit null both mean no proposal on ACCEPT."""
     session = make_session(make_property(), make_candidates())
     question = question_for(session)
     decision = session.apply_answer(question.question_id, ClarificationAnswer.ACCEPT)
-    store = _legacy_store(
-        tmp_path,
+    store = store_with_snapshot(
+        tmp_path / _DATABASE,
         session,
         decisions=[{**decision.to_dict(), 'proposed_candidate_id': None}],
     )
     restored = store.load(session.session_id)
     restored.approve_rule(
-        candidate_id='C2',
+        candidate_id=_SELECTED,
         scope=session.property_spec.scope,
         source='reviewer',
         basis='accepted example',
         question_id=question.question_id,
     )
     store.save(restored)
-    assert store.load(session.session_id).approvals[0].candidate_id == 'C2'
+    assert store.load(session.session_id).approvals[0].candidate_id == _SELECTED
     assert store.load(session.session_id, revision=session.revision).decisions == (
         decision,
     )
 
 
-def _ask(session: ClarificationSession, numbers: list[int], output: list[int]) -> str:
-    example = Observation.from_value({'input': numbers, 'result': output})
-    question = session.select_question((example,))
-    assert question is not None
-    return question.question_id
-
-
-def _pending_proposals() -> ClarificationSession:
-    other = make_candidate('other', 'Allow either list', 'true')
-    session = make_session(make_property(), (*make_candidates(), other))
-    session.apply_answer(question_for(session).question_id, ClarificationAnswer.ACCEPT)
-    session.apply_answer(
-        question_for(session).question_id,
-        _PROPOSE,
-        proposed_candidate=make_candidate('A', 'Long input', 'size(input) == 4'),
-    )
-    session.apply_answer(
-        _ask(session, [1, 2, 3], [1, 2, 3]),
-        _PROPOSE,
-        proposed_candidate=make_candidate(
-            'B', 'Long input and short output', 'size(input) == 4 && size(result) == 2'
-        ),
-    )
-    # Reject both original survivors. Only A and B disagree on the last example.
-    question_id = _ask(session, [1, 3, 3], [1, 3])
-    session.apply_answer(question_id, ClarificationAnswer.REJECT)
-    session.apply_answer(
-        _ask(session, [1, 2, 3, 3], [1, 2, 3]), ClarificationAnswer.DEFER
-    )
-    return session
-
-
-def _legacy_candidates(session: ClarificationSession):
-    # Older versions admitted both proposals even though neither accepted
-    # the first input. Their verdicts on all subsequent inputs are unchanged.
-    for candidate in session.candidates:
-        if candidate.candidate_id in {'A', 'B'}:
-            predicate = f'input[2] == 3 && ({candidate.predicate_expression})'
-            yield replace(candidate, predicate_expression=predicate).to_dict()
-        else:
-            yield candidate.to_dict()
-
-
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0002.3',
+)
 def test_legacy_conflict_keeps_question(tmp_path: Path) -> None:
     """A new contradiction cannot close the last chance to supply a viable rule."""
-    session = _pending_proposals()
-    store = _legacy_store(
-        tmp_path,
-        session,
-        candidates=list(_legacy_candidates(session)),
-        decisions=[
-            replace(entry, property_spec=None).to_dict() for entry in session.decisions
-        ],
+    store = store_legacy_conflict(
+        tmp_path / _DATABASE, project_id='demo', session_id='session-1'
     )
-    restored = store.load(session.session_id)
+    restored = store.load('session-1')
     pending = restored.current_question
     assert pending is not None
     assert not restored.active_candidates
@@ -132,11 +78,63 @@ def test_legacy_conflict_keeps_question(tmp_path: Path) -> None:
             proposed_candidate=make_candidate('C', 'Never accept', 'false'),
         )
     assert restored.current_question == pending
-    assert restored.decisions == store.load(session.session_id).decisions
+    assert restored.decisions == store.load(restored.session_id).decisions
     restored.apply_answer(
         pending.question_id,
         _PROPOSE,
         proposed_candidate=make_candidate('D', 'Long input', 'size(input) == 4'),
     )
     store.save(restored)
-    assert store.load(session.session_id).active_candidates[0].candidate_id == 'D'
+    assert store.load(restored.session_id).active_candidates[0].candidate_id == 'D'
+
+
+def _legacy_store_with_unsplit_batch(database: Path) -> SessionStore:
+    other = make_candidate('other', 'Allow either outcome', 'true')
+    session = make_session(make_property(), (*make_candidates(), other))
+    session.apply_answer(question_for(session).question_id, ClarificationAnswer.ACCEPT)
+    session.apply_answer(
+        question_for(session).question_id,
+        _PROPOSE,
+        proposed_candidate=make_candidate('old', 'Long input', 'size(input) == 4'),
+    )
+    sample = {'input': [1, 2, 3, 4], 'result': [1, 3]}
+    assert session.select_question((Observation(sample),)) is None
+    candidates = [entry.to_dict() for entry in session.candidates]
+    candidates[-1] = {
+        **candidates[-1],
+        'predicate_expression': 'input[2] == 3 && size(input) == 4',
+    }
+    return store_with_snapshot(
+        database,
+        session,
+        candidates=candidates,
+        decisions=[
+            replace(entry, property_spec=None).to_dict() for entry in session.decisions
+        ],
+    )
+
+
+@SVCs(
+    'invariant-clarification:SVC_CORE_0005',
+    'invariant-clarification:SVC_CORE_APP_0003.1',
+)
+def test_legacy_batch_survives_approval(tmp_path: Path) -> None:
+    """Keep earlier reports even when approval persists a replay exclusion."""
+    store = _legacy_store_with_unsplit_batch(tmp_path / _DATABASE)
+    restored = store.load('session-1')
+    assert tuple(entry.candidate_id for entry in restored.active_candidates) == (
+        _SELECTED,
+        'other',
+    )
+    approval = restored.approve_rule(
+        candidate_id=_SELECTED,
+        scope=restored.property_spec.scope,
+        source='reviewer',
+        basis='accepted example',
+        question_id=restored.questions[0].question_id,
+    )
+    store.save(restored)
+
+    approved = store.load(restored.session_id)
+    assert approved.approvals == (approval,)
+    assert approved.evaluated_observations == restored.evaluated_observations

@@ -1,9 +1,12 @@
 """Collect real pytest hook evidence without importing or invoking pytest."""
 
+from __future__ import annotations
+
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 from types import MappingProxyType
+from typing import TYPE_CHECKING, cast
 
 from invariant_clarification.atdd_preparation.evidence import (
     ExpectedCheck,
@@ -16,11 +19,6 @@ from invariant_clarification.atdd_preparation.evidence import (
     PreparationReason,
 )
 from invariant_clarification.atdd_preparation.hooks import (
-    PytestCall,
-    PytestConfig,
-    PytestReport,
-    PytestSession,
-    PytestTestReport,
     ScopedHooks,
     is_native,
     pytest_host,
@@ -32,6 +30,9 @@ from invariant_clarification.atdd_preparation.oracle import (
 )
 from invariant_clarification.domain.enums import Verdict
 from invariant_clarification.domain.errors import fail
+
+if TYPE_CHECKING:
+    import pytest
 
 # Stable pytest outcome/exit-code contracts; the host supplies the pytest objects.
 _TESTS_FAILED = 1
@@ -105,6 +106,7 @@ class PreparationPlugin:  # noqa: WPS214
     attest tests. Only native ``pytest.Function`` items and standard reports are
     supported. Unittest, subtests, custom lifecycles and arbitrary third-party
     plugins are unsupported. Use a standalone host with plugin autoload disabled.
+    Serialized reports do not establish the call-scoped OracleSignal.
     """
 
     def __init__(
@@ -121,11 +123,11 @@ class PreparationPlugin:  # noqa: WPS214
         self._phases: dict[str, list[PhaseEvidence]] = defaultdict(list)
         self._signals: dict[str, OracleMismatch | OracleNotDefinite] = {}
 
-    def pytest_configure(self, config: PytestConfig) -> None:
+    def pytest_configure(self, config: pytest.Config) -> None:
         """Register call and fixture wrappers in the external pytest host."""
         self._scoped.register(config.pluginmanager)
 
-    def pytest_collection_finish(self, session: PytestSession) -> None:
+    def pytest_collection_finish(self, session: pytest.Session) -> None:
         """Record selected node IDs and identify unsupported item types and marks."""
         ignore_xfail = session.config.getoption('runxfail')
         native_function = pytest_host().Function
@@ -140,23 +142,23 @@ class PreparationPlugin:  # noqa: WPS214
             if ignore_xfail or node.get_closest_marker('xfail') is not None:
                 self._xfail_nodes.add(node.nodeid)
 
-    def pytest_collectreport(self, report: PytestReport) -> None:
+    def pytest_collectreport(self, report: pytest.CollectReport) -> None:
         """Capture collection failures and skips without parsing diagnostics."""
         reason = _COLLECT_REASONS.get(report.outcome)
         if reason is not None:
             self._session_issues.append(PreparationIssue(reason, report.nodeid))
 
-    def pytest_runtest_logreport(self, report: PytestTestReport) -> None:
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         """Record the actual setup, call, or teardown outcome."""
         if not is_native(report, pytest_host().TestReport):
             self._unsupported_nodes.add(report.nodeid)
             return
         mark = getattr(report, 'wasxfail', None)
         self._phases[report.nodeid].append(
-            PhaseEvidence(report.when, report.outcome, mark is not None),
+            PhaseEvidence(cast('Phase', report.when), report.outcome, mark is not None),
         )
 
-    def pytest_sessionfinish(self, session: PytestSession) -> None:
+    def pytest_sessionfinish(self, session: pytest.Session) -> None:
         """Capture marks added after collection."""
         self._xfail_nodes.update(
             node.nodeid
@@ -164,7 +166,11 @@ class PreparationPlugin:  # noqa: WPS214
             if node.get_closest_marker('xfail') is not None
         )
 
-    def pytest_exception_interact(self, call: PytestCall, report: PytestReport) -> None:
+    def pytest_exception_interact(
+        self,
+        call: pytest.CallInfo[object],
+        report: pytest.CollectReport | pytest.TestReport,
+    ) -> None:
         """Capture only the original exception of a failed call."""
         if (
             call.when != _CALL
