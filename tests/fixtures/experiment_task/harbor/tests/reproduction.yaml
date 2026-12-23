@@ -1,0 +1,27 @@
+schema_version: '1.0'
+task_id: synthetic-001
+baseline:
+  revision: synthetic-exclusive-capacity-v1
+  image: debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+  dependencies_ref: source/evidence/reproduction-dependencies.txt
+  commands:
+    - ['test', '2', '-lt', '5']
+    - ['test', '9', '-ge', '8']
+    - ['test', '4', '-lt', '4']
+fixed:
+  revision: synthetic-inclusive-capacity-v1
+  image: debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+  dependencies_ref: source/evidence/reproduction-dependencies.txt
+  commands:
+    - ['test', '2', '-le', '5']
+    - ['test', '9', '-gt', '8']
+    - ['test', '4', '-le', '4']
+control_tests:
+  - accepts-below-capacity
+  - rejects-above-capacity
+target_test: accepts-exact-fit
+limits:
+  cpu: 1.0
+  memory_mb: 128
+  timeout_seconds: 10
+  network: false

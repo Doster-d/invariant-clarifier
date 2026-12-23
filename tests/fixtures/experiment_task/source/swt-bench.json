@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "record_id": "synthetic-record-001",
+  "dataset": "synthetic",
+  "dataset_version": "1",
+  "project": "synthetic-tray-planner",
+  "payload": {
+    "summary": "The tray capacity check may mishandle a request at the available capacity.",
+    "baseline_revision": "synthetic-exclusive-capacity-v1",
+    "fixed_revision": "synthetic-inclusive-capacity-v1",
+    "provenance": "Invented for this format fixture; not a SWT-Bench record or a source-control revision."
+  }
+}

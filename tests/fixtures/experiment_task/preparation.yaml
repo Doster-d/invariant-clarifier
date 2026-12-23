@@ -1,0 +1,17 @@
+schema_version: '1.0'
+task_id: synthetic-001
+status: draft
+selection_reason: Synthetic fixture for checking bundle validation and role-specific projections.
+ambiguity: Whether a tray fit check must leave an unused slot after placing the batch.
+risks:
+  - This is not a pilot task or evidence that a real defect was reproduced.
+  - The synthetic canary, authority, reference, observations, and developer card are not agent inputs.
+evidence_refs:
+  - source/evidence/tray-policy.txt
+  - harbor/tests/reproduction.yaml
+checks: []
+effort_minutes: 1
+responsible: Synthetic fixture maintainer
+recorded_on: '2026-12-23'
+open_questions:
+  - Draft preparation records no execution result; verify the assembled fixture separately.

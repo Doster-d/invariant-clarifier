@@ -1,0 +1,12 @@
+schema_version: '1.0'
+sources:
+  - source_id: SYN-SOURCE-1
+    title: Synthetic tray planner operating policy
+    version: '1'
+    locator: 'Loading policy, section 1: Capacity'
+    file_ref: source/evidence/tray-policy.txt
+  - source_id: SYN-CONTEXT-1
+    title: Synthetic input context origin
+    version: '1'
+    locator: Fixture-authored context note; not evidence for the capacity rule
+    file_ref: source/evidence/context-origin.txt

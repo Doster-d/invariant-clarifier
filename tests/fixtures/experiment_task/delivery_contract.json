@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "contract_version": "1.0",
+  "task_id": "synthetic-001",
+  "task_version": 1,
+  "sample": "synthetic",
+  "provenance": {
+    "dataset": "synthetic",
+    "dataset_version": "1",
+    "record_id": "synthetic-record-001"
+  },
+  "input_ref": "input.yaml",
+  "preparation_ref": "preparation.yaml",
+  "source_ref": "source/swt-bench.json",
+  "harbor_ref": "harbor/task.toml",
+  "requirement_units_ref": "harbor/tests/requirement_units.yaml",
+  "information_policy": {
+    "agent": "allowlist",
+    "developer": "card-only",
+    "evaluator": "full-bundle",
+    "agent_private_materials": "deny"
+  },
+  "manifest": {
+    "harbor/environment/Dockerfile": "sha256:5cbeba507fea2eb2ab3345fccddd268076e97814785ae45a2af94ddf980d4b42",
+    "harbor/environment/workspace/context.txt": "sha256:f5103d37e03aa262cd040d39b5d20ca49941398667c610f34c3513e8b2d7afd0",
+    "harbor/instruction.md": "sha256:f3226d4afbbc8113725f0c9b67a738064a7257726c6f22b36d212edb4341c1a1",
+    "harbor/task.toml": "sha256:33c56646cbeb2549135ee730a57aff3a15e8cee91769c4612ccf61f5deafd199",
+    "harbor/tests/Dockerfile": "sha256:5fb1d14ccd49ea464534bcd5bb422204c7b876b91ff3d236387816294f09279d",
+    "harbor/tests/observations.jsonl": "sha256:51b2c13e6b782c3b4f7a6608eeb6b1726295940de6b072d4f4942f85d435fde1",
+    "harbor/tests/reference/canary.txt": "sha256:eb5e332b394804f11db472114360c7b5435346c66fd541567b9e5ab6e952721b",
+    "harbor/tests/reference/tray-fit-observation.json": "sha256:6253783267464f46c0ab731903271bdb8391378fca85e0fd7846136fbbec4ac6",
+    "harbor/tests/reference/tray-fit-rule.txt": "sha256:f6c4255563c34628801a511bc57079bdbfceddde695b91f7074ffcda0c216cf6",
+    "harbor/tests/reference/tray-fit-scope.json": "sha256:48ad2ef25a4d15fbac342b0ba3ae77820b105c931c66db3e851e8be4eccb1e84",
+    "harbor/tests/reproduction.yaml": "sha256:f19ea5156da69227962c403835d0eff00e56d2e78cc19259cfeaf45699693511",
+    "harbor/tests/requirement_units.yaml": "sha256:1b4bbba1f39bc29344d48ad81c8bac37807c4903cca7ff20ebf7d09bd3c512d0",
+    "harbor/tests/test.sh": "sha256:f7f90fa315c8bd9309557a182a7fbabfe07bb9f0f288ee9d7ab5f1a9089a0cd9",
+    "input.yaml": "sha256:7dc0b3862ecbc0dd5a8d990c73a4965b2310dedc74634e8d328897b18dc0b208",
+    "participant/developer-card.md": "sha256:c9dd09a7b54431295863cc82ffe103b90407edda4e2fde78db12ea9a4ea38a48",
+    "preparation.yaml": "sha256:475cd5f9592d8d8cc4bd6ed979d1c488bd3c0fbbea2b07643f782b1b7804bae0",
+    "source/evidence/context-origin.txt": "sha256:9bbca44455d3869c67dd14a13a0fd930055e06f840fc42b7e8e43eeae66f978a",
+    "source/evidence/reproduction-dependencies.txt": "sha256:85032a36ec80bd41898b10b5eeb6c58d24d713ed54e2b7561639a3e45f2c6c98",
+    "source/evidence/sources.yaml": "sha256:f81ad94b6492c41b3a1976d70c04a5802466aa5c781e66bb66fc65e9256e723d",
+    "source/evidence/tray-policy.txt": "sha256:96ceada9dd5b7048fa7bb7fa3c4e0cd3e96e8ab1a06264201b0c8f60ff1be27c",
+    "source/swt-bench.json": "sha256:561219ff829249f9c4e8abe3fd58a25f8784e31558f2ea0ceb758d69bf61a9d0"
+  }
+}

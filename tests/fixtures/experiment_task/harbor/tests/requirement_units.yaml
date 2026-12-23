@@ -1,0 +1,26 @@
+schema_version: '1.0'
+task_id: synthetic-001
+registry_version: 1
+units:
+  - ru_id: SYN-R1
+    name: Decide whether a batch fits the tray
+    rule_ref: harbor/tests/reference/tray-fit-rule.txt
+    scope: Fit requests expressed as nonnegative whole counts of usable slots and items.
+    scope_ref: harbor/tests/reference/tray-fit-scope.json
+    source_refs:
+      - SYN-SOURCE-1
+    ambiguity: Whether using the last available slot is allowed.
+    premises:
+      - statement: Each item consumes one usable slot; capacity counts only currently usable slots.
+        source_ref: SYN-SOURCE-1
+      - statement: Empty requests are valid and no slot must be held in reserve.
+        source_ref: SYN-SOURCE-1
+    observable: harbor/tests/reference/tray-fit-observation.json
+    mandatory: true
+    observation_refs:
+      - SYN-O1
+      - SYN-O2
+      - SYN-O3
+      - SYN-O4
+      - SYN-O5
+      - SYN-O6

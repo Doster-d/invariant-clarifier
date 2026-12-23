@@ -1,0 +1,12 @@
+Synthetic POSIX test harness, revision 1
+
+The revision labels in reproduction.yaml identify two simulated variants, not
+Git revisions. The pinned Debian image provides the POSIX test utility.
+Execute the argv records individually. The first and second records are the
+control cases in order; the third is the target.
+
+The controls model a request strictly below and strictly above capacity. The
+target accepts a request equal to capacity. The design expects both controls
+to exit 0 in both variants, and the target to exit 1 in the exclusive variant
+and 0 in the inclusive variant. Exit statuses greater than 1 are errors, not
+expected behavior. These are expectations, not measured run results.

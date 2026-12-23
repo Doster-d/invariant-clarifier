@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tray-fit observation",
+  "type": "object",
+  "required": ["capacity", "requested", "accepted"],
+  "additionalProperties": false,
+  "properties": {
+    "capacity": {"type": "integer"},
+    "requested": {"type": "integer"},
+    "accepted": {"type": "boolean"}
+  }
+}

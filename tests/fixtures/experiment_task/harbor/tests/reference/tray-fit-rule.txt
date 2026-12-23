@@ -1,0 +1,22 @@
+SYN-R1: Decide whether a batch fits the tray
+
+Authority: SYN-SOURCE-1, revision 1, section 1. This is a synthetic reference
+property derived from the loading policy, not from either reproduction variant.
+
+Scope: capacity is the nonnegative integer count of available slots; requested
+is the nonnegative integer count of items in the batch. accepted records the
+observed boolean fit decision.
+
+Rule: accepted must be true exactly when requested is no greater than capacity.
+One item uses one slot and no slot is held in reserve. A request of zero items
+therefore fits, including when capacity is zero. P means the observed decision
+agrees with the rule; F means it disagrees. P does not always mean accepted.
+
+Gold bases:
+- SYN-O1 (P): Four items fill four slots, and the decision accepts the batch.
+- SYN-O2 (F): The same fit is rejected; this is the strict-inequality error.
+- SYN-O3 (P): An empty batch needs no free slots and is correctly accepted
+  when none are available.
+- SYN-O4 (F): Nine items need more than eight slots, but the decision accepts.
+- SYN-O5 (P): The same oversized batch is correctly rejected.
+- SYN-O6 (P): Two items fit in five available slots and are correctly accepted.

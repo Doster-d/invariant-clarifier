@@ -1,0 +1,12 @@
+Synthetic tray planner operating policy, revision 1
+
+1. Capacity
+
+The capacity check decides whether a requested batch can be placed in a tray
+without leaving any item unplaced. The allocation may use every usable slot;
+no spare slot is required. Each item occupies exactly one slot. Capacity is
+the available slot count at the time of the check. Slot and item counts are
+whole and nonnegative. Empty requests are valid and need no slot. The result
+states only whether the batch fits; this check does not reserve any slots.
+
+This policy was invented for the public fixture. It describes no real product.

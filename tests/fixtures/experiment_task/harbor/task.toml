@@ -1,0 +1,23 @@
+schema_version = "1.4"
+artifacts = ["/workspace/out/tray-results.tsv"]
+
+[agent]
+user = 10001
+timeout_sec = 2.0
+
+[environment]
+build_timeout_sec = 60.0
+network_mode = "no-network"
+cpus = 0.5
+memory_mb = 128
+
+[verifier]
+environment_mode = "separate"
+user = 10001
+timeout_sec = 4.0
+
+[verifier.environment]
+build_timeout_sec = 60.0
+network_mode = "no-network"
+cpus = 0.5
+memory_mb = 128

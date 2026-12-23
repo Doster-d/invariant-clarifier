@@ -1,0 +1,14 @@
+schema_version: '1.0'
+files:
+  - source: harbor/instruction.md
+    destination: instruction.md
+    source_ref: SYN-CONTEXT-1
+    sha256: sha256:f3226d4afbbc8113725f0c9b67a738064a7257726c6f22b36d212edb4341c1a1
+  - source: harbor/environment/Dockerfile
+    destination: environment/Dockerfile
+    source_ref: SYN-CONTEXT-1
+    sha256: sha256:5cbeba507fea2eb2ab3345fccddd268076e97814785ae45a2af94ddf980d4b42
+  - source: harbor/environment/workspace/context.txt
+    destination: environment/workspace/context.txt
+    source_ref: SYN-CONTEXT-1
+    sha256: sha256:f5103d37e03aa262cd040d39b5d20ca49941398667c610f34c3513e8b2d7afd0

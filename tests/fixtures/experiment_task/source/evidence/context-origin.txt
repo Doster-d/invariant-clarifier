@@ -1,0 +1,3 @@
+Agent inputs for this fixture were authored locally for a synthetic Harbor
+exercise. No benchmark material is used. This provenance note does not state
+the tray-fit rule and is not an agent input.
