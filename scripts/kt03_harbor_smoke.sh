@@ -16,7 +16,7 @@ cd -- "$(dirname -- "$0")/.."
 root=$PWD
 bundle=$root/tests/fixtures/experiment_task
 fixture=$bundle/harbor
-base=$root/artifacts/kt03-harbor
+base=${IC_ARTIFACT_ROOT:-${TMPDIR:-/tmp}/invariant-clarifier-artifacts}/kt03-harbor
 mkdir -p -- "$base"
 out=$(mktemp -d -- "$base/run.XXXXXX")
 stage=$out/stage

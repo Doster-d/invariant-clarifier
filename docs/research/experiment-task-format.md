@@ -53,10 +53,11 @@ RU связывает наблюдение, нормативное правил�
 
 ```bash
 bundle=tests/fixtures/experiment_task
-mkdir -p artifacts
+output_root=${IC_ARTIFACT_ROOT:-${TMPDIR:-/tmp}/invariant-clarifier-artifacts}
+mkdir -p "$output_root"
 uv run --locked python -m scripts.experiment_task schemas
 uv run --locked python -m scripts.experiment_task validate "$bundle"
-uv run --locked python -m scripts.experiment_task project "$bundle" agent artifacts/kt03-agent
+uv run --locked python -m scripts.experiment_task project "$bundle" agent "$output_root/kt03-agent"
 ```
 
 В аргументе роли используйте `agent`, `developer` или `evaluator`. Родительский каталог назначения
@@ -86,11 +87,12 @@ bash scripts/kt03_harbor_smoke.sh timeout
 ```
 
 Сценарий закрепляет [Harbor 0.30.0](https://pypi.org/project/harbor/0.30.0/). Он вызывает Harbor
-на локальном Docker и сохраняет команды и выход в `artifacts/kt03-harbor/`. Обе среды используют
-образ Debian с дайджестом, заданным в своих Dockerfile. Публичный сценарий не принимает путь к
-комплекту или имя модели. Сборка может загружать публичные зависимости; это не сетевая проверка
-исполнения. Опыт `publish` воспроизводит автоматический перенос `/logs/artifacts/` независимо от
-явного списка. См. [результаты и ограничения](kt-03-evidence.md#формат-и-нативный-запуск-критерии-9).
+на локальном Docker. Обе среды используют образ Debian с дайджестом, заданным в своих Dockerfile.
+Публичный сценарий не принимает путь к комплекту или имя модели. Сборка может загружать публичные
+зависимости; это не сетевая проверка исполнения. Опыт `publish` воспроизводит автоматический
+перенос `/logs/artifacts/` независимо от явного списка. Результаты конкретных запусков и журналы не
+хранятся в Git; их фиксируют в защищённом хранилище или в согласованной записи GitHub без закрытых
+материалов.
 
 ## Методические источники
 

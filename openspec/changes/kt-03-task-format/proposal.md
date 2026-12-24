@@ -15,5 +15,6 @@
 
 - Команды подготовки и проверки: `scripts/experiment_task/`.
 - Тесты: `tests/fixtures/experiment_task/`, `tests/unit/`, `tests/integration/`.
-- Инструкция и критерии: `docs/research/experiment-task-format.md` и `docs/research/kt-03-evidence.md`.
+- Инструкция и критерии: `docs/research/experiment-task-format.md`; результаты запусков
+  находятся вне Git.
 - Ядро, контракты SRS, результаты A–D, статистика, G1/G2 и последующие КТ вне объёма изменения.
