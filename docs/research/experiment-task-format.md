@@ -11,13 +11,13 @@
 | `delivery_contract.json` | Версия схемы и контракта, задача, редакция, выборка, происхождение, политика доступа, ссылки и манифест |
 | `input.yaml` | Закрытый список входных файлов: путь, назначение, ссылка на источник и SHA-256 |
 | `preparation.yaml` | Решение об отборе, риски, подтверждения, статус, трудоёмкость и ответственный |
-| `source/swt-bench.json` | Точная запись в `payload` и отдельные сведения о происхождении |
-| `source/swe-clar.json` | Запись происхождения SWE-Clar только для отдельной проверки метода |
+| `source/swt-bench.json` | Точная запись SWT-Bench Verified для исторических комплектов |
+| `source/swe-clar.json` | Закреплённое происхождение SWE-Clar для `pilot`, `main` или `method-check`; выборка требует отдельного решения исследователя |
 | `source/evidence/sources.yaml` | Реестр авторитетных источников с версиями и ссылками на файлы основания |
 | `participant/developer-card.md` | Одна карточка для разработчика C и D |
 | `harbor/instruction.md`, `harbor/task.toml` | Постановка задачи и нативная конфигурация Harbor |
-| `harbor/environment/Dockerfile`, `harbor/environment/workspace/` | Сборка и разрешённые входные файлы |
-| `harbor/tests/Dockerfile`, `harbor/tests/test.sh` | Отдельный образ и точка входа доверенного verifier |
+| `harbor/environment/Dockerfile`, `harbor/environment/docker-compose.yaml`, `harbor/environment/workspace/` | Сборка, опциональная host-only Compose-конфигурация и разрешённые входы |
+| `harbor/tests/Dockerfile`, `harbor/tests/docker-compose.yaml`, `harbor/tests/test.sh` | Отдельный образ, опциональная verifier Compose-конфигурация и точка входа доверенного verifier |
 | `harbor/tests/requirement_units.yaml` | Реестр свойств с правилами, областями, предпосылками и наблюдениями |
 | `harbor/tests/reference/` | Эталон, схемы формы данных и области применения |
 | `harbor/tests/observations.jsonl` | Одна связь наблюдения с RU на строку; только определённые применимые P/F |
@@ -31,11 +31,10 @@
 самого `delivery_contract.json` фиксируют отдельно от его манифеста. В контрольной сумме указывают
 `sha256:` и 64 строчные шестнадцатеричные цифры.
 
-Для закрытых `pilot` и `main`, а также синтетических примеров используется `source/swt-bench.json`.
-Для `method-check` укажите `SWE-Clar` в происхождении и `source/swe-clar.json` в `source_ref`.
-CLI проверяет согласованность полей и отклоняет комплект с двумя записями происхождения.
-Этот тип комплекта не меняет состав выборок. Стартовый код и контрольные реализации SWE-Clar
-соответствуют разным снимкам в одном коммите. Они не подтверждают воспроизведение исторического дефекта.
+Для `pilot` и `main` допускается закреплённая запись `SWE-Clar` в `source/swe-clar.json`.
+Тип `method-check` также использует `SWE-Clar`, но не может входить в пилот или основную
+выборку. Исторические комплекты `SWT-Bench Verified` с `source/swt-bench.json` остаются
+совместимыми. Синтетические комплекты используют `source/swt-bench.json`.
 
 RU связывает наблюдение, нормативное правило, авторитетное основание и две JSON Schema Draft
 2020-12: форму и область. Проверка области не исполняет CEL. Валидатор не подтверждает, что
@@ -101,7 +100,8 @@ bash scripts/kt03_harbor_smoke.sh timeout
 лимиты и команды. `evaluation/requirement_units.yaml` связывает скрытые свойства, интерфейсы и
 проверки. `evaluation/delivery_contract.json` записывает интерфейсы и контрольные суммы. В проекте
 используется закрытый список отдельных файлов вместо `materials: all`. Вопросы и ответы SWE-Clar
-не входят в проекцию агента. Источник экспериментальной выборки остаётся SWT-Bench Verified.
+не входят в проекцию агента. Источник выборки может быть SWT-Bench Verified или закреплённый SWE-Clar;
+для SWE-Clar pilot/main требуется отдельное решение исследователя.
 
 [ISO/IEC/IEEE 29119-3:2021](https://standards.ieee.org/ieee/29119-3/7499/) задаёт виды тестовой
 документации. Сопоставление сверено с [доступным оглавлением][iso-preview]. Полного текста нет

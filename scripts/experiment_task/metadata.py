@@ -1,4 +1,5 @@
 """Public metadata interface and cross-document checks for experiment bundles."""
+# flake8: noqa: WPS202
 
 from __future__ import annotations
 
@@ -79,22 +80,35 @@ def models() -> tuple[type[BaseModel], ...]:
     return _DOCUMENT_MODELS
 
 
-def _check_sources(
-    manifest: _manifest.Manifest,
-    delivery: Delivery,
-) -> dict[str, Source]:
-    method_check = delivery.sample == 'method-check'
-    if method_check != (
-        delivery.source_ref == _bundle_models.SWE_CLAR_SOURCE
-    ) or method_check != (delivery.provenance.dataset == 'SWE-Clar'):
+def _check_delivery_source_consistency(delivery: Delivery) -> None:
+    swe_clar_source = delivery.source_ref == _bundle_models.SWE_CLAR_SOURCE
+    swe_clar_dataset = delivery.provenance.dataset == 'SWE-Clar'
+    if swe_clar_source != swe_clar_dataset:
         _serialization.fail(
             'sample, source reference, and provenance dataset do not match'
         )
+    if delivery.sample == 'method-check' and not swe_clar_source:
+        _serialization.fail(
+            'sample, source reference, and provenance dataset do not match'
+        )
+    if delivery.sample == 'synthetic' and swe_clar_source:
+        _serialization.fail(
+            'sample, source reference, and provenance dataset do not match'
+        )
+
+
+def _check_manifest_sources(manifest: _manifest.Manifest) -> None:
     if manifest.hashes.keys() >= {
         _bundle_models.SWT_BENCH_SOURCE,
         _bundle_models.SWE_CLAR_SOURCE,
     }:
         _serialization.fail('more than one source record in delivery manifest')
+
+
+def _check_upstream_record(
+    manifest: _manifest.Manifest,
+    delivery: Delivery,
+) -> None:
     record = manifest.read_json(SourceRecord, delivery.source_ref)
     detail = delivery.provenance
     if (record.dataset, record.dataset_version, record.record_id) != (
@@ -104,6 +118,8 @@ def _check_sources(
     ):
         _serialization.fail('upstream record and delivery provenance do not match')
 
+
+def _index_sources(manifest: _manifest.Manifest) -> dict[str, Source]:
     indexed = _manifest.unique_index(
         manifest.read_yaml(Sources, SOURCES).sources,
         lambda source: source.source_id,
@@ -114,6 +130,16 @@ def _check_sources(
         if source.file_ref == SOURCES:
             _serialization.fail('source index cannot be its own evidence')
     return indexed
+
+
+def _check_sources(
+    manifest: _manifest.Manifest,
+    delivery: Delivery,
+) -> dict[str, Source]:
+    _check_delivery_source_consistency(delivery)
+    _check_manifest_sources(manifest)
+    _check_upstream_record(manifest, delivery)
+    return _index_sources(manifest)
 
 
 def _check_inputs(

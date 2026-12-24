@@ -1,3 +1,4 @@
+# flake8: noqa: WPS202, WPS210, WPS214, WPS218, WPS226, WPS237
 """Exercise the local experiment bundle command and its file boundary."""
 
 import hashlib
@@ -107,6 +108,18 @@ class _Case:
             if path.is_file()
         }
 
+    def add_compose(self) -> None:
+        """Add a manifest-backed evaluator-only Compose file."""
+        relative = 'harbor/environment/docker-compose.yaml'
+        path = self.bundle / relative
+        path.write_text('services:\n  main:\n    network_mode: none\n', encoding=_UTF8)
+        report_path = self.bundle / _MANIFEST
+        report = json.loads(report_path.read_bytes())
+        report[_MANIFEST_FIELD][relative] = (
+            f'sha256:{hashlib.sha256(path.read_bytes()).hexdigest()}'
+        )
+        report_path.write_text(json.dumps(report), encoding=_UTF8)
+
     def _rehash(self, source: str, checksum: str) -> None:
         manifest_path = self.bundle / _MANIFEST
         report = json.loads(manifest_path.read_bytes())
@@ -149,6 +162,33 @@ def test_projection_matches_role(
             assert _CANARY not in copied
     if role == 'evaluator' and os.name == 'posix':
         assert os.access(case.output / 'harbor/tests/test.sh', os.X_OK)
+
+
+def test_optional_compose_is_evaluator_only(case: _Case) -> None:
+    """Manifest-backed Compose stays out of agent and developer projections."""
+    relative = 'harbor/environment/docker-compose.yaml'
+    case.add_compose()
+
+    agent = case.project()
+    assert agent.returncode == 0, agent.stderr
+    assert relative not in case.inventory(output=True)
+    shutil.rmtree(case.output)
+
+    developer = case.project('developer')
+    assert developer.returncode == 0, developer.stderr
+    assert relative not in case.inventory(output=True)
+    shutil.rmtree(case.output)
+
+    evaluator = case.project('evaluator')
+    assert evaluator.returncode == 0, evaluator.stderr
+    assert relative in case.inventory(output=True)
+    shutil.rmtree(case.output)
+
+    report_path = case.bundle / _MANIFEST
+    report = json.loads(report_path.read_bytes())
+    report[_MANIFEST_FIELD].pop(relative)
+    report_path.write_text(json.dumps(report), encoding=_UTF8)
+    case.assert_rejected(': manifest-inventory-mismatch')
 
 
 @pytest.mark.parametrize(

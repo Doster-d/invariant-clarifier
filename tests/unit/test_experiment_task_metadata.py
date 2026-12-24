@@ -1,3 +1,4 @@
+# flake8: noqa: WPS202, WPS204, WPS226
 """Exercise the local experiment-task metadata contract with synthetic bytes."""
 
 import json
@@ -68,6 +69,46 @@ def test_rejects_mismatched_source(
     packet[DELIVERY] = encode(delivery)
     reason = 'provenance do not match' if mismatch else r'sample.*source.*provenance'
     with pytest.raises(MetadataError, match=reason):
+        read_metadata(packet.__getitem__)
+
+
+@pytest.mark.parametrize('sample', ['pilot', 'main'])
+def test_accepts_pinned_swe_clar_bundle(sample: str) -> None:
+    """Pilot and main bundles may pin a non-synthetic SWE-Clar record."""
+    packet = make_packet()
+    delivery = json.loads(packet[DELIVERY])
+    record = json.loads(packet.pop(_SWT_BENCH_SOURCE))
+    delivery.update(sample=sample, source_ref=_SWE_CLAR_SOURCE)
+    delivery['provenance'].update(
+        dataset=_SWE_CLAR_DATASET,
+        dataset_version='one',
+        record_id='SWE-R',
+    )
+    record.update(dataset=_SWE_CLAR_DATASET, record_id='SWE-R', project='swe-clar')
+    packet[_SWE_CLAR_SOURCE] = encode(record)
+    delivery[_MANIFEST_FIELD][_SWE_CLAR_SOURCE] = delivery[_MANIFEST_FIELD].pop(
+        _SWT_BENCH_SOURCE
+    )
+    packet[DELIVERY] = encode(delivery)
+
+    read_metadata(packet.__getitem__)
+
+
+def test_rejects_synthetic_swe_clar_bundle() -> None:
+    """Synthetic bundles cannot use the SWE-Clar source."""
+    packet = make_packet()
+    delivery = json.loads(packet[DELIVERY])
+    record = json.loads(packet.pop(_SWT_BENCH_SOURCE))
+    delivery.update(sample='synthetic', source_ref=_SWE_CLAR_SOURCE)
+    delivery['provenance']['dataset'] = _SWE_CLAR_DATASET
+    record['dataset'] = _SWE_CLAR_DATASET
+    packet[_SWE_CLAR_SOURCE] = encode(record)
+    delivery[_MANIFEST_FIELD][_SWE_CLAR_SOURCE] = delivery[_MANIFEST_FIELD].pop(
+        _SWT_BENCH_SOURCE
+    )
+    packet[DELIVERY] = encode(delivery)
+
+    with pytest.raises(MetadataError, match=r'sample.*source.*provenance'):
         read_metadata(packet.__getitem__)
 
 

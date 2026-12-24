@@ -16,6 +16,7 @@ CARD = 'participant/developer-card.md'
 INSTRUCTION = 'harbor/instruction.md'
 DOCKERFILE = 'harbor/environment/Dockerfile'
 WORKSPACE = 'harbor/environment/workspace/'
+ENVIRONMENT_COMPOSE = 'harbor/environment/docker-compose.yaml'
 _SOURCE_RECORDS = frozenset((SWT_BENCH_SOURCE, SWE_CLAR_SOURCE))
 _REQUIRED = frozenset(
     (
@@ -34,7 +35,7 @@ _REQUIRED = frozenset(
         'harbor/tests/reproduction.yaml',
     ),
 )
-_ALLOWED_FILES = _REQUIRED | _SOURCE_RECORDS
+_ALLOWED_FILES = _REQUIRED | _SOURCE_RECORDS | {ENVIRONMENT_COMPOSE}
 _ALLOWED_TREES = ('source/evidence/', WORKSPACE, 'harbor/tests/')
 _ALLOWED_DIRS = frozenset(
     parent.as_posix()
