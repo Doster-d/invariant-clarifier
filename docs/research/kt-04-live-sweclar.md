@@ -114,7 +114,7 @@ mounts: read-only workspace и writable logs.
 
 Доказательство host staging:
 
-`/home/doster/SWECLAR-053-KT04-protected/compose-verifier-runs/run.KRc8zH/`
+`/home/doster/SWECLAR-053-KT04-protected/compose-verifier-runs/run.dSyYTq/`
 
 Этот host verifier не заменяет Harbor verifier. Автоматическая передача
 `/logs/artifacts` в нативном Harbor остаётся нерешённой. Поэтому закрытые

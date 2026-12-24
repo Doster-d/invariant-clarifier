@@ -135,6 +135,8 @@ fi
 printf 'symlink rejected by host staging allowlist\n' >> "$out/negative-tests.log"
 rm -- "$stage/out/symlink"
 validate_stage
+find -P "$stage" -type f -printf '%P\n' | sort > "$out/staged-files.txt"
+cp -- "$manifest" "$out/native-artifact-manifest.json"
 
 cp -- "$bundle/harbor/tests/Dockerfile" "$context/Dockerfile"
 cp -- "$bundle/harbor/tests/test.sh" "$context/test.sh"
@@ -192,6 +194,13 @@ jq -e --arg stage "$stage" --arg logs "$logs" '
     .HostConfig.NetworkMode == "none" and
     .HostConfig.ReadonlyRootfs == true and
     .HostConfig.Privileged == false and
+    (.HostConfig.CapDrop | index("ALL")) != null and
+    (.HostConfig.SecurityOpt | index("no-new-privileges:true")) != null and
+    .HostConfig.NanoCpus == 500000000 and
+    .HostConfig.Memory == 134217728 and
+    .HostConfig.PidsLimit == 64 and
+    ((.HostConfig.Devices // []) | length) == 0 and
+    (all(.Config.Env[]?; test("(?i)(^|_)(api_key|secret|token|password|credential|aws_[a-z_]+)(=|$)") | not)) and
     (.Mounts | length) == 2 and
     any(.Mounts[]; .Source == $stage and .Destination == "/workspace" and .RW == false) and
     any(.Mounts[]; .Source == $logs and .Destination == "/logs" and .RW == true) and
