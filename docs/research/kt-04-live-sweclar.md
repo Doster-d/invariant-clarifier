@@ -93,6 +93,33 @@ UID `10001`, лимиты cgroup и отсутствие успешно проч
 Эти проверки не устраняют известные ограничения Harbor 0.30.0 по сети и передаче
 артефактов.
 
+## Проверка Compose-границы
+
+После выбора Compose boundary выполнены две отдельные проверки.
+
+Нативный Harbor получил overlay с `network_mode: none`, но его журнал прямо
+сообщил, что `extra_docker_compose` применяется только к agent environment и
+не передаётся в отдельный verifier environment. Скрипт завершил этот запуск с
+кодом `2`, чтобы не считать его доказательством изоляции.
+
+Доказательство ограничения:
+
+`/home/doster/SWECLAR-053-KT04-protected/harbor-compose-runs/run.dHmt15/`
+
+Для host-controlled verifier выполнен отдельный синтетический Compose запуск.
+Host staging передал только `clarification-seed.json`. Проверки extra file и
+symlink были отрицательными. Verifier работал с `network_mode: none`,
+read-only rootfs, `cap_drop: ALL`, лимитами CPU/memory/pids и двумя разрешёнными
+mounts: read-only workspace и writable logs.
+
+Доказательство host staging:
+
+`/home/doster/SWECLAR-053-KT04-protected/compose-verifier-runs/run.KRc8zH/`
+
+Этот host verifier не заменяет Harbor verifier. Автоматическая передача
+`/logs/artifacts` в нативном Harbor остаётся нерешённой. Поэтому закрытые
+материалы и реальные экспериментальные задачи не запускаются.
+
 ## Изменение методики
 
 PPP и EPP называют SWT-Bench Verified источником задач. Их подписанный текст не изменён.
