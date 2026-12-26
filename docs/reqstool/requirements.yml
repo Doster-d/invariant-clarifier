@@ -213,3 +213,11 @@ requirements:
     lifecycle:
       state: draft
     revision: "0.1.0"
+  - id: CORE_APP_0006
+    title: Separate application and research distributions
+    significance: shall
+    description: The system shall provide independently installable application and research distributions such that the application distribution contains no research-only code or dependency, while the research distribution depends on the application distribution for shared clarification behavior.
+    categories: [compatibility, maintainability]
+    lifecycle:
+      state: draft
+    revision: "0.1.0"

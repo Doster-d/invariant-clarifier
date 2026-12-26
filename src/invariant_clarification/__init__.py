@@ -20,6 +20,7 @@ from invariant_clarification.domain.errors import (
 from invariant_clarification.domain.errors import (
     PersistenceConflictError as PersistenceConflictError,
 )
+from invariant_clarification.domain.errors import fail as fail
 from invariant_clarification.domain.evaluation import (
     CommonOracleResult as CommonOracleResult,
 )
@@ -93,6 +94,7 @@ __all__ = (  # noqa: WPS410
     'authorize_implementation',
     'duplicate_removal_session',
     'evaluate_candidate',
+    'fail',
     'generate_verification_set',
     'new_session_id',
     'select_distinguishing_question',

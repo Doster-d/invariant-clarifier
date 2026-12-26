@@ -4,9 +4,14 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import shutil
+import subprocess
+import tempfile
 from dataclasses import dataclass
 from http.client import HTTPMessage
+from pathlib import Path
 from typing import IO, Final
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
@@ -24,6 +29,12 @@ _CONTENT_KEY = 'content'
 _MISSING_CONTENT = 'provider completion content is missing'
 _MODEL_FIELD = 'model'
 _MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+_OMP_EXECUTABLE = 'IC_OMP_BIN'
+_OMP_MODEL = 'IC_OMP_MODEL'
+_OMP_MAX_TIME = 'IC_OMP_MAX_TIME'
+_OMP_MAX_COST = 'IC_OMP_MAX_COST'
+_DEFAULT_OMP_TIME = 180
+_DEFAULT_OMP_TIMEOUT = 240.0
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -58,6 +69,7 @@ class Completion:
     prompt_tokens: int | None
     completion_tokens: int | None
     total_tokens: int | None
+    cost: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +143,199 @@ class OpenAICompatibleProvider:
         return _completion(document)
 
 
+@dataclass(frozen=True, slots=True)
+class OmpProvider:
+    """Run OMP headless and keep the experiment state in the local session store."""
+
+    executable: str = 'omp'
+    model: str | None = None
+    max_time: int = _DEFAULT_OMP_TIME
+    max_cost: float | None = None
+    timeout: float = _DEFAULT_OMP_TIMEOUT
+
+    def __post_init__(self) -> None:
+        """Validate OMP availability and bounded execution settings."""
+        required_string(self.executable, _OMP_EXECUTABLE)
+        if shutil.which(self.executable) is None:
+            fail(ProviderConfigurationError, 'omp executable is required')
+        if self.max_time <= 0 or self.timeout <= 0:
+            fail(ProviderConfigurationError, 'omp timeout must be positive')
+        if self.max_cost is not None and self.max_cost <= 0:
+            fail(ProviderConfigurationError, 'omp max cost must be positive')
+
+    @classmethod
+    def from_environment(cls) -> OmpProvider:
+        """Read pinned OMP settings without reading API credentials."""
+        executable = os.environ.get(_OMP_EXECUTABLE, 'omp')
+        model = os.environ.get(_OMP_MODEL, '').strip()
+        if not model:
+            fail(ProviderConfigurationError, f'{_OMP_MODEL} is required')
+        max_time = _environment_int(_OMP_MAX_TIME, _DEFAULT_OMP_TIME)
+        max_cost = _environment_float(_OMP_MAX_COST)
+        return cls(executable, model, max_time, max_cost)
+
+    def complete_json(self, system: str, user: str) -> Completion:
+        """Run one isolated OMP JSON session and parse its final assistant event."""
+        required_string(system, 'system')
+        required_string(user, 'user')
+        prompt_path = _write_omp_prompt(user)
+        try:
+            command = self._command(system, prompt_path)
+            completed = subprocess.run(  # noqa: S603
+                command,
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=self.timeout,
+            )
+        except subprocess.TimeoutExpired:
+            fail(ProviderError, 'omp request timed out')
+        except OSError:
+            fail(ProviderError, 'omp request failed')
+        finally:
+            prompt_path.unlink(missing_ok=True)
+        if completed.returncode != 0:
+            fail(ProviderError, 'omp request failed')
+        if (
+            len(completed.stdout.encode('utf-8'))
+            + len(completed.stderr.encode('utf-8'))
+            > _MAX_RESPONSE_BYTES
+        ):
+            fail(ProviderError, 'omp response is too large')
+        return _omp_completion(completed.stdout, self.model or 'omp')
+
+    def _command(self, system: str, prompt_path: Path) -> list[str]:
+        command = [
+            self.executable,
+            '-p',
+            '--mode',
+            'json',
+            '--no-session',
+            '--no-tools',
+            '--no-context-files',
+            '--no-rules',
+            '--no-judge',
+            '--no-spotlight',
+            '--max-time',
+            str(self.max_time),
+            '--system-prompt',
+            system,
+            f'@{prompt_path}',
+        ]
+        if self.model:
+            command[1:1] = ['--model', self.model]
+        if self.max_cost is not None:
+            command[-1:-1] = ['--max-cost', str(self.max_cost)]
+        return command
+
+
+def _write_omp_prompt(user: str) -> Path:
+    with tempfile.NamedTemporaryFile(
+        mode='w',
+        encoding='utf-8',
+        prefix='invariant-clarifier-omp-',
+        suffix='.prompt',
+        delete=False,
+    ) as handle:
+        handle.write(user)
+        return Path(handle.name)
+
+
+def _omp_completion(output: str, fallback_model: str) -> Completion:
+    session_id = None
+    completion = None
+    for line in output.splitlines():
+        event = _omp_event(line)
+        if event is None:
+            continue
+        current_session = event.get('id')
+        if event.get('type') == 'session' and isinstance(current_session, str):
+            session_id = current_session
+        candidate = _omp_assistant_completion(event, fallback_model, session_id)
+        if candidate is not None:
+            completion = candidate
+    if completion is None:
+        fail(ProviderError, 'omp returned no assistant completion')
+    return completion
+
+
+def _omp_event(line: str) -> dict[object, object] | None:
+    if not line.strip():
+        return None
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError:
+        fail(ProviderError, 'omp returned malformed JSON event')
+    if not isinstance(event, dict):
+        fail(ProviderError, 'omp returned non-object JSON event')
+    return event
+
+
+def _omp_assistant_completion(
+    event: dict[object, object],
+    fallback_model: str,
+    session_id: str | None,
+) -> Completion | None:
+    if event.get('type') != 'message_end':
+        return None
+    message = event.get('message')
+    if not isinstance(message, dict) or message.get('role') != 'assistant':
+        return None
+    text = _omp_message_text(message.get('content'))
+    if text is None:
+        return None
+    try:
+        json.loads(text)
+    except json.JSONDecodeError:
+        fail(ProviderError, 'omp returned invalid JSON')
+    usage = message.get('usage', {})
+    usage = usage if isinstance(usage, dict) else {}
+    cost_map = usage.get('cost')
+    cost = _usage_float(cost_map, 'total') if isinstance(cost_map, dict) else None
+    model = message.get('model')
+    model = model if isinstance(model, str) else fallback_model
+    request_id = message.get('responseId')
+    request_id = request_id if isinstance(request_id, str) else session_id
+    return Completion(
+        content=text,
+        model=model,
+        request_id=request_id,
+        prompt_tokens=_usage_int(usage, 'input'),
+        completion_tokens=_usage_int(usage, 'output'),
+        total_tokens=_usage_int(usage, 'totalTokens'),
+        cost=cost,
+    )
+
+
+def _omp_message_text(content: object) -> str | None:
+    if not isinstance(content, list):
+        return None
+    text = ''.join(
+        part['text']
+        for part in content
+        if isinstance(part, dict) and isinstance(part.get('text'), str)
+    )
+    return text or None
+
+
+def _environment_int(name: str, default: int) -> int:
+    value = os.environ.get(name, str(default))
+    try:
+        return int(value)
+    except ValueError:
+        fail(ProviderConfigurationError, f'{name} must be an integer')
+
+
+def _environment_float(name: str) -> float | None:
+    value = os.environ.get(name)
+    if not value:
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        fail(ProviderConfigurationError, f'{name} must be a number')
+
+
 def _validate_url(base_url: str) -> None:
     try:
         parsed = urlparse(base_url)
@@ -187,3 +392,11 @@ def _usage_int(usage: dict[object, object], key: str) -> int | None:
         if isinstance(token_value, int) and not isinstance(token_value, bool)
         else None
     )
+
+
+def _usage_float(usage: dict[object, object], key: str) -> float | None:
+    value = usage.get(key)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    numeric = float(value)
+    return numeric if math.isfinite(numeric) else None

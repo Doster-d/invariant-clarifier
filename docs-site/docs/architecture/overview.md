@@ -34,6 +34,19 @@ TUI без URL обращается к MCP-серверу в своем проц
     Согласие с примером меняет состав кандидатов. Утверждение общего правила выполняется отдельной
     операцией.
 
+## Границы устанавливаемых пакетов { #package-boundaries }
+
+Репозиторий содержит два устанавливаемых пакета в одном uv workspace:
+
+| Пакет | Назначение | Точка входа |
+| --- | --- | --- |
+| `invariant-clarification` | Ядро, сервис, MCP, основной TUI и общий live runtime. | `invariant-clarifier` |
+| `invariant-clarification-experiments` | Контракт комплекта, SWE-Clar/SWT-Bench адаптеры, Harbor и research live orchestration. | `ic-experiment` |
+
+Пакет приложения не импортирует research namespace и его wheel/sdist не содержат закрытые
+комплекты, Harbor-фикстуры или task validator. Research-пакет использует приложение как обычную
+зависимость. Подробные команды приведены в [справочнике CLI](../reference/cli.md#experiments).
+
 ## Рабочие режимы { #local-workflows }
 
 | Режим | Что делает пользователь или клиент | Что возвращает сервис |

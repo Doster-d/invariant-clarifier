@@ -315,3 +315,14 @@ cases:
     lifecycle:
       state: draft
     revision: "0.1.0"
+  - id: SVC_CORE_APP_0006
+    requirement_ids: ["CORE_APP_0006"]
+    title: Install application and research distributions independently
+    verification: automated-test
+    description: |
+      GIVEN separate application and research wheel and source distributions
+      WHEN each distribution is installed in its declared clean environment and its command is run
+      THEN the application works without the research namespace and the research command works with the application dependency without duplicate application code
+    lifecycle:
+      state: draft
+    revision: "0.1.0"

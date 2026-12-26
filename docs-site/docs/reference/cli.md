@@ -63,6 +63,32 @@ invariant-clarifier serve [--host HOST] [--port PORT] [--database PATH] [--proje
     Сервер не проверяет личность клиента. На машине с недоверенными процессами используйте
     `tui` без `--url`. См. [границы безопасности](../security/overview.md).
 
+## Исследовательский пакет { #experiments }
+
+Исследовательские команды поставляются отдельным пакетом
+`invariant-clarification-experiments`. Они не входят в установку приложения.
+
+```bash
+uv sync --locked --package invariant-clarification-experiments
+uv run --locked --no-dev --package invariant-clarification-experiments ic-experiment --help
+uv run --locked --no-dev --package invariant-clarification-experiments \
+  ic-experiment task validate /path/to/bundle
+uv run --locked --no-dev --package invariant-clarification-experiments \
+  ic-experiment task project /path/to/bundle agent /path/to/output
+uv run --locked --no-dev --package invariant-clarification-experiments \
+  ic-experiment run --bundle /path/to/bundle --database /path/to/session.sqlite3 \
+  --mode D --strategy D0
+```
+
+Для нового сеанса `--bundle` обязателен. Для восстановления укажите `--session-id` и ту же
+базу. Провайдер задаётся через `--llm-provider openai-compatible|omp`; его переменные
+окружения закрепляются до запуска. Корневая команда `invariant-clarifier experiment` удалена.
+
+Для `openai-compatible` задайте обязательные `IC_LLM_BASE_URL`, `IC_LLM_API_KEY` и
+`IC_LLM_MODEL`. Для `omp` задайте обязательную `IC_OMP_MODEL`; при необходимости закрепите
+`IC_OMP_BIN`, `IC_OMP_MAX_TIME` и `IC_OMP_MAX_COST`. Ключи не передавайте в аргументах
+команды и не сохраняйте в артефактах сеанса.
+
 ## Границы параметров { #limits }
 
 `--project-root` выбирает рабочую копию для публикации. При создании сессии сервис использует

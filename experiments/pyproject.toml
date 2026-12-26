@@ -1,0 +1,54 @@
+[project]
+name = "invariant-clarification-experiments"
+version = "0.1.0"
+description = "Research tooling for invariant clarification experiments"
+readme = "README.md"
+authors = [{ name = "Дмитрий Алексеев" }]
+license = "MIT"
+requires-python = ">=3.12,<3.15"
+
+dependencies = [
+    "harbor==0.30.0",
+    "invariant-clarification==0.1.0",
+    "jsonschema==4.26.0",
+    "pydantic>=2.0",
+    "pyyaml==6.0.5",
+    "referencing==0.37.0",
+]
+
+[project.scripts]
+ic-experiment = "invariant_clarification_experiments.cli:main"
+[project.urls]
+Repository = "https://github.com/Doster-d/invariant-clarification"
+Issues = "https://github.com/Doster-d/invariant-clarification/issues"
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/invariant_clarification_experiments"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/invariant_clarification_experiments",
+    "/README.md",
+    "/pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-config", "--strict-markers", "--import-mode=importlib"]
+filterwarnings = ["error"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.uv.sources]
+invariant-clarification = { workspace = true }

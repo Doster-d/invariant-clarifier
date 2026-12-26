@@ -84,15 +84,21 @@ install_extensions() {
 lint() {
     run ruff check .
     run ruff format --check .
-    run flake8 src tests
-    run shellcheck scripts/project.sh
+    run flake8 src experiments/src tests experiments/tests
+    run shellcheck scripts/project.sh experiments/scripts/*.sh
 }
 
 test_with_coverage() {
     run coverage erase
-    run coverage run --source=src/invariant_clarification -m pytest
-    run coverage combine
+    run coverage run --source=src/invariant_clarification -m pytest tests
     run coverage report
+    (
+        cd experiments
+        uv run --locked coverage erase
+        uv run --locked coverage run --source=src/invariant_clarification_experiments \
+            -m pytest tests
+        uv run --locked coverage report --fail-under=0
+    )
 }
 
 docs_api() (
@@ -164,7 +170,15 @@ check_local() {
     git -c core.quotePath=false ls-files --cached --others --exclude-standard -z |
         xargs -0 -r uv run --locked pre-commit run --hook-stage pre-commit --files
     run ty check
+    (
+        cd experiments
+        uv run --locked ty check
+    )
     run deptry src
+    (
+        cd experiments
+        uv run --locked deptry src
+    )
     run vulture
     run check-jsonschema --schemafile config/schemas/extensions.schema.json \
         .vscode/extensions.json

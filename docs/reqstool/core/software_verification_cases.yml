@@ -33,5 +33,6 @@ filters:
         - SVC_CORE_APP_0004.3a
         - SVC_CORE_APP_0005
         - SVC_CORE_APP_0005a
+        - SVC_CORE_APP_0006
 
 cases: []

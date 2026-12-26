@@ -37,5 +37,6 @@ filters:
         - CORE_APP_0004.2
         - CORE_APP_0004.3
         - CORE_APP_0005
+        - CORE_APP_0006
 
 requirements: []

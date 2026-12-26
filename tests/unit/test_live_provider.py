@@ -6,12 +6,15 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 from typing import ClassVar
 
 import pytest
 
+from invariant_clarification.live import provider as provider_module
 from invariant_clarification.live.provider import (
+    OmpProvider,
     OpenAICompatibleProvider,
     ProviderConfigurationError,
     ProviderError,
@@ -138,3 +141,62 @@ def test_provider_rejects_oversized_response(
 
     with pytest.raises(ProviderError, match='too large'):
         provider.complete_json('system', 'user')
+
+
+def test_omp_provider_parses_final_json_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Run OMP headless and retain its final JSON completion metadata."""
+    events = '\n'.join(
+        (
+            json.dumps({'type': 'session', 'id': 'omp-session'}),
+            json.dumps(
+                {
+                    'type': 'message_end',
+                    'message': {
+                        'role': 'assistant',
+                        'model': 'omp-model',
+                        'responseId': 'omp-response',
+                        'usage': {'input': 7, 'output': 5, 'totalTokens': 12},
+                        'content': [{'type': 'text', 'text': '{"ok": true}'}],
+                    },
+                }
+            ),
+        )
+    )
+
+    def run(command: list[str], **_kwargs: object) -> object:
+        prompt = next(argument for argument in command if argument.startswith('@'))
+        assert Path(prompt[1:]).read_text(encoding='utf-8') == 'user prompt'
+        assert '--no-tools' in command
+        assert '--no-context-files' in command
+        return provider_module.subprocess.CompletedProcess(command, 0, events, '')
+
+    monkeypatch.setattr(provider_module.shutil, 'which', lambda _name: '/usr/bin/omp')
+    monkeypatch.setattr(provider_module.subprocess, 'run', run)
+
+    completion = OmpProvider(executable='omp').complete_json(
+        'system prompt', 'user prompt'
+    )
+
+    assert completion.content == '{"ok": true}'
+    assert completion.model == 'omp-model'
+    assert completion.request_id == 'omp-response'
+    assert completion.total_tokens == _TOTAL_TOKENS
+
+
+def test_omp_provider_rejects_missing_assistant_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reject an OMP stream without a final assistant completion."""
+    monkeypatch.setattr(provider_module.shutil, 'which', lambda _name: '/usr/bin/omp')
+    monkeypatch.setattr(
+        provider_module.subprocess,
+        'run',
+        lambda command, **_kwargs: provider_module.subprocess.CompletedProcess(
+            command, 0, '{"type":"notice","message":"no assistant"}\n', ''
+        ),
+    )
+
+    with pytest.raises(ProviderError, match='no assistant completion'):
+        OmpProvider(executable='omp').complete_json('system', 'user')

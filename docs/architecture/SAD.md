@@ -43,6 +43,20 @@ Python-проекта. Комплекс формирует кандидатов 
 Приёмочные испытания комплекса и эксперимент A-D являются отдельными результатами. Использование
 существующего кода в SWT-Bench не расширяет рабочую поддержку сторонних проектов.
 
+## Устанавливаемые пакеты
+
+Репозиторий разделяет приложение и исследовательский инструментарий на два uv workspace-пакета:
+
+- `invariant-clarification` (`src/invariant_clarification`) содержит ядро, сервис, MCP, основной
+  TUI, провайдеры и task-independent live runtime;
+- `invariant-clarification-experiments`
+  (`experiments/src/invariant_clarification_experiments`) содержит контракт комплектов, role
+  projections, SWE-Clar/SWT-Bench адаптеры, Harbor и research orchestration.
+
+Зависимость направлена от research-пакета к приложению. Приложение не импортирует research
+namespace. `invariant-clarifier` предоставляет только прикладные `serve` и `tui`, а `ic-experiment`
+предоставляет `task` и `run`.
+
 ## Компоненты и границы
 
 Схема показывает целевые связи, включая автоматизацию OMP, внешние инструменты и

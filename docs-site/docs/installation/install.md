@@ -22,16 +22,17 @@ description: Как получить репозиторий, установит�
     cd invariant-clarifier
     ```
 
-2. Из корня репозитория установите окружение по `uv.lock`:
+2. Из корня репозитория установите только пакет приложения по `uv.lock`:
 
     ```bash
-    uv sync --locked
+    uv sync --locked --no-dev --package invariant-clarification
     ```
 
 3. Проверьте, что команда доступна:
 
     ```bash
-    uv run --locked invariant-clarifier --help
+    uv run --locked --no-dev --package invariant-clarification \
+      invariant-clarifier --help
     ```
 
 **Результат:** справка перечисляет подкоманды `tui` и `serve`. Чтобы проверить работу приложения,

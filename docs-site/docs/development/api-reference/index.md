@@ -39,6 +39,12 @@ Python. Отдельный клиент работает с сервисом ч�
 | Управлять сессией через локальный сервис | `invariant_clarification.service` | `LocalVerificationService`, `StateResponse`, `ReadinessResponse` |
 | Создать MCP-сервер в процессе или запустить слушатель | `invariant_clarification.service` | `create_mcp_server`, `run_mcp_server` |
 | Встроить демонстрационный TUI | `invariant_clarification.tui` | `McpVerificationClient`, `DuplicateRemovalApp` |
+| Запустить task-independent live-сеанс | `invariant_clarification.live` | `ClarificationContext`, `LiveSession`, `LiveState`, `LiveClarificationApp` |
+
+Research package imports are separate. Use `invariant_clarification_experiments.live` for
+`PreparedTask` and `LiveExperimentSession`, and `invariant_clarification_experiments.task` for
+bundle validation and projections. These imports are not available from the application-only
+distribution.
 
 Чтобы встроить TUI, передайте уже подключенный клиент FastMCP в
 `McpVerificationClient.from_fastmcp_client` и создайте `DuplicateRemovalApp` с полученным адаптером.

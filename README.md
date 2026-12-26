@@ -63,8 +63,8 @@ Invariant Clarifier позволяет сравнить возможные тр�
 git clone https://github.com/Doster-d/invariant-clarifier.git
 cd invariant-clarifier
 
-uv sync --locked
-uv run --locked invariant-clarifier tui --database demo.sqlite3
+uv sync --locked --no-dev --package invariant-clarification
+uv run --locked --no-dev --package invariant-clarification invariant-clarifier tui --database demo.sqlite3
 ```
 
 Откроется терминальный интерфейс со встроенным демонстрационным сценарием.
@@ -207,6 +207,20 @@ Invariant Clarifier разрабатывается в рамках курсов�
 - [Метод согласования](docs/research/method.md)
 - [Протокол эксперимента](docs/research/experiment-protocol.md)
 - [Литература и обоснование решений](docs/research/literature/README.md)
+
+## Исследовательский пакет
+
+Подготовка экспериментальных комплектов и live-сеансы поставляются отдельно от приложения.
+Установите research-пакет только в окружении, где он нужен:
+
+```bash
+uv sync --locked --package invariant-clarification-experiments
+uv run --locked --no-dev --package invariant-clarification-experiments ic-experiment task schemas
+uv run --locked --no-dev --package invariant-clarification-experiments ic-experiment run --help
+```
+
+Исследовательские тесты находятся в `experiments/tests/`. Закрытые комплекты и журналы не входят
+в Git.
 
 ## Документация
 

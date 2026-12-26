@@ -1,16 +1,21 @@
-"""Textual participant interface for a task-derived mode-D session."""
+"""Textual participant interface for a generic live clarification session."""
+# flake8: noqa: WPS214, WPS237, WPS410
 
 from __future__ import annotations
 
-from typing import ClassVar
+from collections.abc import Mapping
+from typing import ClassVar, Protocol
 
 from textual import app, binding, containers
 from textual.widgets import Button, Footer, Header, Input, Static
 
 from invariant_clarification.domain.enums import ClarificationAnswer
 from invariant_clarification.live.provider import ProviderError
-from invariant_clarification.live.session import LiveExperimentSession
-from invariant_clarification.live.task import LiveSessionError
+from invariant_clarification.live.session import (
+    ClarificationContext,
+    LiveSessionError,
+)
+from invariant_clarification.session import ClarificationSession
 
 _ACTIONS: tuple[tuple[str, ClarificationAnswer], ...] = (
     ('accept', ClarificationAnswer.ACCEPT),
@@ -20,8 +25,45 @@ _ACTIONS: tuple[tuple[str, ClarificationAnswer], ...] = (
 )
 
 
-class LiveExperimentApp(app.App[None]):  # noqa: WPS214
-    """Display one live task and submit only participant-entered text."""
+class LiveStateView(Protocol):
+    """State shape required by the generic participant interface."""
+
+    @property
+    def context(self) -> ClarificationContext:
+        """Return the context."""
+        ...
+
+    @property
+    def session(self) -> ClarificationSession:
+        """Return the deterministic session."""
+        ...
+
+
+class LiveRunner(Protocol):
+    """Public runtime shape accepted by the generic participant interface."""
+
+    @property
+    def state(self) -> LiveStateView:
+        """Return the current state."""
+        ...
+
+    def answer(
+        self,
+        answer: ClarificationAnswer | str,
+        text: str,
+        *,
+        proposed_candidate: Mapping[str, object] | None = None,
+    ) -> object:
+        """Record a participant answer."""
+        ...
+
+    def propose(self, text: str) -> object:
+        """Record a participant proposal."""
+        ...
+
+
+class LiveClarificationApp(app.App[None]):  # noqa: WPS214
+    """Display one generic live context and submit participant text."""
 
     CSS = """  # noqa: WPS115
     #task, #card, #question, #decisions, #errors { padding: 1; }
@@ -36,13 +78,13 @@ class LiveExperimentApp(app.App[None]):  # noqa: WPS214
         ('q', 'quit', 'Quit'),
     ]
 
-    def __init__(self, runner: LiveExperimentSession) -> None:
+    def __init__(self, runner: LiveRunner) -> None:
         """Create the TUI around an already-started durable session."""
         super().__init__()
         self._runner = runner
 
     def compose(self) -> app.ComposeResult:  # noqa: WPS213
-        """Compose task, question, answer, and decision panels."""
+        """Compose context, question, answer, and decision panels."""
         yield Header(show_clock=False)
         yield Static(id='task', markup=False)
         yield Static(id='card', markup=False)
@@ -56,7 +98,7 @@ class LiveExperimentApp(app.App[None]):  # noqa: WPS214
         yield Footer()
 
     def on_mount(self) -> None:
-        """Render the persisted state without generating a human answer."""
+        """Render persisted state without generating a human answer."""
         self._render()
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -97,19 +139,17 @@ class LiveExperimentApp(app.App[None]):  # noqa: WPS214
 
     def _render(self) -> None:  # noqa: WPS210
         state = self._runner.state
-        task_name = state.task.task_id
-        task_details = (
-            f'Task: {task_name} (mode {state.mode}, strategy {state.strategy})'
-        )
-        card_path = state.task.developer_card
+        context_details = f'Context: {state.context.context_id}'
         question = state.session.current_question
         question_details = (
             'Question: resolved'
             if question is None
             else f'Question: {question.observation.to_dict()}'  # noqa: WPS237
         )
-        self.query_one('#task', Static).update(task_details)
-        self.query_one('#card', Static).update(f'Developer card: {card_path}')
+        self.query_one('#task', Static).update(context_details)
+        self.query_one('#card', Static).update(
+            'Participant card is supplied outside the agent context.'
+        )
         self.query_one('#question', Static).update(question_details)
         decisions = (
             ', '.join(
@@ -119,3 +159,6 @@ class LiveExperimentApp(app.App[None]):  # noqa: WPS214
             or 'none'
         )
         self.query_one('#decisions', Static).update(f'Decisions: {decisions}')
+
+
+__all__ = ('LiveClarificationApp',)

@@ -51,12 +51,12 @@ RU связывает наблюдение, нормативное правил�
 Выполните из корня репозитория в доверенной среде подготовки:
 
 ```bash
-bundle=tests/fixtures/experiment_task
+bundle=experiments/tests/fixtures/experiment_task
 output_root=${IC_ARTIFACT_ROOT:-${TMPDIR:-/tmp}/invariant-clarifier-artifacts}
 mkdir -p "$output_root"
-uv run --locked python -m scripts.experiment_task schemas
-uv run --locked python -m scripts.experiment_task validate "$bundle"
-uv run --locked python -m scripts.experiment_task project "$bundle" agent "$output_root/kt03-agent"
+uv run --locked --no-dev --package invariant-clarification-experiments ic-experiment task schemas
+uv run --locked --no-dev --package invariant-clarification-experiments ic-experiment task validate "$bundle"
+uv run --locked --no-dev --package invariant-clarification-experiments ic-experiment task project "$bundle" agent "$output_root/kt03-agent"
 ```
 
 В аргументе роли используйте `agent`, `developer` или `evaluator`. Родительский каталог назначения
@@ -79,10 +79,10 @@ SHA-256. Это не проверка смысла разрешённого те
 ## Синтетическая задача Harbor
 
 ```bash
-bash scripts/kt03_harbor_smoke.sh accept
-bash scripts/kt03_harbor_smoke.sh reject
-bash scripts/kt03_harbor_smoke.sh publish
-bash scripts/kt03_harbor_smoke.sh timeout
+bash experiments/scripts/kt03_harbor_smoke.sh accept
+bash experiments/scripts/kt03_harbor_smoke.sh reject
+bash experiments/scripts/kt03_harbor_smoke.sh publish
+bash experiments/scripts/kt03_harbor_smoke.sh timeout
 ```
 
 Сценарий закрепляет [Harbor 0.30.0](https://pypi.org/project/harbor/0.30.0/). Он вызывает Harbor

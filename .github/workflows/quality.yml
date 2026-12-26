@@ -56,6 +56,12 @@ jobs:
       - name: Validate OpenSpec and Reqstool artifacts
         shell: bash
         run: make spec-check
+      - name: Run research package tests
+        shell: bash
+        run: uv run --locked --package invariant-clarification-experiments pytest --import-mode=importlib -q experiments/tests
+      - name: Build application and research distributions
+        shell: bash
+        run: uv build --sdist --wheel --all-packages --out-dir "$RUNNER_TEMP/distributions"
       - name: Run quality gates
         shell: bash
         run: make check
